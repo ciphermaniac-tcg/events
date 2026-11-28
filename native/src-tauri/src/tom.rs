@@ -96,7 +96,7 @@ use tauri::menu::{Submenu, SubmenuBuilder};
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager, Runtime, State, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogBuilder, MessageDialogButtons};
-use tom_link::{Bridge, Entry, Event, SaveResult, StartResult, SubmitResult};
+use tom_link::{Bridge, Entry, Event, SaveResult, StartResult, Status, SubmitResult};
 
 use crate::{menu, shell};
 
@@ -334,7 +334,15 @@ impl Watch {
             .map(|name| name.to_string_lossy().into_owned())
     }
 
-    /// Whether TOM still has `source` open.
+    /// The path of the file TOM has open, when it is still `source`.
+    fn path(&self, source: u32) -> Option<PathBuf> {
+        self.file
+            .as_ref()
+            .filter(|_| self.source == source)
+            .map(|file| file.path.clone())
+    }
+
+    /// Whether TOM still has `source` open, as the app last saw.
     fn still(&self, source: u32) -> bool {
         self.file.is_some() && self.source == source
     }
@@ -825,7 +833,10 @@ pub async fn tom_confirm_event(
 ) -> Result<bool, String> {
     let shared = tom.shared();
     // The file's name is the app's, from the path TOM's helper reported, never the site's.
-    let name = locked(&shared.watch).name(source);
+    let (name, asked) = {
+        let watch = locked(&shared.watch);
+        (watch.name(source), watch.path(source))
+    };
     let Some(name) = name.filter(|_| shared.on()) else {
         return Ok(false);
     };
@@ -842,10 +853,21 @@ pub async fn tom_confirm_event(
     })
     .await;
     shared.asking.store(false, Ordering::Relaxed);
+    if !answer.map_err(|error| error.to_string())? {
+        return Ok(false);
+    }
     // A yes counts only for the file asked about: TOM may have closed it, or
-    // opened another, while the person was asked.
-    let answer = answer.map_err(|error| error.to_string())?;
-    Ok(answer && shared.on() && locked(&shared.watch).still(source))
+    // opened another, while the person was asked. TOM is asked what it has
+    // open now, rather than trusting the app's last look at it.
+    let now = tom.run(|_, bridge| bridge.status()).await?;
+    Ok(shared.on() && answer_holds(&now, asked.as_deref(), locked(&shared.watch).still(source)))
+}
+
+/// Whether a yes about the file at `asked` holds: TOM still has that file
+/// open as it answers now, with no other opened since (`still`, the app's
+/// own count of TOM's files); or, while TOM can't say, by that count alone.
+fn answer_holds(now: &Status, asked: Option<&Path>, still: bool) -> bool {
+    still && (!now.answering || (asked.is_some() && now.file.as_deref() == asked))
 }
 
 #[tauri::command]
@@ -1038,7 +1060,8 @@ fn show_menu<R: Runtime>(app: &AppHandle<R>, on: bool) {
 mod tests {
     use super::{
         Bridge, CLOSED, Followed, Keeper, Mutex, Path, PathBuf, Phase, QUITTING, RETRY_GAP,
-        SAVE_AFTER, SAVE_TRIES, STARTUP, Shared, TRIES, Unsaved, Watch, locked, read_tdf,
+        SAVE_AFTER, SAVE_TRIES, STARTUP, Shared, Status, TRIES, Unsaved, Watch, answer_holds,
+        locked, read_tdf,
     };
     use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
@@ -1162,6 +1185,37 @@ mod tests {
             keeper.look(false, false, start + RETRY_GAP),
             "a retry mid-series changes nothing"
         );
+    }
+
+    #[test]
+    fn a_late_answer_goes_by_what_tom_has_open_now_not_the_last_look() {
+        let asked = PathBuf::from("/Users/organizer/TOM/Cup.tdf");
+        let now = |file: Option<&str>| Status {
+            answering: true,
+            file: file.map(PathBuf::from),
+        };
+        assert!(answer_holds(
+            &now(Some("/Users/organizer/TOM/Cup.tdf")),
+            Some(&asked),
+            true
+        ));
+        assert!(
+            !answer_holds(
+                &now(Some("/Users/organizer/TOM/Cup (old).tdf")),
+                Some(&asked),
+                true
+            ),
+            "TOM opened another file since the app last looked"
+        );
+        assert!(
+            !answer_holds(&now(None), Some(&asked), true),
+            "TOM closed the file since the app last looked"
+        );
+        assert!(
+            answer_holds(&Status::default(), Some(&asked), true),
+            "TOM can't say: the app's last look decides"
+        );
+        assert!(!answer_holds(&Status::default(), Some(&asked), false));
     }
 
     #[test]
