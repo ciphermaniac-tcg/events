@@ -2167,6 +2167,81 @@ def r3_clamp(label, console):
     return out
 
 
+def r4_scrim(app, label):
+    """Item 1: at 700 pt, a drag from the strip over an open result sheet moves the window and leaves the sheet open."""
+    osa(
+        f"tell application \"System Events\" to tell (first process whose unix id is {app.pid})",
+        "set size of window 1 to {700, 700}",
+        "set position of window 1 to {100, 40}",
+        "end tell",
+    )
+    time.sleep(1.5)
+    activate()
+    out = {"opened": app.js("const row = document.querySelector('.tm-matches tbody tr:not(.tm-group-row)'); row?.click(); return Boolean(row);")}
+    time.sleep(1.2)
+    out["scrim_before"] = app.js("return Boolean(document.querySelector('.tm-result-scrim'));")
+    before = app.window()
+    out["before"] = before
+    hid("drag", before["x"] + 300, before["y"] + 15, before["x"] + 400, before["y"] + 115, 20, 16)
+    time.sleep(1.0)
+    out["after"] = app.window()
+    out["scrim_after_drag"] = app.js("return Boolean(document.querySelector('.tm-result-scrim'));")
+    out["shot"] = app.shot(f"{label}-scrim-drag", whole=True)
+    after = out["after"]
+    hid("click", after["x"] + 300, after["y"] + 15)
+    time.sleep(0.8)
+    out["scrim_after_click"] = app.js("return Boolean(document.querySelector('.tm-result-scrim'));")
+    app.key("esc")
+    time.sleep(0.5)
+    return out
+
+
+def r4_scroll(app, label, big):
+    """Item 3: scroll positions from before signing out, after one link."""
+    activate()
+    for tab in ("Players", "Standings", "Pairings"):
+        app.js(f"[...document.querySelectorAll('[role=tab]')].find(t => t.textContent.includes({json.dumps(tab)}))?.click(); return true;")
+        time.sleep(1.2)
+    out = {"before": app.js("return sessionStorage.getItem('cm:scroll-positions');")}
+    app.js("document.querySelector('.tm-acct-button')?.click(); return true;")
+    time.sleep(0.8)
+    app.js("[...document.querySelectorAll('.tm-acct-menu button')].find(b => /Sign out/.test(b.textContent))?.click(); return true;")
+    time.sleep(6)
+    out["at_home"] = app.js("return { path: location.pathname, kept: sessionStorage.getItem('cm:scroll-positions') };")
+    app.js("const a = [...document.querySelectorAll('a[href]')].find(a => a.getAttribute('href') === '/terms'); a?.click(); return Boolean(a);")
+    time.sleep(2)
+    out["after_link"] = app.js("return { path: location.pathname, kept: sessionStorage.getItem('cm:scroll-positions') };")
+    return out
+
+
+def r4():
+    small, big = CODES
+    resolved = socket.gethostbyname("events.ciphermaniac.com")
+    if resolved != "127.0.0.1" or not small or not big:
+        raise SystemExit(f"the runner's site isn't in place ({resolved}, {CODES}); nothing run")
+    step("env", env_info)
+    set_dark(False)
+    wipe()
+    app, _ = launch_once("sign-in", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    app.quit()
+    osa('tell application "Finder" to close every window')
+    console = f"/host/{big}"
+    app, _ = launch_once("r4-console", console, keep=True)
+    activate()
+    time.sleep(3)
+    signed = app.js("return { title: document.title, account: Boolean(document.querySelector('.tm-acct-button')) };")
+    RESULTS["signed_in"] = signed
+    if not signed or not signed.get("account"):
+        raise SystemExit(f"not signed in ({signed}); nothing more run")
+    step("scrim", r4_scrim, app, "r4")
+    osa(f"tell application \"System Events\" to tell (first process whose unix id is {app.pid})", "set size of window 1 to {1000, 700}", "end tell")
+    time.sleep(1.5)
+    step("scroll", r4_scroll, app, "r4", big)
+    app.quit()
+    save()
+
+
 def r3():
     small, big = CODES
     resolved = socket.gethostbyname("events.ciphermaniac.com")
@@ -2278,7 +2353,7 @@ def r2():
 
 if __name__ == "__main__":
     try:
-        r3() if MODE == "r3" else r2b() if MODE == "r2b" else r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
+        r4() if MODE == "r4" else r3() if MODE == "r3" else r2b() if MODE == "r2b" else r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
     finally:
         save()
         say("done", RESULT_FILE)
