@@ -2,9 +2,9 @@
 //! stays unseen until the page has drawn real content (`page_shown`), so a
 //! launch never shows a blank window, the page's colour before its own, or a
 //! skeleton; a page that never says so shows after a while anyway
-//! (`shell.rs`). A right click gets the system's text menu in a field or on
-//! text selected before it, and no menu on a link or elsewhere, never
-//! `WebKit`'s browser items.
+//! (`shell.rs`). A right click gets the system's text menu in a text field
+//! or on the selection under it, and no menu on a link or elsewhere; the
+//! menu that shows has none of `WebKit`'s own items (`trim_menus`).
 //! Edit > Find (`menu.rs`) goes to the page's own search, and dims where the
 //! page shows none (`page_find`), and a two-finger swipe goes back and
 //! forward. Signing out drops what the Mac kept for the account, so the next
@@ -87,6 +87,155 @@ pub fn swipe_back_and_forward<R: tauri::Runtime>(window: &tauri::WebviewWindow<R
     }
 }
 
+/// Takes `WebKit`'s own items out of each menu the webview opens, so the text
+/// menu a selection or a field gets is the system's (Look Up, Copy, Paste,
+/// spelling), never Reload, Copy Link with Highlight, Download Linked File
+/// and the rest. Once for the webview's class, which both windows share.
+#[cfg(target_os = "macos")]
+pub fn trim_menus<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    // SAFETY: on the Mac the platform webview is the window's WKWebView, on
+    // the main thread, where `with_webview` runs; the method added takes and
+    // gives what `will_open_menu` does, and calls the one it stands in front of.
+    let hooked = window.with_webview(|webview| unsafe {
+        let view: &objc2::runtime::AnyObject = &*webview.inner().cast();
+        let class = view.class();
+        let selector = objc2::sel!(willOpenMenu:withEvent:);
+        if MENU_FIRST.get().is_some() {
+            return;
+        }
+        let Some(first) = class
+            .superclass()
+            .and_then(|superclass| superclass.instance_method(selector))
+            .map(objc2::runtime::Method::implementation)
+        else {
+            return;
+        };
+        let _ = MENU_FIRST.set(first);
+        objc2::ffi::class_addMethod(
+            std::ptr::from_ref(class).cast_mut(),
+            selector,
+            std::mem::transmute::<WillOpenMenu, objc2::runtime::Imp>(will_open_menu),
+            c"v@:@@".as_ptr(),
+        );
+    });
+    if let Err(err) = hooked {
+        log::warn!("could not reach the webview: {err}");
+    }
+}
+
+/// `willOpenMenu:withEvent:`, as the runtime calls it.
+#[cfg(target_os = "macos")]
+type WillOpenMenu = unsafe extern "C-unwind" fn(
+    &objc2::runtime::AnyObject,
+    objc2::runtime::Sel,
+    &objc2::runtime::AnyObject,
+    *mut objc2::runtime::AnyObject,
+);
+
+/// `WebKit`'s own `willOpenMenu:withEvent:`, which the app's calls after.
+#[cfg(target_os = "macos")]
+static MENU_FIRST: std::sync::OnceLock<objc2::runtime::Imp> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "macos")]
+unsafe extern "C-unwind" fn will_open_menu(
+    view: &objc2::runtime::AnyObject,
+    selector: objc2::runtime::Sel,
+    menu: &objc2::runtime::AnyObject,
+    event: *mut objc2::runtime::AnyObject,
+) {
+    // SAFETY: the NSMenu WebKit is about to open, on the main thread, then
+    // WebKit's own method with what it was given.
+    unsafe {
+        remove_browser_items(menu);
+        tidy_separators(menu);
+        if let Some(first) = MENU_FIRST.get() {
+            let first = std::mem::transmute::<objc2::runtime::Imp, WillOpenMenu>(*first);
+            first(view, selector, menu, event);
+        }
+    }
+}
+
+/// The menu's item at `index`.
+#[cfg(target_os = "macos")]
+unsafe fn menu_item(
+    menu: &objc2::runtime::AnyObject,
+    index: isize,
+) -> objc2::rc::Retained<objc2::runtime::AnyObject> {
+    // SAFETY: an NSMenu, on the main thread, with an index within it.
+    unsafe { objc2::msg_send![menu, itemAtIndex: index] }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn remove_browser_items(menu: &objc2::runtime::AnyObject) {
+    use objc2::{msg_send, rc::Retained};
+    use objc2_foundation::NSString;
+    // SAFETY: an NSMenu and its NSMenuItems, on the main thread.
+    unsafe {
+        let count: isize = msg_send![menu, numberOfItems];
+        for index in (0..count).rev() {
+            let item = menu_item(menu, index);
+            let identifier: Option<Retained<NSString>> = msg_send![&*item, identifier];
+            let title: Retained<NSString> = msg_send![&*item, title];
+            let identifier = identifier.map_or_else(String::new, |id| id.to_string());
+            if webkits_own(&identifier, &title.to_string()) {
+                let () = msg_send![menu, removeItemAtIndex: index];
+            }
+        }
+    }
+}
+
+/// Separators left at an end, or with nothing between them, go too.
+#[cfg(target_os = "macos")]
+unsafe fn tidy_separators(menu: &objc2::runtime::AnyObject) {
+    use objc2::msg_send;
+    // SAFETY: an NSMenu and its NSMenuItems, on the main thread.
+    unsafe {
+        let mut index: isize = 0;
+        let mut after_item = false;
+        loop {
+            let count: isize = msg_send![menu, numberOfItems];
+            if index >= count {
+                break;
+            }
+            let separator: bool = msg_send![&*menu_item(menu, index), isSeparatorItem];
+            if separator && (!after_item || index == count - 1) {
+                let () = msg_send![menu, removeItemAtIndex: index];
+                continue;
+            }
+            after_item = !separator;
+            index += 1;
+        }
+    }
+}
+
+/// Whether a menu item is one of `WebKit`'s browser items rather than the
+/// system's text menu: by its identifier, or for one with none, its title.
+#[cfg(any(target_os = "macos", test))]
+fn webkits_own(identifier: &str, title: &str) -> bool {
+    const BROWSER: &[&str] = &[
+        "Reload",
+        "GoBack",
+        "GoForward",
+        "InspectElement",
+        "OpenLink",
+        "OpenImage",
+        "OpenFrame",
+        "OpenMedia",
+        "Download",
+        "CopyLink",
+        "CopyImage",
+        "CopyMedia",
+        "Highlight",
+        "FullScreen",
+        "MediaControls",
+    ];
+    (identifier.starts_with("WKMenuItemIdentifier")
+        || identifier.starts_with("_WKMenuItemIdentifier"))
+        && BROWSER.iter().any(|name| identifier.contains(name))
+        || title.contains("with Highlight")
+        || title.contains("to Highlight")
+}
+
 /// The page has drawn real content.
 #[cfg(target_os = "macos")]
 #[tauri::command]
@@ -122,7 +271,28 @@ pub fn page_address<R: tauri::Runtime>(app: tauri::AppHandle<R>, url: String) {
 
 #[cfg(test)]
 mod tests {
-    use super::script_for;
+    use super::{script_for, webkits_own};
+
+    #[test]
+    fn takes_webkits_browser_items_out_and_keeps_the_text_menu() {
+        assert!(webkits_own("WKMenuItemIdentifierReload", "Reload"));
+        assert!(webkits_own(
+            "WKMenuItemIdentifierDownloadLinkedFile",
+            "Download Linked File"
+        ));
+        assert!(webkits_own(
+            "WKMenuItemIdentifierCopyLinkWithHighlight",
+            "Copy Link with Highlight"
+        ));
+        assert!(webkits_own("", "Copy Link with Highlight"));
+        assert!(!webkits_own("WKMenuItemIdentifierCopy", "Copy"));
+        assert!(!webkits_own(
+            "WKMenuItemIdentifierLookUp",
+            "Look Up “2 live”"
+        ));
+        assert!(!webkits_own("WKMenuItemIdentifierShareMenu", "Share…"));
+        assert!(!webkits_own("", "Spelling and Grammar"));
+    }
 
     #[test]
     fn runs_on_the_sites_pages_only() {
@@ -135,10 +305,10 @@ mod tests {
         assert!(script.contains("invoke('page_shown')"));
         assert!(script.contains("'contextmenu'"));
         assert!(
-            script.contains("addEventListener('mousedown', () => (selected = "),
-            "a right click's menu goes by what was selected before it, not the word it selects"
+            script.contains("pressedOnSelection = rects.some("),
+            "a right click's menu goes by whether it landed on the selection, not the word it selects"
         );
-        assert!(script.contains("(selected && !target?.closest('a[href]'))"));
+        assert!(script.contains("(onSelection && !target?.closest('a[href]'))"));
         assert!(script.contains("invoke('page_address', { url: address })"));
         assert!(script.contains("=== '/api/auth/logout'"));
         assert!(

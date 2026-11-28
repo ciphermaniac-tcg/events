@@ -1766,8 +1766,32 @@ test('in the Mac app, a right click gets the system’s text menu on selected or
   await heading.selectText();
   // A link gets none, whatever is selected: never Download Linked File.
   expect(await menu(page.getByRole('banner').getByRole('link', { name: 'Sign in' }))).toBe(false);
+  // Nor does a click away from the selection, or a checkbox.
   await heading.selectText();
-  expect(await menu(heading)).toBe(true);
+  expect(await menu(page.locator('.tm-matches').getByRole('button').first())).toBe(false);
+  await page.evaluate(() =>
+    document
+      .querySelector('main')
+      ?.prepend(Object.assign(document.createElement('input'), { type: 'checkbox', id: 'probe-box' }))
+  );
+  expect(await menu(page.locator('#probe-box'))).toBe(false);
+  // A menu asked for from the keyboard goes by the selection as it stands.
+  await heading.selectText();
+  expect(
+    await heading.evaluate(el => {
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      return (window as unknown as { __menu: boolean }).__menu;
+    })
+  ).toBe(true);
+  await heading.selectText();
+  const box = await heading.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + 4, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.click(box.x, box.y, { button: 'right' });
+  expect(await page.evaluate(() => (window as unknown as { __menu: boolean }).__menu)).toBe(true);
 });
 
 test('in the Mac app, Edit > Find goes to the page’s own search', async ({ page }) => {

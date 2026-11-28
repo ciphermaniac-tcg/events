@@ -373,6 +373,7 @@ fn desktop_window_built<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     {
         crate::mac_dock::hide_on_close(window);
         crate::mac_page::swipe_back_and_forward(window);
+        crate::mac_page::trim_menus(window);
         crate::mac_menu::remember_main(window);
         crate::mac_title_strip::follow_full_screen(window);
     }
