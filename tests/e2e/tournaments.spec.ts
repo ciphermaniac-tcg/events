@@ -2012,7 +2012,7 @@ test('in the desktop app, a backup of the same event that TOM opens is not taken
   expect(synced).toHaveLength(1);
 });
 
-test('in the desktop app, an event without a sanction ID takes TOM’s file only once the organizer says it is the event’s', async ({
+test('in the desktop app, an event without a sanction ID takes TOM’s file only once the organizer says it is the event’s, and a Cancel asks again on the next file', async ({
   page
 }) => {
   const unsanctioned = structuredClone(tdf);
@@ -2037,9 +2037,12 @@ test('in the desktop app, an event without a sanction ID takes TOM’s file only
   );
   await expect(page.getByText('TOM has Fixture Challenge and Friends open, not this event')).toBeVisible();
   expect(await tomCalls(page, 'tom_confirm_event')).toEqual([]);
-  // The name fixed in TOM and saved: now the organizer is asked, once.
+  // The name fixed in TOM and saved: now the organizer is asked, once. Cancel is not now, not another event.
   await tomNow(page, { text: TDF_SOURCE, modified: 2 });
-  await expect(page.getByText('TOM has Fixture Challenge & Friends open, not this event')).toBeVisible();
+  await expect.poll(() => tomCalls(page, 'tom_confirm_event')).toEqual([{ source: 1 }]);
+  await expect(page.getByText(/open, not this event/)).toHaveCount(0);
+  await tomNow(page, { modified: 3 });
+  await page.waitForTimeout(2500);
   expect(synced).toEqual([]);
   // The app names the file itself; the site only says which of TOM's files it asks about.
   expect(await tomCalls(page, 'tom_confirm_event')).toEqual([{ source: 1 }]);

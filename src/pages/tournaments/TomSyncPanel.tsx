@@ -156,7 +156,7 @@ function createAppFile(
   const tom = hasTom() ? nativeTom() : null;
   let snap = { modified: 0, text: '' };
   let source = 0;
-  /** The file the person said is not this event's, so they are asked once for it. */
+  /** The file the person was asked about and didn't take, so they are asked once for it. */
   let refused = -1;
   /** TOM's file is refused as not this event's, so nothing can go into TOM until that changes. */
   const [wrong, setWrong] = createSignal(false);
@@ -192,24 +192,27 @@ function createAppFile(
     isFile: (handle: TdfHandle | null) => handle === file,
     /** TOM closed or reopening after its file was refused as another event's: that is no longer what TOM has open. */
     refusedAndClosed: () => wrong() && app()?.tom !== 'open',
+    /** Whether TOM's file is taken as the event's: false while the person has said not now, until TOM opens another file. */
     claim: async (found: TournamentInfo) => {
       const want = tomEvent();
       const named = found.name === info().name;
-      const ok =
-        named &&
-        (want ? found.sanctionId === want.sanctionId : refused !== source && (await tom?.confirmEvent(source)));
-      setWrong(!ok);
-      if (!ok) {
-        // Only the person's answer is final for a file: a name fixed on either side is asked about again.
-        if (named && !want) {
+      if (named && !want) {
+        // Asked once a file: Cancel is not now, so nothing says the file is another event's.
+        if (refused === source || !(await tom?.confirmEvent(source))) {
           refused = source;
+          return false;
         }
-        throw new Error(t('TOM has {name} open, not this event', { name: found.name }));
-      }
-      if (!want) {
         bind(code, found.sanctionId);
         setBound(n => n + 1);
+        return true;
       }
+      // A name fixed on either side is asked about again.
+      const ok = named && found.sanctionId === want?.sanctionId;
+      setWrong(!ok);
+      if (!ok) {
+        throw new Error(t('TOM has {name} open, not this event', { name: found.name }));
+      }
+      return true;
     },
     /** Follows TOM's file once TOM is on and has one open, and stops once TOM is off or has none. */
     look: async () => {
@@ -310,8 +313,8 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
    */
   async function push(text: string, force = false): Promise<boolean> {
     const parsed = await during('parse', async () => parseTdf(text));
-    if (native.isFile(handle())) {
-      await native.claim(parsed.info);
+    if (native.isFile(handle()) && !(await native.claim(parsed.info))) {
+      return true;
     }
     const json = JSON.stringify(parsed);
     if (force || json !== lastSent) {
