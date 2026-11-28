@@ -1782,7 +1782,7 @@ test('in the Mac app, Edit > Find goes to the page’s own search', async ({ pag
     .poll(async () =>
       ((await told(page)) as unknown[]).filter(call => Array.isArray(call) && call[0] === 'page_find').at(-1)
     )
-    .toEqual(['page_find', { has: true }]);
+    .toEqual(['page_find', { has: true, tom: false }]);
   await page.evaluate(() => dispatchEvent(new Event('cm-app-find')));
   await expect(search).toBeFocused();
   expect(
@@ -1791,6 +1791,20 @@ test('in the Mac app, Edit > Find goes to the page’s own search', async ({ pag
       (input as HTMLInputElement).selectionEnd
     ])
   ).toEqual([0, 6]);
+});
+
+test('in the Mac app, a TOM-run console with TOM on tells the app it shows the TOM head, for Write results to .tdf', async ({
+  page
+}) => {
+  await desktopTom(page, { on: true, tom: 'open', file: CUP });
+  await macPage(page);
+  await tomConsole(page, () => null, { following: false });
+  await expect(saved(page)).toHaveText('TOM has every result');
+  await expect
+    .poll(async () =>
+      ((await told(page)) as unknown[]).filter(call => Array.isArray(call) && call[0] === 'page_find').at(-1)
+    )
+    .toEqual(['page_find', expect.objectContaining({ tom: true })]);
 });
 
 test('in the Mac app, signing out drops what the Mac kept for the account and keeps what belongs to the Mac', async ({

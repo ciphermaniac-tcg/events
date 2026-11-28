@@ -89,12 +89,14 @@
     field?.focus();
     field?.select();
   });
-  let searching = null;
+  // TOM > Write results to .tdf (menu.rs) dims too where the page shows no
+  // TOM head: a TOM-run event's console, with TOM on.
+  let told = null;
   let looking = 0;
   const look = () => {
     looking = 0;
-    const has = Boolean(search());
-    if (has !== searching) invoke('page_find', { has: (searching = has) });
+    const page = { has: Boolean(search()), tom: Boolean(document.querySelector('.tm-tom-status')) };
+    if (JSON.stringify(page) !== told) invoke('page_find', JSON.parse((told = JSON.stringify(page))));
   };
   const watchSearch = () => {
     look();

@@ -98,11 +98,12 @@ pub fn page_shown<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     crate::shell::show_main_window(&app);
 }
 
-/// Whether the main window's page shows a search, for Edit > Find.
+/// Whether the main window's page shows a search, for Edit > Find, and the
+/// TOM head, for TOM > Write results to .tdf.
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn page_find(has: bool) {
-    crate::mac_menu::set_search(has);
+pub fn page_find(has: bool, tom: bool) {
+    crate::mac_menu::set_page(has, tom);
 }
 
 /// The page the site moved to without loading, kept to open again
@@ -141,7 +142,7 @@ mod tests {
         assert!(script.contains("invoke('page_address', { url: address })"));
         assert!(script.contains("=== '/api/auth/logout'"));
         assert!(
-            script.contains("invoke('page_find', { has: (searching = has) })"),
+            script.contains("invoke('page_find', JSON.parse((told = JSON.stringify(page))))"),
             "Find dims on a page with no search"
         );
     }

@@ -158,8 +158,8 @@ fn record_load<R: Runtime>(webview: &Webview<R>, payload: &PageLoadPayload<'_>) 
     if payload.event() == PageLoadEvent::Started && webview.label() == MAIN_WINDOW {
         crate::mac_title_strip::page_committed(&webview.window(), payload.url());
         crate::mac_title_strip::page_full_screen(webview);
-        // A new page shows no search until it says so (`mac_page.js`).
-        crate::mac_menu::set_search(false);
+        // A new page shows no search or TOM head until it says so (`mac_page.js`).
+        crate::mac_menu::set_page(false, false);
     }
     #[cfg(target_os = "android")]
     if webview.label() == MAIN_WINDOW {

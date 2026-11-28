@@ -164,7 +164,8 @@ pub struct Front {
     pub search: bool,
     /// TOM is open to bring forward.
     pub tom: bool,
-    /// The main window is on an event's console, which writes TOM's file.
+    /// The main window's page shows the TOM head, which writes TOM's file:
+    /// a TOM-run event's console, with TOM on.
     pub console: bool,
 }
 

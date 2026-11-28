@@ -28,6 +28,8 @@ static APP: OnceLock<Box<dyn Fn() -> bool + Send + Sync>> = OnceLock::new();
 static MAIN: AtomicPtr<WKWebView> = AtomicPtr::new(std::ptr::null_mut());
 /// Whether the main window's page shows a search (`mac_page.js`).
 static SEARCH: AtomicBool = AtomicBool::new(false);
+/// Whether the main window's page shows the TOM head (`mac_page.js`).
+static TOM_HEAD: AtomicBool = AtomicBool::new(false);
 
 /// The method added, as the runtime calls it.
 type Validate = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> Bool;
@@ -102,9 +104,11 @@ pub fn remember_main<R: Runtime>(window: &WebviewWindow<R>) {
     }
 }
 
-/// Whether the main window's page shows a search; none until it says so.
-pub fn set_search(shows: bool) {
-    SEARCH.store(shows, Ordering::Relaxed);
+/// Whether the main window's page shows a search and the TOM head; neither
+/// until it says so.
+pub fn set_page(search: bool, tom_head: bool) {
+    SEARCH.store(search, Ordering::Relaxed);
+    TOM_HEAD.store(tom_head, Ordering::Relaxed);
 }
 
 /// An item's answer: the app's own by what the window in front shows,
@@ -133,11 +137,6 @@ unsafe fn front() -> Front {
             view.and_then(|view| webview_in(view))
         });
         let main = MAIN.load(Ordering::Relaxed).as_ref();
-        let console = main
-            .and_then(|main| main.URL())
-            .and_then(|url| url.absoluteString())
-            .and_then(|url| tauri::Url::parse(&url.to_string()).ok())
-            .is_some_and(|url| crate::shell::is_site(&url) && url.path().starts_with("/host/"));
         let in_main = webview
             .as_deref()
             .is_some_and(|webview| main.is_some_and(|main| std::ptr::eq(webview, main)));
@@ -153,7 +152,7 @@ unsafe fn front() -> Front {
             zoom: webview.as_deref().map_or(1.0, |webview| webview.pageZoom()),
             search: SEARCH.load(Ordering::Relaxed),
             tom: APP.get().is_some_and(|shows| shows()),
-            console,
+            console: TOM_HEAD.load(Ordering::Relaxed),
         }
     }
 }
