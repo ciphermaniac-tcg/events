@@ -17,8 +17,9 @@
 //! page only while a page of the site is in it (`page_committed`, as each
 //! page commits), and the strip's style goes into that page before it
 //! first paints. Any other page, the app's own among them, has a title bar
-//! of its own above it. The site's head under the style is checked by the
-//! site's tests (tests/e2e), not by looking at the page here.
+//! of its own above it. In full screen the buttons hide with the menu bar,
+//! and the strip gives up their room. The site's head under the style is
+//! checked by the site's tests (tests/e2e), not by looking at the page here.
 
 /// The strip's height, in points.
 const HEIGHT: u32 = 38;
@@ -116,6 +117,43 @@ fn set_strip<R: tauri::Runtime>(window: &tauri::Window<R>, strip: bool) {
     };
     if let Err(err) = window.set_title_bar_style(style) {
         log::debug!("could not change the title bar: {err}");
+    }
+}
+
+/// Whether the main window is in full screen, where the window's buttons
+/// hide with the menu bar, so the strip keeps no room for them at its left.
+#[cfg(target_os = "macos")]
+static FULL_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Follows the main window into and out of full screen.
+#[cfg(target_os = "macos")]
+pub fn follow_full_screen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
+    let followed = window.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Resized(_) = event {
+            let full = followed.is_fullscreen().unwrap_or(false);
+            if FULL_SCREEN.swap(full, std::sync::atomic::Ordering::Relaxed) != full {
+                mark_full_screen(followed.as_ref(), full);
+            }
+        }
+    });
+}
+
+/// Tells a page of the main window, as it commits, whether it is in full screen.
+#[cfg(target_os = "macos")]
+pub fn page_full_screen<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
+    if FULL_SCREEN.load(std::sync::atomic::Ordering::Relaxed) {
+        mark_full_screen(webview, true);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn mark_full_screen<R: tauri::Runtime>(webview: &tauri::Webview<R>, full: bool) {
+    let marked = webview.eval(format!(
+        "document.documentElement.toggleAttribute('data-app-full-screen', {full})"
+    ));
+    if let Err(err) = marked {
+        log::debug!("could not mark full screen: {err}");
     }
 }
 
@@ -239,6 +277,14 @@ mod tests {
         let has = |rule: String| assert!(CSS.contains(&rule), "{rule}");
         has(format!("--topnav-h: {HEIGHT}px !important"));
         has(":root .site-head-name { display: none; }".into());
+        has(format!(
+            ":root[data-app-full-screen] .site-head-row {{ padding-left: {}px; }}",
+            edge()
+        ));
+        has(format!(
+            ":root[data-app-full-screen] .skip-link {{ left: {}px; }}",
+            edge()
+        ));
         has(format!("padding: 0 {}px 0 {}px", edge(), lights_room()));
         has(format!("width: {CONTROL}px; height: {CONTROL}px;"));
         has(format!("min-height: {CONTROL}px; height: {CONTROL}px;"));

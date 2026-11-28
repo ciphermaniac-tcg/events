@@ -157,6 +157,7 @@ fn record_load<R: Runtime>(webview: &Webview<R>, payload: &PageLoadPayload<'_>) 
     #[cfg(target_os = "macos")]
     if payload.event() == PageLoadEvent::Started && webview.label() == MAIN_WINDOW {
         crate::mac_title_strip::page_committed(&webview.window(), payload.url());
+        crate::mac_title_strip::page_full_screen(webview);
         // A new page shows no search until it says so (`mac_page.js`).
         crate::mac_menu::set_search(false);
     }
@@ -365,6 +366,7 @@ fn desktop_window_built<R: Runtime>(window: &tauri::WebviewWindow<R>) {
         crate::mac_dock::hide_on_close(window);
         crate::mac_page::swipe_back_and_forward(window);
         crate::mac_menu::remember_main(window);
+        crate::mac_title_strip::follow_full_screen(window);
     }
     #[cfg(windows)]
     {

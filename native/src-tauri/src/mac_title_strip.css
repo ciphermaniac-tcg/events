@@ -7,3 +7,5 @@
 :root .site-head .tm-acct-menu { top: calc(100% + 14px); right: 0; max-height: calc(100dvh - var(--topnav-h) - 20px); }
 :root main.page { padding-top: 18px; }
 :root .skip-link { left: 86px; }
+:root[data-app-full-screen] .site-head-row { padding-left: 13px; }
+:root[data-app-full-screen] .skip-link { left: 13px; }
