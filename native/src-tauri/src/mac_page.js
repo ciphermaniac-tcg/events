@@ -1,35 +1,10 @@
 // The Mac app's side of the site's pages (mac_page.rs), called with the
-// app's invoke. The window shows once the page has drawn real content, a
-// right click gets the system's text menu or none, never the browser's,
-// Edit > Find goes to the page's own search, signing out drops what the Mac
-// kept for the account, and the app keeps the page's address as it changes,
-// to open there again.
-(invoke => {
-  // Real content: a heading in the page and no skeleton, told two frames on,
-  // once that has been drawn (the Android shell's "shown").
-  let shown = false;
-  const observer = new MutationObserver(() => queue());
-  const showWhenReady = () => {
-    const main = document.querySelector('main.page');
-    if (shown || !main?.querySelector('h1, h2')?.textContent.trim() || main.querySelector('.skeleton')) return;
-    shown = true;
-    observer.disconnect();
-    requestAnimationFrame(() => requestAnimationFrame(() => invoke('page_shown')));
-  };
-  let queued = false;
-  const queue = () => {
-    if (!queued) {
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        showWhenReady();
-      });
-    }
-  };
-  const start = () => {
-    queue();
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-  };
+// app's invoke, and on the big screen with `screen`. A right click gets the
+// system's text menu or none, never the browser's. In the main window, the
+// window shows once the page has drawn real content, Edit > Find goes to the
+// page's own search, signing out drops what the Mac kept for the account,
+// and the app keeps the page's address as it changes, to open there again.
+((invoke, screen) => {
   // The system's text menu (Look Up, Copy, Paste, spelling) in a text field,
   // or on the selection under the pointer; none on a link or anywhere else,
   // as in an app, rather than WebKit's Download Linked File and the rest
@@ -67,6 +42,34 @@
     event.preventDefault();
     if (pointer) window.getSelection()?.removeAllRanges();
   });
+  // The big screen takes the right click alone: it has no search, no TOM, no
+  // account and no page to reopen, and tells the app nothing.
+  if (screen) return;
+  // Real content: a heading in the page and no skeleton, told two frames on,
+  // once that has been drawn (the Android shell's "shown").
+  let shown = false;
+  const observer = new MutationObserver(() => queue());
+  const showWhenReady = () => {
+    const main = document.querySelector('main.page');
+    if (shown || !main?.querySelector('h1, h2')?.textContent.trim() || main.querySelector('.skeleton')) return;
+    shown = true;
+    observer.disconnect();
+    requestAnimationFrame(() => requestAnimationFrame(() => invoke('page_shown')));
+  };
+  let queued = false;
+  const queue = () => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        showWhenReady();
+      });
+    }
+  };
+  const start = () => {
+    queue();
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  };
   // The page's address, tab included, each time the site moves without
   // loading, so a launch opens where the last one left off.
   let address = location.href;

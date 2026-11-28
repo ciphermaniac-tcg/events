@@ -12,19 +12,25 @@
 //! moves (`page_address`), is where the next launch opens: after signing out,
 //! the site's home.
 
-/// The page script, on the site's pages only.
+/// The page script, on the site's pages only: the main window's, or the big
+/// screen's, which takes the right click alone.
 #[cfg(any(target_os = "macos", test))]
-fn script_for(site: &str) -> String {
+fn script_for(site: &str, screen: bool) -> String {
     format!(
         "(() => {{ if (location.hostname !== '{site}') return; \
-         ({})((command, args) => window.__TAURI_INTERNALS__.invoke(command, args).catch(() => {{}})); }})();",
+         ({})((command, args) => window.__TAURI_INTERNALS__.invoke(command, args).catch(() => {{}}), {screen}); }})();",
         include_str!("mac_page.js").trim_end()
     )
 }
 
 #[cfg(target_os = "macos")]
 pub fn script() -> String {
-    script_for(crate::shell::SITE_HOST)
+    script_for(crate::shell::SITE_HOST, false)
+}
+
+#[cfg(target_os = "macos")]
+pub fn screen_script() -> String {
+    script_for(crate::shell::SITE_HOST, true)
 }
 
 /// Puts the window on screen but fully transparent, so `WebKit` draws the
@@ -360,7 +366,13 @@ mod tests {
 
     #[test]
     fn runs_on_the_sites_pages_only() {
-        let script = script_for("events.ciphermaniac.com");
+        let script = script_for("events.ciphermaniac.com", false);
+        assert!(script.ends_with(".catch(() => {}), false); })();"));
+        assert!(
+            script_for("events.ciphermaniac.com", true).ends_with(".catch(() => {}), true); })();"),
+            "the big screen's takes the right click alone"
+        );
+        assert!(script.contains("if (screen) return;"));
         assert!(
             script.starts_with(
                 "(() => { if (location.hostname !== 'events.ciphermaniac.com') return;"

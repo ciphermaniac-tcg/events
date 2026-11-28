@@ -94,7 +94,7 @@ fn open<R: Runtime>(app: &AppHandle<R>, url: &Url) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     let builder = builder
         .allow_link_preview(false)
-        .initialization_script(crate::mac_page::script());
+        .initialization_script(crate::mac_page::screen_script());
     let window = builder.build()?;
     crate::appearance::setup(&window);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
