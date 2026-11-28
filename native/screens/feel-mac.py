@@ -987,11 +987,11 @@ def mark(app, name):
     return app.js(f"__c.marks.push([{json.dumps(name)}, Math.round(performance.now()), document.visibilityState, document.hasFocus()]); return __c.marks.at(-1);")
 
 
-def cover_with_textedit():
-    osa('tell application "TextEdit" to activate', 'tell application "TextEdit" to make new document', timeout=30)
+def cover(seconds):
+    """An opaque window over the whole screen, as TOM in front of the app."""
+    proc = subprocess.Popen([os.environ["COVER"], str(seconds)])
     time.sleep(1.5)
-    osa('tell application "TextEdit" to set bounds of front window to {0, 0, 1024, 768}', timeout=15)
-    time.sleep(1.0)
+    return proc
 
 
 def visibility_test(app, label):
@@ -1001,12 +1001,12 @@ def visibility_test(app, label):
     out["front_start"] = mark(app, "front")
     time.sleep(30)
     out["front_end"] = mark(app, "front-end")
-    cover_with_textedit()
+    covering = cover(34)
     out["covered_shot"] = app.shot(f"{label}-covered", whole=True)
     out["covered_start"] = mark(app, "covered")
     time.sleep(30)
     out["covered_end"] = mark(app, "covered-end")
-    osa('tell application "TextEdit" to quit saving no', timeout=15)
+    covering.wait(15)
     activate()
     time.sleep(3)
     out["front_again"] = mark(app, "front-again")
@@ -1014,12 +1014,14 @@ def visibility_test(app, label):
     time.sleep(1.0)
     out["closed_start"] = mark(app, "closed")
     out["closed_window"] = app.window()
-    time.sleep(30)
+    out["menus_hidden"] = menus(app, "window-closed")
+    time.sleep(28)
     out["closed_end"] = mark(app, "closed-end")
     subprocess.run(["open", str(APP)], timeout=20)
     time.sleep(3)
     out["reopened"] = mark(app, "reopened")
     activate()
+    out["menus_hidden"] = None
     app.key("m", "cmd")
     time.sleep(1.5)
     out["minimized_start"] = mark(app, "minimized")
@@ -1187,6 +1189,40 @@ def min_size_test(app, label):
     return out
 
 
+def wake_lock_test(app, label):
+    out = {"lock": app.js("if (!('wakeLock' in navigator)) return { has: false }; try { const lock = await navigator.wakeLock.request('screen'); window.__lock = lock; return { has: true, granted: lock.type }; } catch (e) { return { has: true, error: e.name + ': ' + e.message }; }", 20)}
+    time.sleep(2)
+    rows = sh("pmset", "-g", "assertions").splitlines()
+    out["app_assertions"] = [r for r in rows if "iphermaniac" in r or "WebKit" in r or "WebContent" in r or f"pid {app.pid}(" in r]
+    app.js("await window.__lock?.release(); return true;")
+    return out
+
+
+def confirm_test(app, label):
+    """A confirmation dialog: what has focus when it opens, and what Return does."""
+    activate()
+    out = {}
+    found = app.js("const b = [...document.querySelectorAll('main button')].find(b => /Delete round/.test(b.textContent)); if (!b) return null; b.scrollIntoView({ block: 'center' }); b.dataset.council = '1'; return b.textContent.trim();")
+    out["button"] = found
+    if not found:
+        return out
+    time.sleep(0.5)
+    app.click("[data-council]")
+    time.sleep(1.0)
+    out["open"] = app.js(
+        "const d = document.querySelector('dialog[open]'); const el = document.activeElement;"
+        " return { dialog: d ? d.querySelector('h2, h3')?.textContent.trim() : null,"
+        " buttons: d ? [...d.querySelectorAll('button')].map(b => b.textContent.trim() + ' [' + b.className + ']') : [],"
+        " focus: el ? el.tagName + ' ' + el.textContent.trim().slice(0, 30) + ' [' + el.className + ']' : null,"
+        " inPlace: document.querySelector('[data-council]')?.textContent.trim() };"
+    )
+    out["shot"] = app.shot(f"{label}-confirm")
+    app.key("esc")
+    time.sleep(0.8)
+    out["after_escape"] = app.js("return { dialog: Boolean(document.querySelector('dialog[open]')), button: document.querySelector('[data-council]')?.textContent.trim() };")
+    return out
+
+
 def council():
     small, big = CODES
     resolved = socket.gethostbyname("events.ciphermaniac.com")
@@ -1207,31 +1243,11 @@ def council():
     console = f"/host/{big}?tab=pairings"
     app, _ = launch_once("council-console", console, keep=True)
     activate()
-    step("menus_console", menus, app, "console")
     step("visibility", visibility_test, app, "council")
-    step("menus_after", menus, app, "after-reopen")
-    app.key("w", "cmd")
-    time.sleep(1)
-    step("menus_closed", menus, app, "window-closed")
-    subprocess.run(["open", str(APP)], timeout=20)
-    time.sleep(2)
-    step("download", download_test, app, "council")
     step("context_selection", context_with_selection, app, "council")
-    step("tab_default", tab_walk, app, "council-default")
-    step("autocorrect", autocorrect_test, app, "council")
-    step("min_size", min_size_test, app, "council")
-    step("big_screen", big_screen_test, app, "council", big)
+    step("wake_lock", wake_lock_test, app, "council")
+    step("confirm", confirm_test, app, "council")
     app.quit()
-    before = sh("defaults", "read", "-g", "AppleKeyboardUIMode") or "unset"
-    sh("defaults", "write", "-g", "AppleKeyboardUIMode", "-int", "2")
-    RESULTS["keyboard_mode_before"] = before
-    app, _ = launch_once("council-fka", f"/host/{big}?tab=pairings", keep=True)
-    step("tab_full_keyboard_access", tab_walk, app, "council-fka")
-    app.quit()
-    if before == "unset":
-        sh("defaults", "delete", "-g", "AppleKeyboardUIMode")
-    else:
-        sh("defaults", "write", "-g", "AppleKeyboardUIMode", "-int", before)
     save()
 
 

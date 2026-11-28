@@ -70,6 +70,8 @@ jobs:
       - run: |
           mkdir -p "$OUT"
           swiftc -O -o "$FEELHID" native/screens/feelhid.swift
+          swiftc -O -o "$RUNNER_TEMP/cover" native/screens/cover.swift
+          echo "COVER=$RUNNER_TEMP/cover" >> "$GITHUB_ENV"
       - name: Serve and seed the site as events.ciphermaniac.com, the live site refused
         id: serve
         run: |
