@@ -117,6 +117,8 @@
         for (const key of Object.keys(store).filter(key => accountKeys.test(key))) store.removeItem(key);
       }
       sessionStorage.removeItem(SCROLLS);
+      // The page writes them again as it goes; this runs after it, so home starts with none.
+      addEventListener('pagehide', () => sessionStorage.removeItem(SCROLLS));
       invoke('page_signed_out');
     }
     return answer;

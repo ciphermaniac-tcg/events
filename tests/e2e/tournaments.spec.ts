@@ -1879,6 +1879,28 @@ test('in the Mac app, signing out drops what the Mac kept for the account, keeps
   expect(await told(page)).toContain('page_signed_out');
 });
 
+test('in the Mac app, the last organizer’s scroll positions don’t come back one link after signing out', async ({
+  page
+}) => {
+  await mockApi(page);
+  await page.route('**/api/auth/logout', route => route.fulfill({ status: 204 }));
+  // The page holds the last organizer's scroll positions from the start, and writes them again as it goes.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('probe-seeded')) {
+      sessionStorage.setItem('probe-seeded', '1');
+      sessionStorage.setItem('cm:scroll-positions', '[["/host/OLDOLD?tab=players",640]]');
+    }
+  });
+  await macPage(page);
+  await page.goto(`/t/${CODE}`);
+  await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
+  // The app opens the site afresh; one link later, none of them has come back.
+  await page.reload();
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(page).toHaveURL(/tab=standings/);
+  expect(await page.evaluate(() => sessionStorage.getItem('cm:scroll-positions') ?? '')).not.toContain('OLDOLD');
+});
+
 test('in the Mac app, the page tells the app where the site moved, tab included, to open there next time', async ({
   page
 }) => {
