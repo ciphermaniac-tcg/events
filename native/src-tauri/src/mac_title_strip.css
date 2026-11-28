@@ -1,4 +1,5 @@
 :root, body[data-mode] { --topnav-h: 38px !important; }
+:root { overscroll-behavior-y: none; }
 :root .site-head-name { display: none; }
 :root .site-head-row { max-width: none; justify-content: flex-end; padding: 0 13px 0 86px; }
 :root .site-head .tm-acct-button { width: 24px; height: 24px; font-size: 11px; }

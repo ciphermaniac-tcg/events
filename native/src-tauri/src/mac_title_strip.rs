@@ -18,7 +18,10 @@
 //! page commits), and the strip's style goes into that page before it
 //! first paints. Any other page, the app's own among them, has a title bar
 //! of its own above it. In full screen the buttons hide with the menu bar,
-//! and the strip gives up their room. The site's head under the style is
+//! and the strip gives up their room. The page doesn't stretch past its top
+//! or bottom, so a trackpad pull never moves the strip with it; boxes that
+//! scroll inside the page keep their bounce, and a side swipe still goes
+//! back and forward. The site's head under the style is
 //! checked by the site's tests (tests/e2e), not by looking at the page here.
 
 /// The strip's height, in points.
@@ -277,6 +280,7 @@ mod tests {
         let has = |rule: String| assert!(CSS.contains(&rule), "{rule}");
         has(format!("--topnav-h: {HEIGHT}px !important"));
         has(":root .site-head-name { display: none; }".into());
+        has(":root { overscroll-behavior-y: none; }".into());
         has(format!(
             ":root[data-app-full-screen] .site-head-row {{ padding-left: {}px; }}",
             edge()
