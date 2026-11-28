@@ -43,7 +43,7 @@ STORES = [
 EXE = plistlib.loads((APP / "Contents" / "Info.plist").read_bytes())["CFBundleExecutable"]
 BIN = APP / "Contents" / "MacOS" / EXE
 CMD = OUT / "cmd.js"
-KEYS = {"r": 15, "w": 13, "f": 3, "comma": 43, "lbracket": 33, "rbracket": 30, "equal": 24, "minus": 27, "zero": 29, "h": 4, "esc": 53, "tab": 48}
+KEYS = {"r": 15, "w": 13, "f": 3, "comma": 43, "lbracket": 33, "rbracket": 30, "equal": 24, "minus": 27, "zero": 29, "h": 4, "esc": 53, "tab": 48, "t": 17, "e": 14, "space": 49, "m": 46}
 
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "logs").mkdir(exist_ok=True)
@@ -930,9 +930,314 @@ def polish():
     save()
 
 
+# ---------------------------------------------------------------------------
+# Council review (native/mac-council-opus only): edge cases, not timings.
+# ---------------------------------------------------------------------------
+
+MENU_DUMP = """
+on run argv
+  set thePid to (item 1 of argv) as integer
+  set out to ""
+  tell application "System Events" to tell (first process whose unix id is thePid)
+    try
+      set out to out & "windows: " & (name of every window as text) & linefeed
+    end try
+    repeat with mb in menu bar items of menu bar 1
+      set out to out & "## " & (name of mb) & linefeed
+      try
+        repeat with mi in menu items of menu 1 of mb
+          set n to name of mi
+          if n is missing value then set n to "-"
+          set e to enabled of mi
+          set k to ""
+          set m to ""
+          try
+            set k to value of attribute "AXMenuItemCmdChar" of mi
+            if k is missing value then set k to ""
+            set m to value of attribute "AXMenuItemCmdModifiers" of mi
+            if m is missing value then set m to ""
+          end try
+          set out to out & n & " | " & e & " | " & k & " | " & m & linefeed
+        end repeat
+      end try
+    end repeat
+  end tell
+  return out
+end run
+"""
+
+
+def menus(app, name):
+    script = OUT / "menus.applescript"
+    script.write_text(MENU_DUMP)
+    res = subprocess.run(["osascript", str(script), str(app.pid)], capture_output=True, text=True, timeout=60)
+    (OUT / f"menus-{name}.txt").write_text(res.stdout + "\n" + res.stderr)
+    return {"lines": res.stdout.count("\n"), "err": res.stderr[-300:]}
+
+
+RECORDER = """
+performance.setResourceTimingBufferSize(10000);
+window.__c = { marks: [], vis: [] };
+document.addEventListener('visibilitychange', () => __c.vis.push([Math.round(performance.now()), document.visibilityState]));
+return { state: document.visibilityState, path: location.pathname + location.search };
+"""
+
+
+def mark(app, name):
+    return app.js(f"__c.marks.push([{json.dumps(name)}, Math.round(performance.now()), document.visibilityState, document.hasFocus()]); return __c.marks.at(-1);")
+
+
+def cover_with_textedit():
+    osa('tell application "TextEdit" to activate', 'tell application "TextEdit" to make new document', timeout=30)
+    time.sleep(1.5)
+    osa('tell application "TextEdit" to set bounds of front window to {0, 0, 1024, 768}', timeout=15)
+    time.sleep(1.0)
+
+
+def visibility_test(app, label):
+    """Whether the console keeps reading while TOM's window (here TextEdit) covers it, or the window is closed or minimized."""
+    out = {"recorder": app.js(RECORDER)}
+    activate()
+    out["front_start"] = mark(app, "front")
+    time.sleep(30)
+    out["front_end"] = mark(app, "front-end")
+    cover_with_textedit()
+    out["covered_shot"] = app.shot(f"{label}-covered", whole=True)
+    out["covered_start"] = mark(app, "covered")
+    time.sleep(30)
+    out["covered_end"] = mark(app, "covered-end")
+    osa('tell application "TextEdit" to quit saving no', timeout=15)
+    activate()
+    time.sleep(3)
+    out["front_again"] = mark(app, "front-again")
+    app.key("w", "cmd")
+    time.sleep(1.0)
+    out["closed_start"] = mark(app, "closed")
+    out["closed_window"] = app.window()
+    time.sleep(30)
+    out["closed_end"] = mark(app, "closed-end")
+    subprocess.run(["open", str(APP)], timeout=20)
+    time.sleep(3)
+    out["reopened"] = mark(app, "reopened")
+    activate()
+    app.key("m", "cmd")
+    time.sleep(1.5)
+    out["minimized_start"] = mark(app, "minimized")
+    time.sleep(30)
+    out["minimized_end"] = mark(app, "minimized-end")
+    subprocess.run(["open", str(APP)], timeout=20)
+    time.sleep(3)
+    out["back"] = mark(app, "back")
+    out["log"] = app.js(
+        "const rows = performance.getEntriesByType('resource').map(e => [Math.round(e.startTime), e.initiatorType, e.name.replace(location.origin, '').slice(0, 90)]);"
+        " return { marks: __c.marks, vis: __c.vis, requests: rows };",
+        30,
+    )
+    return out
+
+
+DESCRIBE = (
+    "const el = document.activeElement; if (!el || el === document.body) return { tag: el?.tagName ?? null };"
+    " return { tag: el.tagName, type: el.getAttribute('type'), role: el.getAttribute('role'),"
+    " text: (el.getAttribute('aria-label') || el.textContent || el.value || '').trim().slice(0, 40),"
+    " ring: getComputedStyle(el).outlineStyle + ' ' + getComputedStyle(el).outlineWidth, keyboard: document.documentElement.hasAttribute('data-app-keyboard') };"
+)
+
+
+def tab_walk(app, label, n=16):
+    activate()
+    app.click("main h1")
+    time.sleep(0.4)
+    app.js("document.activeElement?.blur(); getSelection().removeAllRanges(); return true;")
+    seq = []
+    for i in range(n):
+        app.key("tab")
+        time.sleep(0.3)
+        seq.append(app.js(DESCRIBE))
+        if i == 3:
+            app.shot(f"{label}-tab-4")
+    shift = []
+    for _ in range(3):
+        app.key("tab", "shift")
+        time.sleep(0.3)
+        shift.append(app.js(DESCRIBE))
+    return {"tab": seq, "shift_tab": shift}
+
+
+DOWNLOAD_BUTTON = """
+const b = document.createElement('button');
+b.id = 'council-dl'; b.textContent = 'Probe download';
+Object.assign(b.style, { position: 'fixed', left: '160px', top: '160px', zIndex: 99999, padding: '14px' });
+b.onclick = () => {
+  const url = URL.createObjectURL(new Blob(['<tournament/>'], { type: 'application/xml' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = 'council-probe.tdf'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+document.body.append(b);
+return true;
+"""
+
+
+def downloads_now():
+    folder = HOME / "Downloads"
+    return sorted(p.name for p in folder.glob("council-probe*")) if folder.exists() else None
+
+
+def download_test(app, label):
+    activate()
+    out = {"before": downloads_now(), "button": app.js(DOWNLOAD_BUTTON)}
+    out["click"] = app.click("#council-dl")[0]
+    time.sleep(5)
+    out["after"] = downloads_now()
+    out["shot"] = app.shot(f"{label}-download", whole=True)
+    out["native"] = [(n, d[:160]) for _, s, n, d in app.lines() if s == "native"][-6:]
+    app.js("document.getElementById('council-dl')?.remove(); return true;")
+    return out
+
+
+def context_with_selection(app, label):
+    activate()
+    out = {}
+    out["link"] = app.js("const a = [...document.querySelectorAll('main a[href]')].find(a => a.offsetParent && a.getBoundingClientRect().top > 60); return a ? { text: a.textContent.trim().slice(0, 40), href: a.getAttribute('href') } : null;")
+    selector = "main a[href]"
+    index = app.js("const all = [...document.querySelectorAll('main a[href]')]; return all.findIndex(a => a.offsetParent && a.getBoundingClientRect().top > 60);")
+    if index is None or index < 0:
+        return out
+    for name, select in (("no-selection", False), ("selection-elsewhere", True)):
+        app.js("getSelection().removeAllRanges(); return true;")
+        if select:
+            out["selected"] = app.js("const h = document.querySelector('main h1'); const r = document.createRange(); r.selectNodeContents(h); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString();")
+        rect = app.rect(selector, index)
+        x, y = app.point(rect)
+        hid("click", round(x), round(y), "right")
+        time.sleep(1.0)
+        out[name] = app.shot(f"{label}-context-link-{name}", whole=True)
+        app.key("esc")
+        time.sleep(0.5)
+    app.js("getSelection().removeAllRanges(); return true;")
+    return out
+
+
+def big_screen_test(app, label, big):
+    activate()
+    out = {"assertions_console": sh("pmset", "-g", "assertions")[-1500:]}
+    out["open"] = app.js(f"await window.__TAURI_INTERNALS__.invoke('open_big_screen', {{ url: location.origin + '/t/{big}?screen=1' }}); return true;", 20)
+    time.sleep(8)
+    out["shot"] = app.shot(f"{label}-big-screen", whole=True)
+    out["assertions_screen"] = sh("pmset", "-g", "assertions")[-1500:]
+    out["front_window"] = osa('tell application "System Events" to tell (first process whose frontmost is true) to get {name, name of front window}').stdout.strip()
+    out["main_before"] = app.js("return { w: innerWidth, h: innerHeight };")
+    app.key("equal", "cmd")
+    time.sleep(1.0)
+    out["main_after_cmd_plus"] = app.js("return { w: innerWidth, h: innerHeight };")
+    out["shot_after_cmd_plus"] = app.shot(f"{label}-big-screen-cmd-plus", whole=True)
+    app.key("zero", "cmd")
+    time.sleep(1.0)
+    pressed = app.key("r", "cmd")
+    out["main_reloaded_on_cmd_r"] = bool(app.wait_page("load", 8, after=pressed))
+    app.key("w", "cmd")
+    time.sleep(1.5)
+    out["after_cmd_w"] = osa('tell application "System Events" to tell (first process whose frontmost is true) to get {name, name of every window}').stdout.strip()
+    return out
+
+
+TYPED = "const el = document.querySelector(%s); return el ? { value: el.value, spellcheck: el.spellcheck, autocorrect: el.getAttribute('autocorrect'), autocapitalize: el.getAttribute('autocapitalize') } : null;"
+
+
+def autocorrect_test(app, label):
+    activate()
+    out = {
+        "system_correct": sh("defaults", "read", "-g", "NSAutomaticSpellingCorrectionEnabled") or "unset",
+        "system_quotes": sh("defaults", "read", "-g", "NSAutomaticQuoteSubstitutionEnabled") or "unset",
+        "players_tab": app.js("const tab = [...document.querySelectorAll('[role=tab]')].find(t => /Players/.test(t.textContent)); tab?.click(); return Boolean(tab);"),
+    }
+    time.sleep(2)
+    for field in ("#add-last", "#add-first"):
+        if not app.click(field)[0]:
+            out[field] = "missing"
+            continue
+        time.sleep(0.4)
+        for key in ("t", "e", "h", "space"):
+            app.key(key)
+            time.sleep(0.12)
+        time.sleep(1.2)
+        out[field] = app.js(TYPED % json.dumps(field))
+        app.shot(f"{label}-typed-{field[1:]}")
+        app.js(f"const el = document.querySelector({json.dumps(field)}); el.value = ''; el.dispatchEvent(new Event('input', {{ bubbles: true }})); el.blur(); return true;")
+        app.key("esc")
+    return out
+
+
+def min_size_test(app, label):
+    osa(
+        f"tell application \"System Events\" to tell (first process whose unix id is {app.pid})",
+        "set size of window 1 to {390, 600}",
+        "end tell",
+    )
+    time.sleep(2)
+    out = {"window": app.window(), "page": app.js("return { vw: innerWidth, vh: innerHeight, nav: Boolean(document.querySelector('.tm-tabbar')), tabbar: getComputedStyle(document.querySelector('.tm-tabbar') || document.body).position };")}
+    out["shot"] = app.shot(f"{label}-min-size")
+    osa(
+        f"tell application \"System Events\" to tell (first process whose unix id is {app.pid})",
+        "set size of window 1 to {1000, 720}",
+        "end tell",
+    )
+    time.sleep(1)
+    return out
+
+
+def council():
+    small, big = CODES
+    resolved = socket.gethostbyname("events.ciphermaniac.com")
+    if resolved != "127.0.0.1" or not small or not big:
+        raise SystemExit(f"the runner's site isn't in place ({resolved}, {CODES}); nothing run")
+    os.environ["FEEL_NO_COPY"] = "1"
+    step("env", env_info)
+    set_dark(False)
+    wipe()
+    app, signin = launch_once("sign-in", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    RESULTS["sign_in"] = signin
+    app.quit()
+    save()
+    if signin.get("url") != "/" or signin.get("html_protocol") == "h3":
+        raise SystemExit(f"sign-in didn't land on the runner's site ({signin.get('url')}, {signin.get('html_protocol')}); nothing more run")
+    osa('tell application "Finder" to close every window')
+    console = f"/host/{big}?tab=pairings"
+    app, _ = launch_once("council-console", console, keep=True)
+    activate()
+    step("menus_console", menus, app, "console")
+    step("visibility", visibility_test, app, "council")
+    step("menus_after", menus, app, "after-reopen")
+    app.key("w", "cmd")
+    time.sleep(1)
+    step("menus_closed", menus, app, "window-closed")
+    subprocess.run(["open", str(APP)], timeout=20)
+    time.sleep(2)
+    step("download", download_test, app, "council")
+    step("context_selection", context_with_selection, app, "council")
+    step("tab_default", tab_walk, app, "council-default")
+    step("autocorrect", autocorrect_test, app, "council")
+    step("min_size", min_size_test, app, "council")
+    step("big_screen", big_screen_test, app, "council", big)
+    app.quit()
+    before = sh("defaults", "read", "-g", "AppleKeyboardUIMode") or "unset"
+    sh("defaults", "write", "-g", "AppleKeyboardUIMode", "-int", "2")
+    RESULTS["keyboard_mode_before"] = before
+    app, _ = launch_once("council-fka", f"/host/{big}?tab=pairings", keep=True)
+    step("tab_full_keyboard_access", tab_walk, app, "council-fka")
+    app.quit()
+    if before == "unset":
+        sh("defaults", "delete", "-g", "AppleKeyboardUIMode")
+    else:
+        sh("defaults", "write", "-g", "AppleKeyboardUIMode", "-int", before)
+    save()
+
+
 if __name__ == "__main__":
     try:
-        polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
+        council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
     finally:
         save()
         say("done", RESULT_FILE)
