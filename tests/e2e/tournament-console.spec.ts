@@ -734,6 +734,21 @@ test('ending from Settings with tables open lists them and ends the event early'
   await expect(page.getByRole('button', { name: 'Reopen event' })).toBeVisible();
 });
 
+test('the console looks again at Pairings’ pace when the URL names a tab it can’t show', async ({ page }) => {
+  await mockConsole(page, event(4, 0, true), settingsOf({}));
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === `/api/tournaments/${CODE}/manage`) {
+      reads.push(request.url());
+    }
+  });
+  await page.goto(`/host/${CODE}?tab=pairings`);
+  await expect(page.getByRole('tab', { name: 'Pairings' })).toHaveAttribute('aria-selected', 'true');
+  reads.length = 0;
+  await page.waitForTimeout(9_500);
+  expect(reads.length).toBeGreaterThanOrEqual(2);
+});
+
 test('deleting a round asks in place with Keep focused, so a Return pressed too soon keeps the round', async ({
   page
 }) => {

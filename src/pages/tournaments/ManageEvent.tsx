@@ -637,7 +637,9 @@ function Refused(props: { message: string | undefined; name: string | undefined 
 
 /** Whether the console shows Pairings with a table still open in any pod, for how often it looks again (see consoleEvery). */
 function pollEvery(manage: Manage | null, tab: string | undefined): number {
-  const pairings = manage !== null && (tab ?? defaultTab(manage)) === 'round';
+  // The tab shown: one the URL names that can't be chosen shows the default.
+  const pairings =
+    manage !== null && (tabsFor(manage).some(o => o.value === tab && !o.locked) ? tab : defaultTab(manage)) === 'round';
   const open = pairings && livePods(manage.tournament).some(pod => podProgress(pod, manage.pending).open > 0);
   return consoleEvery(pairings, open);
 }
