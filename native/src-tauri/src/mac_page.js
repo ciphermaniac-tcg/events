@@ -29,6 +29,9 @@
         pressedOnSelection = rects.some(
           r => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom
         );
+        // The menu is asked for in the same turn as the press; a press that
+        // asked for none leaves nothing for a later keyboard request.
+        setTimeout(() => (pressedOnSelection = null));
       }
     },
     true

@@ -1775,7 +1775,12 @@ test('in the Mac app, a right click gets the system’s text menu on selected or
       ?.prepend(Object.assign(document.createElement('input'), { type: 'checkbox', id: 'probe-box' }))
   );
   expect(await menu(page.locator('#probe-box'))).toBe(false);
-  // A menu asked for from the keyboard goes by the selection as it stands.
+  // A menu asked for from the keyboard goes by the selection as it stands,
+  // even after a right press that asked for no menu.
+  await page.evaluate(() =>
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2, clientX: 2, clientY: 2 }))
+  );
+  await page.waitForTimeout(50);
   await heading.selectText();
   expect(
     await heading.evaluate(el => {
