@@ -2090,6 +2090,114 @@ def r2b_checkbox(app, label):
     return out
 
 
+def r3_hidden(label, small, minutes=6):
+    """Item 8: a TOM-run console on Pairings with tables open, minimized for `minutes`: when it reads the event."""
+    app, _ = launch_once("r3-hidden", f"/host/{small}", keep=True)
+    activate()
+    time.sleep(4)
+    out = {"page": app.js("return { title: document.title, tab: document.querySelector('[role=tab][aria-selected=true]')?.textContent.trim(), tom: Boolean(document.querySelector('.tm-tom-status')) };"), "recorder": app.js(RECORDER)}
+    mark(app, "front")
+    time.sleep(40)
+    mark(app, "hidden")
+    app.key("m", "cmd")
+    time.sleep(minutes * 60)
+    subprocess.run(["open", str(APP)], timeout=20)
+    time.sleep(3)
+    mark(app, "back")
+    log = app.js("const rows = performance.getEntriesByType('resource').filter(e => e.name.includes('/manage')).map(e => Math.round(e.startTime)); return { marks: __c.marks, vis: __c.vis, reads: rows };", 30)
+    out["log"] = log
+    if log:
+        marks = {m[0]: m[1] for m in log["marks"]}
+        hidden = [r for r in log["reads"] if marks.get("hidden", 0) <= r <= marks.get("back", 0)]
+        front = [r for r in log["reads"] if marks.get("front", 0) <= r <= marks.get("hidden", 0)]
+        out["front_reads"] = len(front)
+        out["front_gaps_s"] = [round((b - a) / 1000, 1) for a, b in zip(front, front[1:])]
+        out["hidden_reads"] = len(hidden)
+        out["hidden_gaps_s"] = [round((b - a) / 1000, 1) for a, b in zip(hidden, hidden[1:])]
+    app.quit()
+    return out
+
+
+def r3_scrim(app, label):
+    """Item 4: at 700 pt, a press on the strip over an open result sheet's scrim moves the window."""
+    osa(
+        f"tell application \"System Events\" to tell (first process whose unix id is {app.pid})",
+        "set size of window 1 to {700, 700}",
+        "set position of window 1 to {100, 40}",
+        "end tell",
+    )
+    time.sleep(1.5)
+    activate()
+    out = {"opened": app.js("const row = document.querySelector('.tm-matches tbody tr:not(.tm-group-row)'); row?.click(); return Boolean(row);")}
+    time.sleep(1.2)
+    out["scrim"] = app.js("return Boolean(document.querySelector('.tm-result-scrim'));")
+    before = app.window()
+    out["before"] = before
+    hid("drag", before["x"] + 300, before["y"] + 15, before["x"] + 400, before["y"] + 115, 20, 16)
+    time.sleep(1.0)
+    out["after"] = app.window()
+    out["shot"] = app.shot(f"{label}-scrim-drag", whole=True)
+    app.key("esc")
+    time.sleep(0.5)
+    return out
+
+
+def r3_selection(app, label):
+    """Item 10: a right click on empty space keeps the selection."""
+    activate()
+    out = {"selected": app.js("const h = document.querySelector('main h1'); const r = document.createRange(); r.selectNodeContents(h.firstChild ?? h); getSelection().removeAllRanges(); getSelection().addRange(r); return getSelection().toString();")}
+    win = app.window()
+    rect = app.js("const r = document.querySelector('main h1').getBoundingClientRect(); return { x: r.right + 160, y: r.top + r.height / 2 };")
+    hid("click", round(win["x"] + rect["x"]), round(win["y"] + rect["y"]), "right")
+    time.sleep(1.0)
+    out["shot"] = app.shot(f"{label}-empty-right-click", whole=True)
+    app.key("esc")
+    time.sleep(0.4)
+    out["after"] = app.js("return getSelection().toString();")
+    return out
+
+
+def r3_clamp(label, console):
+    """Item 9: a window size kept at 500 pt wide opens at the least, 680."""
+    (DATA / ".window-state.json").write_text(json.dumps({"main": {"width": 500, "height": 700, "x": 0, "y": 40, "prev_x": 0, "prev_y": 40, "maximized": False, "visible": True, "decorated": True, "fullscreen": False}}))
+    app, _ = launch_once("r3-clamp", console, keep=True)
+    time.sleep(3)
+    out = {"window": app.window(), "page": app.js("return { vw: innerWidth };")}
+    app.quit()
+    return out
+
+
+def r3():
+    small, big = CODES
+    resolved = socket.gethostbyname("events.ciphermaniac.com")
+    if resolved != "127.0.0.1" or not small or not big:
+        raise SystemExit(f"the runner's site isn't in place ({resolved}, {CODES}); nothing run")
+    step("env", env_info)
+    set_dark(False)
+    wipe()
+    app, _ = launch_once("sign-in", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    app.quit()
+    osa('tell application "Finder" to close every window')
+    RESULTS["tom_mode"] = tom_mode(small)
+    (DATA / "tom.json").write_text(json.dumps({"on": True}))
+    console = f"/host/{big}"
+    app, _ = launch_once("r3-console", console, keep=True)
+    activate()
+    time.sleep(3)
+    signed = app.js("return { title: document.title, account: Boolean(document.querySelector('.tm-acct-button')) };")
+    RESULTS["signed_in"] = signed
+    if not signed or not signed.get("account"):
+        raise SystemExit(f"not signed in ({signed}); nothing more run")
+    step("selection", r3_selection, app, "r3")
+    step("scrim", r3_scrim, app, "r3")
+    app.quit()
+    save()
+    step("clamp", r3_clamp, "r3", console)
+    step("hidden", r3_hidden, "r3", small)
+    save()
+
+
 def r2b():
     small, big = CODES
     resolved = socket.gethostbyname("events.ciphermaniac.com")
@@ -2170,7 +2278,7 @@ def r2():
 
 if __name__ == "__main__":
     try:
-        r2b() if MODE == "r2b" else r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
+        r3() if MODE == "r3" else r2b() if MODE == "r2b" else r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
     finally:
         save()
         say("done", RESULT_FILE)

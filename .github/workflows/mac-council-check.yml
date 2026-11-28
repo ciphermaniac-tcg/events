@@ -19,15 +19,16 @@ on:
         native/mac-council-check-2,
         native/mac-council-check-3,
         native/mac-council-check-4,
-        native/mac-council-check-5
+        native/mac-council-check-5,
+        native/mac-council-check-6
       ]
 
 permissions:
   contents: read
 
 env:
-  # Fix round 2's Mac checks.
-  FIX_MODE: r2b
+  # Fix round 3's Mac checks.
+  FIX_MODE: r3
 
 defaults:
   run:
