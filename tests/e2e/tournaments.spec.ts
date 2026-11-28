@@ -1961,6 +1961,30 @@ async function stripAt(page: Page, width: number) {
   });
 }
 
+test('in the Mac app, the strip moves the window through anything laid over it, a card held up included', async ({
+  page
+}) => {
+  await mockApi(page);
+  await page.goto(`/t/${CODE}`);
+  await page.addStyleTag({ content: STRIP_CSS });
+  await page.evaluate(`window.__strip = (${STRIP_JS})(38, () => Promise.resolve())`);
+  // A card held up over the page, as an open list's peek is.
+  await page.evaluate(() =>
+    document.body.append(Object.assign(document.createElement('div'), { className: 'tm-peek', role: 'dialog' }))
+  );
+  await expect(page.locator('.tm-peek')).toBeVisible();
+  const pressAt = (y: number) =>
+    page.evaluate(y => {
+      type Strip = { onStrip: (press: { target: Element | null; clientY: number }) => boolean };
+      return (window as unknown as { __strip: Strip }).__strip.onStrip({
+        target: document.elementFromPoint(300, y),
+        clientY: y
+      });
+    }, y);
+  expect(await pressAt(19)).toBe(true);
+  expect(await pressAt(200)).toBe(false);
+});
+
 test('in the Mac app, the strip leaves the window’s buttons their room, a focused skip link included, and the bar’s empty space moves the window', async ({
   page
 }) => {

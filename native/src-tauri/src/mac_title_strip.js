@@ -13,8 +13,11 @@
       const control = target.closest(CONTROLS);
       return !control || !head.contains(control);
     }
-    // A dialog's backdrop, or the result sheet's scrim, over the strip moves it too.
-    return (target.tagName === 'DIALOG' || target.matches('.tm-result-scrim')) && event.clientY < height;
+    // Anything else at the strip's height is laid over it, a dialog's
+    // backdrop, a sheet's scrim or a card held up: the strip still moves the
+    // window there, as a title bar does over a sheet. The skip link, shown
+    // over the strip from the keyboard, stays the page's.
+    return event.clientY < height && !target.closest('.skip-link');
   };
   let pressed = null;
   document.addEventListener('mousedown', event => {
