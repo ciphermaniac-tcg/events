@@ -381,7 +381,8 @@ fn desktop_window_built<R: Runtime>(window: &tauri::WebviewWindow<R>) {
 /// of the head bar (`mac_title_strip.rs`) with dialogs dropping from it as
 /// sheets (`mac_sheets.rs`) and its round picker drawn as one of its group
 /// (`mac_controls.rs`), and no Safari link previews on a firm click,
-/// and overlay scrollbars and the page's title on Windows.
+/// overlay scrollbars on Windows, and the page's title on the window there
+/// and on the Mac.
 #[cfg(desktop)]
 fn desktop_window<'a, R: Runtime>(
     app: &AppHandle<R>,
@@ -410,25 +411,27 @@ fn desktop_window<'a, R: Runtime>(
         ))
         .allow_link_preview(false);
     // Windows 11's thin scrollbars that widen on hover (WebView2 125 and
-    // later), and the page's title on the window, as a Windows app names
-    // what it has open.
+    // later).
     #[cfg(windows)]
-    let builder = builder
-        .scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay)
-        .on_document_title_changed(|window, title| {
-            let app_name = window.app_handle().config().product_name.clone();
-            let title = window_title(&title, app_name.as_deref().unwrap_or_default());
-            if let Err(err) = window.set_title(title) {
-                log::debug!("could not title the window: {err}");
-            }
-        });
+    let builder = builder.scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay);
+    // The page's title on the window, as an app names what it has open: in
+    // Windows' title bar, and on the Mac in the Window menu, Mission Control
+    // and the Dock, the strip drawing none.
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = builder.on_document_title_changed(|window, title| {
+        let app_name = window.app_handle().config().product_name.clone();
+        let title = window_title(&title, app_name.as_deref().unwrap_or_default());
+        if let Err(err) = window.set_title(title) {
+            log::debug!("could not title the window: {err}");
+        }
+    });
     builder
 }
 
 /// The window's title for a page's: the page's own ("History — Ciphermaniac
 /// Events"), or the app's name for a page without one, which the webview
 /// reports as its address.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 fn window_title<'a>(page_title: &'a str, app_name: &'a str) -> &'a str {
     let page_title = page_title.trim();
     let is_address = Url::parse(page_title)
