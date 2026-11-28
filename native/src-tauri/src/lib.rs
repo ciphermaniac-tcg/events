@@ -14,6 +14,8 @@ mod last_page;
 mod mac_controls;
 #[cfg(target_os = "macos")]
 mod mac_dock;
+#[cfg(any(target_os = "macos", test))]
+mod mac_downloads;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 #[cfg(any(target_os = "macos", test))]

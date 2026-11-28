@@ -388,8 +388,9 @@ fn desktop_window_built<R: Runtime>(window: &tauri::WebviewWindow<R>) {
 /// (`theme.rs`), new windows kept in it, on the Mac a title strip in place
 /// of the head bar (`mac_title_strip.rs`) with dialogs dropping from it as
 /// sheets (`mac_sheets.rs`) and its round picker drawn as one of its group
-/// (`mac_controls.rs`), and no Safari link previews on a firm click,
-/// overlay scrollbars on Windows, and the page's title on the window there
+/// (`mac_controls.rs`), no Safari link previews on a firm click, and
+/// downloads shown in Finder (`mac_downloads.rs`), overlay scrollbars on
+/// Windows, and the page's title on the window there
 /// and on the Mac.
 #[cfg(desktop)]
 fn desktop_window<'a, R: Runtime>(
@@ -417,7 +418,8 @@ fn desktop_window<'a, R: Runtime>(
             &crate::mac_controls::css(),
             "",
         ))
-        .allow_link_preview(false);
+        .allow_link_preview(false)
+        .on_download(crate::mac_downloads::on_download);
     // Windows 11's thin scrollbars that widen on hover (WebView2 125 and
     // later).
     #[cfg(windows)]
