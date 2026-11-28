@@ -441,7 +441,11 @@ fn desktop_window<'a, R: Runtime>(
     #[cfg(any(windows, target_os = "macos"))]
     let builder = builder.on_document_title_changed(|window, title| {
         let app_name = window.app_handle().config().product_name.clone();
-        let title = window_title(&title, app_name.as_deref().unwrap_or_default());
+        let title = window_title(
+            &title,
+            app_name.as_deref().unwrap_or_default(),
+            cfg!(target_os = "macos"),
+        );
         if let Err(err) = window.set_title(title) {
             log::debug!("could not title the window: {err}");
         }
@@ -451,10 +455,16 @@ fn desktop_window<'a, R: Runtime>(
 
 /// The window's title for a page's: the page's own ("History — Ciphermaniac
 /// Events"), or the app's name for a page without one, which the webview
-/// reports as its address.
+/// reports as its address. On the Mac a window is named for what it shows
+/// alone ("History"), the app's name being the menu bar's.
 #[cfg(any(windows, target_os = "macos", test))]
-fn window_title<'a>(page_title: &'a str, app_name: &'a str) -> &'a str {
+fn window_title<'a>(page_title: &'a str, app_name: &'a str, for_mac: bool) -> &'a str {
     let page_title = page_title.trim();
+    let page_title = page_title
+        .strip_suffix(app_name)
+        .map(|named| named.trim_end().trim_end_matches('—').trim_end())
+        .filter(|named| for_mac && !named.is_empty())
+        .unwrap_or(page_title);
     let is_address = Url::parse(page_title)
         .is_ok_and(|url| is_web(&url) || matches!(url.scheme(), "about" | "data" | "blob"));
     if page_title.is_empty() || is_address {
@@ -565,13 +575,25 @@ mod tests {
     fn titles_the_window_with_the_page_or_the_app() {
         let app = "Ciphermaniac Events";
         assert_eq!(
-            window_title("History — Ciphermaniac Events", app),
+            window_title("History — Ciphermaniac Events", app, false),
             "History — Ciphermaniac Events"
         );
-        assert_eq!(window_title("Pairings: Round 3", app), "Pairings: Round 3");
-        assert_eq!(window_title(" ", app), app);
-        assert_eq!(window_title("about:blank", app), app);
-        assert_eq!(window_title("https://events.ciphermaniac.com/", app), app);
+        assert_eq!(
+            window_title("History — Ciphermaniac Events", app, true),
+            "History",
+            "a Mac window is named for what it shows alone"
+        );
+        assert_eq!(window_title("Ciphermaniac Events", app, true), app);
+        assert_eq!(
+            window_title("Pairings: Round 3", app, false),
+            "Pairings: Round 3"
+        );
+        assert_eq!(window_title(" ", app, true), app);
+        assert_eq!(window_title("about:blank", app, false), app);
+        assert_eq!(
+            window_title("https://events.ciphermaniac.com/", app, true),
+            app
+        );
     }
 
     /// A build pointed at another site changes it everywhere at once, or a
