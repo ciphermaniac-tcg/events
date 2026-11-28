@@ -1846,6 +1846,7 @@ test('in the Mac app, signing out drops what the Mac kept for the account, keeps
   await page.goto(`/t/${CODE}`);
   const dropped = [
     `cm-tom-event:${CODE}`,
+    `cm-tom-accepted:${CODE}`,
     'cm-event-setup:me:new:x',
     `cm-decklist:${CODE}`,
     `cm-tournament-me:${CODE}`,

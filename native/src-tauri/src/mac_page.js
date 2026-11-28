@@ -89,12 +89,13 @@
   }
   addEventListener('popstate', moved);
   // Signing out, or deleting the account, leaves the next person on a
-  // shared Mac nothing of it: the files matched to events, setup drafts,
-  // decklists, and which player it was or watched. What this Mac sent to
+  // shared Mac nothing of it: the files matched to events, reports accepted
+  // for TOM but not sent yet, setup drafts, decklists, and which player it
+  // was or watched. What this Mac sent to
   // TOM and its marks stay, as facts about this Mac that keep results from
   // going to TOM twice, as does the device's own id. The app then opens the
   // site's home afresh, with nothing to go back to (`page_signed_out`).
-  const accountKeys = /^cm-(tom-event:|event-setup:|decklist:|tournament-(me|not-me|player|report|watching):)/;
+  const accountKeys = /^cm-(tom-(event|accepted):|event-setup:|decklist:|tournament-(me|not-me|player|report|watching):)/;
   const fetchFirst = window.fetch;
   window.fetch = async function (...args) {
     const answer = await fetchFirst.apply(this, args);
