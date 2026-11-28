@@ -670,20 +670,15 @@ fn confirm(app: &AppHandle) -> bool {
     )
 }
 
-/// A native question the site cannot answer, as a sheet on the main window:
-/// the window comes forward for it, and the Dock icon bounces once should
-/// another app stay in front. Only the main window waits on the answer.
+/// A native question the site cannot answer, as a sheet on the main window,
+/// which only that window waits on. On the Mac the window is put back on
+/// screen without taking the front from TOM, and the Dock icon bounces until
+/// the question is answered; coming to the app is the organizer's to do.
 fn ask(app: &AppHandle, title: &str, message: &str, yes: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    let asking = crate::mac_dock::ask_without_activating(app);
+    #[cfg(not(target_os = "macos"))]
     shell::reveal_main_window(app);
-    let window = app.get_webview_window(shell::MAIN_WINDOW);
-    let attention = |kind| {
-        if let Some(window) = &window
-            && let Err(error) = window.request_user_attention(kind)
-        {
-            log::debug!("could not bounce the Dock icon: {error}");
-        }
-    };
-    attention(Some(tauri::UserAttentionType::Informational));
     let (answered, answer) = std::sync::mpsc::channel();
     tell(app, title, message)
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -694,7 +689,8 @@ fn ask(app: &AppHandle, title: &str, message: &str, yes: &str) -> bool {
             let _ = answered.send(yes);
         });
     let yes = answer.recv().unwrap_or(false);
-    attention(None);
+    #[cfg(target_os = "macos")]
+    drop(asking);
     yes
 }
 
