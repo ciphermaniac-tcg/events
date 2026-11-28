@@ -59,9 +59,19 @@ test('a page back in view stops its clocks once it falls behind after the return
   const checkedAt = 1_000_000;
   const back = checkedAt + 10 * 60_000;
   const behind = back + STALE_AFTER_MS;
-  assert.equal(staleSince({ checkedAt, failure: 'network', shownAt: back }, behind - 1), null);
-  assert.deepEqual(staleSince({ checkedAt, failure: 'network', shownAt: back }, behind + 5_000), {
+  assert.equal(staleSince({ checkedAt, failure: null, shownAt: back }, behind - 1), null);
+  assert.deepEqual(staleSince({ checkedAt, failure: null, shownAt: back }, behind + 5_000), {
     since: behind,
+    checkedAt
+  });
+});
+
+test('a page whose last look failed is behind the moment it is back in view, a big screen above all', () => {
+  const checkedAt = 1_000_000;
+  const back = checkedAt + 10 * 60_000;
+  assert.equal(liveDataStale({ checkedAt, failure: 'network', shownAt: back }, back + 1_000), true);
+  assert.deepEqual(staleSince({ checkedAt, failure: 'network', shownAt: back }, back + 1_000), {
+    since: checkedAt + STALE_AFTER_MS,
     checkedAt
   });
 });

@@ -6,7 +6,7 @@ export type LiveFailure = 'authorization' | 'network' | 'unavailable';
 export interface LiveData {
   checkedAt: number | null;
   failure: LiveFailure | null;
-  /** When the page last came back into view: a hidden page does not check, so it is not behind for that. */
+  /** When the page last came back into view: a hidden page does not check, so it is not behind for that, unless its last look failed. */
   shownAt?: number | null;
   /** The page shows the copy this device kept, not one it heard from the event: behind until a look answers. */
   kept?: boolean;
@@ -25,7 +25,7 @@ export function liveFailure(error: unknown): LiveFailure {
 
 /** A single missed check stays quiet; lost access, or no good check for a while, is disclosed. */
 export function liveDataStale(data: LiveData, now: number): boolean {
-  const since = Math.max(data.checkedAt ?? 0, data.shownAt ?? 0);
+  const since = Math.max(data.checkedAt ?? 0, (!data.failure && data.shownAt) || 0);
   const waited = data.checkedAt === null ? data.failure !== null : now - since >= STALE_AFTER_MS;
   return waited || data.failure === 'authorization' || data.kept === true;
 }
@@ -46,7 +46,10 @@ export function staleSince(data: LiveData, now: number): Stale | null {
     return null;
   }
   const checkedAt = data.checkedAt ?? now;
-  return { since: Math.min(now, Math.max(checkedAt, data.shownAt ?? 0) + STALE_AFTER_MS), checkedAt };
+  return {
+    since: Math.min(now, Math.max(checkedAt, (!data.failure && data.shownAt) || 0) + STALE_AFTER_MS),
+    checkedAt
+  };
 }
 
 export const LIVE_FAILURE_LABELS: Record<LiveFailure, string> = {
