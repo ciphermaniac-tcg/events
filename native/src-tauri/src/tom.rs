@@ -670,14 +670,32 @@ fn confirm(app: &AppHandle) -> bool {
     )
 }
 
-/// A native question over the main window, which the site cannot answer.
+/// A native question the site cannot answer, as a sheet on the main window:
+/// the window comes forward for it, and the Dock icon bounces once should
+/// another app stay in front. Only the main window waits on the answer.
 fn ask(app: &AppHandle, title: &str, message: &str, yes: &str) -> bool {
+    shell::reveal_main_window(app);
+    let window = app.get_webview_window(shell::MAIN_WINDOW);
+    let attention = |kind| {
+        if let Some(window) = &window
+            && let Err(error) = window.request_user_attention(kind)
+        {
+            log::debug!("could not bounce the Dock icon: {error}");
+        }
+    };
+    attention(Some(tauri::UserAttentionType::Informational));
+    let (answered, answer) = std::sync::mpsc::channel();
     tell(app, title, message)
         .buttons(MessageDialogButtons::OkCancelCustom(
             yes.into(),
             "Cancel".into(),
         ))
-        .blocking_show()
+        .show(move |yes| {
+            let _ = answered.send(yes);
+        });
+    let yes = answer.recv().unwrap_or(false);
+    attention(None);
+    yes
 }
 
 /// A native message over the main window.
