@@ -7,8 +7,10 @@
 //! `WebKit`'s browser items.
 //! Edit > Find (`menu.rs`) goes to the page's own search, and dims where the
 //! page shows none (`page_find`), and a two-finger swipe goes back and
-//! forward. The page's address, kept as
-//! the site moves (`page_address`), is where the next launch opens.
+//! forward. Signing out drops what the Mac kept for the account, so the next
+//! person on a shared Mac starts clean. The page's address, kept as the site
+//! moves (`page_address`), is where the next launch opens: after signing out,
+//! the site's home.
 
 /// The page script, on the site's pages only.
 #[cfg(any(target_os = "macos", test))]
@@ -137,6 +139,7 @@ mod tests {
         );
         assert!(script.contains("(selected && !target?.closest('a[href]'))"));
         assert!(script.contains("invoke('page_address', { url: address })"));
+        assert!(script.contains("=== '/api/auth/logout'"));
         assert!(
             script.contains("invoke('page_find', { has: (searching = has) })"),
             "Find dims on a page with no search"

@@ -1,8 +1,9 @@
 // The Mac app's side of the site's pages (mac_page.rs), called with the
 // app's invoke. The window shows once the page has drawn real content, a
 // right click gets the system's text menu or none, never the browser's,
-// Edit > Find goes to the page's own search, and the app keeps the page's
-// address as it changes, to open there again.
+// Edit > Find goes to the page's own search, signing out drops what the Mac
+// kept for the account, and the app keeps the page's address as it changes,
+// to open there again.
 (invoke => {
   // Real content: a heading in the page and no skeleton, told two frames on,
   // once that has been drawn (the Android shell's "shown").
@@ -61,6 +62,21 @@
     };
   }
   addEventListener('popstate', moved);
+  // Signing out leaves the next person on a shared Mac nothing of the
+  // account: TOM's marks and the files matched to events, setup drafts,
+  // decklists, and which player it was. The site then opens its home, which
+  // the app keeps as the page to reopen.
+  const accountKeys = /^cm-(tom-|tdf-write:|event-setup:|decklist:|tournament-(me|not-me|player|report):)/;
+  const fetchFirst = window.fetch;
+  window.fetch = async function (...args) {
+    const answer = await fetchFirst.apply(this, args);
+    if (answer.ok && new URL(args[0]?.url ?? args[0], location.href).pathname === '/api/auth/logout') {
+      for (const store of [localStorage, sessionStorage]) {
+        for (const key of Object.keys(store).filter(key => accountKeys.test(key))) store.removeItem(key);
+      }
+    }
+    return answer;
+  };
   // Edit > Find (menu.rs): the page's own search where it shows one, the
   // open dialog's over the page's. Whether there is one is told as it
   // changes, a moment after the page does, so Find dims without one.

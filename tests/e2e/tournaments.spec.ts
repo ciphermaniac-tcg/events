@@ -1793,6 +1793,31 @@ test('in the Mac app, Edit > Find goes to the page’s own search', async ({ pag
   ).toEqual([0, 6]);
 });
 
+test('in the Mac app, signing out drops what the Mac kept for the account and keeps what belongs to the Mac', async ({
+  page
+}) => {
+  await mockApi(page);
+  await page.route('**/api/auth/logout', route => route.fulfill({ json: null }));
+  await macPage(page);
+  await page.goto(`/t/${CODE}`);
+  const dropped = [
+    `cm-tom-event:${CODE}`,
+    `cm-tom-sent:${CODE}`,
+    `cm-tdf-write:${CODE}`,
+    'cm-event-setup:me:new:x',
+    `cm-decklist:${CODE}`,
+    `cm-tournament-me:${CODE}`
+  ];
+  const kept = [`cm-tournament-follow:${CODE}`, 'cm-screen-view', `cm-event-copy:${CODE}`];
+  const left = () =>
+    page.evaluate(keys => keys.filter(key => localStorage.getItem(key) !== null), [...dropped, ...kept]);
+  await page.evaluate(keys => keys.forEach(key => localStorage.setItem(key, '1')), [...dropped, ...kept]);
+  await page.evaluate(() => fetch('/api/me'));
+  expect(await left()).toEqual([...dropped, ...kept]);
+  await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
+  expect(await left()).toEqual(kept);
+});
+
 test('in the Mac app, the page tells the app where the site moved, tab included, to open there next time', async ({
   page
 }) => {
