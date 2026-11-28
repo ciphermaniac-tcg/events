@@ -334,6 +334,11 @@ impl Watch {
             .map(|name| name.to_string_lossy().into_owned())
     }
 
+    /// Whether TOM still has `source` open.
+    fn still(&self, source: u32) -> bool {
+        self.file.is_some() && self.source == source
+    }
+
     /// The save owed, once the run of results TOM took has settled.
     fn save_due(&mut self, now: Instant) -> Option<Unsaved> {
         let at = self.unsaved.as_ref()?.at;
@@ -837,7 +842,10 @@ pub async fn tom_confirm_event(
     })
     .await;
     shared.asking.store(false, Ordering::Relaxed);
-    answer.map_err(|error| error.to_string())
+    // A yes counts only for the file asked about: TOM may have closed it, or
+    // opened another, while the person was asked.
+    let answer = answer.map_err(|error| error.to_string())?;
+    Ok(answer && shared.on() && locked(&shared.watch).still(source))
 }
 
 #[tauri::command]
@@ -1029,8 +1037,8 @@ fn show_menu<R: Runtime>(app: &AppHandle<R>, on: bool) {
 #[cfg(test)]
 mod tests {
     use super::{
-        Bridge, CLOSED, Keeper, Mutex, Path, PathBuf, Phase, QUITTING, RETRY_GAP, SAVE_AFTER,
-        SAVE_TRIES, STARTUP, Shared, TRIES, Unsaved, Watch, locked, read_tdf,
+        Bridge, CLOSED, Followed, Keeper, Mutex, Path, PathBuf, Phase, QUITTING, RETRY_GAP,
+        SAVE_AFTER, SAVE_TRIES, STARTUP, Shared, TRIES, Unsaved, Watch, locked, read_tdf,
     };
     use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
@@ -1153,6 +1161,25 @@ mod tests {
         assert!(
             keeper.look(false, false, start + RETRY_GAP),
             "a retry mid-series changes nothing"
+        );
+    }
+
+    #[test]
+    fn an_answer_holds_only_while_tom_has_the_file_it_was_about() {
+        let mut watch = Watch::default();
+        assert!(!watch.still(1), "no file");
+        watch.file = Some(Followed {
+            path: PathBuf::from("/Users/organizer/TOM/Cup.tdf"),
+            stamp: (0, 0),
+            modified: 0,
+            text: None,
+        });
+        watch.source = 1;
+        assert!(watch.still(1));
+        watch.source = 2;
+        assert!(
+            !watch.still(1),
+            "TOM opened another file while the person was asked"
         );
     }
 
