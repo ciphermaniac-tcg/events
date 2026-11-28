@@ -17,10 +17,7 @@ export function FinalResults(props: { view: TournamentView; divisionOf: (id: str
   const names = () => namesById(props.view.tournament);
   return (
     <Show when={results().length > 0}>
-      <section class='tm-final' aria-labelledby='final-results'>
-        <h2 class='tm-subhead' id='final-results'>
-          {t('Final results')}
-        </h2>
+      <section class='tm-final' aria-label={t('Final results')}>
         <For each={results()}>
           {result => (
             <div class='tm-final-row'>

@@ -972,8 +972,10 @@ const mapsLink = (settings: Pick<TournamentSettings, 'venue' | 'address'>) =>
  * The event's head. Once round 1 has started and until the event ends, the
  * player's table matters more than the venue: the venue folds into the meta
  * line as a maps link, the details go, and a viewer whose strip shows the
- * round's clock is not shown it twice. `prefer`: the divisions the status
- * should describe, in order (see eventStatus); the leading clock's follows.
+ * round's clock is not shown it twice. Once it ends, the winners under the
+ * head say so: the status, the venue, and the details go. `prefer`: the
+ * divisions the status should describe, in order (see eventStatus); the
+ * leading clock's follows.
  */
 function Hero(props: { view: TournamentView; prefer: (PodCategory | null)[]; mine: boolean }) {
   const now = createClockNow();
@@ -1024,7 +1026,7 @@ function Hero(props: { view: TournamentView; prefer: (PodCategory | null)[]; min
       <TournamentHero
         title={info().name}
         tab={dashboardTab(props.view.viewer)}
-        status={status()}
+        status={!settings().finished && status()}
         meta={
           <For each={parts()}>
             {(part, i) => (
@@ -1041,7 +1043,7 @@ function Hero(props: { view: TournamentView; prefer: (PodCategory | null)[]; min
           </For>
         }
       />
-      <Show when={!underway()}>
+      <Show when={!started() && !settings().finished}>
         <EventLogistics settings={settings()} store={props.view.store} />
         <Show when={settings().details}>
           <p class='tm-details'>{settings().details}</p>

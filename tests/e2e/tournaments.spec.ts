@@ -299,10 +299,12 @@ test('once the event is done nobody is asked which player they are', async ({ pa
 });
 
 test('a finished event names its winner under the head, with the record and field @mobile', async ({ page }) => {
-  await mockApi(page, { ...VIEW, settings: { ...VIEW.settings, finished: true } });
+  await mockApi(page, { ...VIEW, settings: { ...VIEW.settings, finished: true, venue: 'Test Games' } });
   await page.goto(`/t/${CODE}`);
   const final = page.getByRole('region', { name: 'Final results' });
   await expect(final).toBeVisible();
+  // The winners say it is over: no status line, venue, or details over them.
+  await expect(page.locator('.tm-status, .tm-logistics, .tm-details')).toHaveCount(0);
   await expect(final.locator('.tm-final-row')).not.toHaveCount(0);
   await expect(final.locator('.tm-final-name').first()).not.toBeEmpty();
   await expect(final.locator('.tm-final-field').first()).toContainText(/\d+-\d+-\d+ · \d+ pts?\d+ players?/);

@@ -749,9 +749,6 @@
   gap: var(--space-4);
   margin-block: var(--space-2) var(--space-4);
 }
-.tm-final > .tm-subhead {
-  margin: 0;
-}
 .tm-final-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
