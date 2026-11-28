@@ -1826,9 +1826,252 @@ def overscroll():
     save()
 
 
+FOCUS_POLL = """
+on run argv
+  set thePid to (item 1 of argv) as integer
+  set out to ""
+  repeat (item 2 of argv) as integer times
+    tell application "System Events"
+      set f to "none"
+      try
+        set p to first process whose unix id is thePid
+        set w to value of attribute "AXFocusedWindow" of p
+        if w is not missing value then set f to name of w
+      end try
+      set front to name of first process whose frontmost is true
+    end tell
+    set out to out & ((do shell script "python3 -c 'import time; print(int(time.time()*1000))'") as text) & " " & front & " | " & f & linefeed
+    delay 0.1
+  end repeat
+  return out
+end run
+"""
+
+
+def app_pid():
+    out = sh("pgrep", "-n", "-f", str(BIN))
+    return int(out) if out.isdigit() else None
+
+
+def r2_launch(label, cmd_w=False):
+    """#9: a launch as from the Dock: which window takes keys while the page draws, and a Cmd-W then."""
+    osa('tell application "Finder" to activate')
+    time.sleep(1)
+    t0 = now()
+    subprocess.run(["open", str(APP)], timeout=30)
+    pid = None
+    for _ in range(40):
+        pid = app_pid()
+        if pid:
+            break
+        time.sleep(0.05)
+    if cmd_w:
+        time.sleep(0.6)
+        hid("key", KEYS["w"], "cmd")
+    script = OUT / "focus.applescript"
+    script.write_text(FOCUS_POLL)
+    res = subprocess.run(["osascript", str(script), str(pid or 0), "50"], capture_output=True, text=True, timeout=120)
+    windows = osa(f'tell application "System Events" to tell (first process whose unix id is {pid}) to get name of every window').stdout.strip() if pid else None
+    osa(f'tell application id "{BUNDLE}" to quit', timeout=10)
+    time.sleep(3)
+    rows = []
+    for line in res.stdout.splitlines():
+        try:
+            ts, rest = line.split(" ", 1)
+            rows.append(f"{int(ts) - round(t0)} {rest}")
+        except ValueError:
+            rows.append(line[:120])
+    return {"rows": rows, "windows_after": windows, "err": res.stderr[-200:]}
+
+
+def r2_sheet(app, label):
+    """#5 and #8: the turn-on question with Finder in front: who has the front, the sheet, and the menus under it."""
+    osa('tell application "Finder" to activate')
+    time.sleep(1)
+    out = {"front_before": osa('tell application "System Events" to get name of first process whose frontmost is true').stdout.strip()}
+    app.js("window.__TAURI_INTERNALS__.invoke('tom_turn_on').then(answer => window.__feel.send('turn-on', { answer })); return true;")
+    time.sleep(3)
+    out["front_asking"] = osa('tell application "System Events" to get name of first process whose frontmost is true').stdout.strip()
+    out["sheets"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get {{name of window 1, count of sheets of window 1}}').stdout.strip()
+    out["shot_behind"] = app.shot(f"{label}-sheet-behind", whole=True)
+    activate()
+    time.sleep(1)
+    out["menus_asking"] = menus_open(app, "asking")
+    out["shot"] = app.shot(f"{label}-sheet", whole=True)
+    app.key("esc")
+    time.sleep(1.5)
+    out["answer"] = app.page("turn-on")
+    out["sheets_after"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get count of sheets of window 1').stdout.strip()
+    return out
+
+
+def r2_right_click(app, label):
+    """#7: the menu on the selection, beside it, on a checkbox, and in a field."""
+    activate()
+    out = {}
+    app.js("const tab = [...document.querySelectorAll('[role=tab]')].find(t => /Players/.test(t.textContent)); tab?.click(); return Boolean(tab);")
+    time.sleep(2)
+    def right(selector, index, name):
+        rect = app.rect(selector, index)
+        if not rect:
+            out[name] = "none on the page"
+            return
+        x, y = app.point(rect)
+        hid("click", round(x), round(y), "right")
+        time.sleep(1.0)
+        out[name] = {"shot": app.shot(f"{label}-menu-{name}", whole=True), "after": app.js(SEL)}
+        app.key("esc")
+        time.sleep(0.5)
+    select_h1 = "const h = document.querySelector('main h1'); const r = document.createRange(); r.selectNodeContents(h.firstChild ?? h); getSelection().removeAllRanges(); getSelection().addRange(r); return getSelection().toString();"
+    out["selected"] = app.js(select_h1)
+    rect = app.js("const r = getSelection().getRangeAt(0).getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height / 2 };")
+    win = app.window()
+    if rect and win:
+        hid("click", round(win["x"] + rect["x"]), round(win["y"] + rect["y"]), "right")
+        time.sleep(1.0)
+        out["on-selection"] = {"shot": app.shot(f"{label}-menu-on-selection", whole=True), "after": app.js(SEL)}
+        app.key("esc")
+        time.sleep(0.5)
+    app.js(select_h1)
+    right("main .tm-matches button, main table button, main button", 3, "beside-selection")
+    app.js("getSelection().removeAllRanges(); return true;")
+    right("main input[type=checkbox]", 0, "checkbox")
+    right("main input:not([type=checkbox])", 0, "field")
+    return out
+
+
+def r2_screen(app, label, big):
+    """#13 and #12: the big screen's title and zoom from one opening to the next, and losing the event."""
+    activate()
+    opener = f"await window.__TAURI_INTERNALS__.invoke('open_big_screen', {{ url: location.origin + '/t/{big}?screen=1' }}); return true;"
+    out = {"open": app.js(opener, 20)}
+    time.sleep(7)
+    out["windows"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get name of every window').stdout.strip()
+    app.key("equal", "cmd")
+    time.sleep(0.6)
+    app.key("equal", "cmd")
+    time.sleep(0.6)
+    out["zoomed"] = js_screen(app, "return innerWidth;")
+    app.key("w", "cmd")
+    time.sleep(2)
+    out["reopen"] = app.js(opener, 20)
+    time.sleep(7)
+    out["reopened"] = js_screen(app, "return innerWidth;")
+    app.key("equal", "cmd")
+    time.sleep(0.8)
+    out["one_step"] = js_screen(app, "return innerWidth;")
+    app.key("zero", "cmd")
+    time.sleep(0.6)
+    site_down()
+    time.sleep(40)
+    out["offline_text"] = js_screen(app, "return document.body.innerText.slice(0, 160);")
+    out["offline_shot"] = app.shot(f"{label}-screen-offline", whole=True)
+    app.key("m", "cmd")
+    time.sleep(4)
+    osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to set value of attribute "AXMinimized" of (first window whose name contains "Big Screen") to false')
+    time.sleep(2)
+    out["back_text"] = js_screen(app, "return document.body.innerText.slice(0, 160);")
+    out["back_shot"] = app.shot(f"{label}-screen-back", whole=True)
+    site_up()
+    time.sleep(12)
+    return out
+
+
+def r2_sign_out(app, label, big):
+    """#3: signing out with the big screen open: the screen, Back, the page to reopen."""
+    activate()
+    app.js(f"await window.__TAURI_INTERNALS__.invoke('open_big_screen', {{ url: location.origin + '/t/{big}?screen=1' }}); return true;", 20)
+    time.sleep(6)
+    activate()
+    out = {"windows_before": osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get name of every window').stdout.strip()}
+    app.click(".tm-acct-button")
+    time.sleep(0.8)
+    app.js("[...document.querySelectorAll('.tm-acct-menu button')].find(b => /Sign out/.test(b.textContent))?.click(); return true;")
+    time.sleep(5)
+    out["windows_after"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get name of every window').stdout.strip()
+    out["page"] = app.js("return { path: location.pathname, length: history.length, signedIn: Boolean(document.querySelector('.tm-acct-button')) };")
+    out["menus"] = menus_open(app, "signed-out")
+    out["last_page"] = (DATA / "last-page").read_text() if (DATA / "last-page").exists() else None
+    return out
+
+
+def r2_hidden(label, small, minutes=8):
+    """#1: a TOM-run console minimized for `minutes`: when it reads the event, to see whether App Nap stretches the wait."""
+    app, _ = launch_once("r2-hidden", f"/host/{small}?tab=pairings", keep=True)
+    activate()
+    time.sleep(4)
+    out = {"page": app.js("return { title: document.title, tom: Boolean(document.querySelector('.tm-tom-status')) };"), "recorder": app.js(RECORDER)}
+    mark(app, "front")
+    time.sleep(40)
+    mark(app, "hidden")
+    app.key("m", "cmd")
+    time.sleep(minutes * 60)
+    subprocess.run(["open", str(APP)], timeout=20)
+    time.sleep(3)
+    mark(app, "back")
+    log = app.js("const rows = performance.getEntriesByType('resource').filter(e => e.name.includes('/manage')).map(e => Math.round(e.startTime)); return { marks: __c.marks, vis: __c.vis, reads: rows };", 30)
+    out["log"] = log
+    if log:
+        marks = {m[0]: m[1] for m in log["marks"]}
+        hidden = [r for r in log["reads"] if marks.get("hidden", 0) <= r <= marks.get("back", 0)]
+        out["hidden_reads"] = len(hidden)
+        out["gaps_s"] = [round((b - a) / 1000, 1) for a, b in zip(hidden, hidden[1:])]
+        out["front_reads"] = len([r for r in log["reads"] if marks.get("front", 0) <= r <= marks.get("hidden", 0)])
+    app.quit()
+    return out
+
+
+def r2():
+    small, big = CODES
+    resolved = socket.gethostbyname("events.ciphermaniac.com")
+    if resolved != "127.0.0.1" or not small or not big:
+        raise SystemExit(f"the runner's site isn't in place ({resolved}, {CODES}); nothing run")
+    step("env", env_info)
+    set_dark(False)
+    wipe()
+    app, _ = launch_once("sign-in", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    app.quit()
+    osa('tell application "Finder" to close every window')
+    RESULTS["tom_mode"] = tom_mode(small)
+    console = f"/host/{big}?tab=pairings"
+    app, _ = launch_once("r2-tom-off", console, keep=True)
+    activate()
+    time.sleep(3)
+    signed = app.js("return { title: document.title, account: Boolean(document.querySelector('.tm-acct-button')) };")
+    RESULTS["signed_in"] = signed
+    if not signed or not signed.get("account"):
+        raise SystemExit(f"not signed in ({signed}); nothing more run")
+    step("sheet", r2_sheet, app, "r2")
+    app.quit()
+    (DATA / "tom.json").write_text(json.dumps({"on": True}))
+    app, _ = launch_once("r2-console", console, keep=True)
+    activate()
+    time.sleep(3)
+    step("menus_site_run", menus_open, app, "site-run")
+    go(app, f"/host/{small}?tab=pairings")
+    time.sleep(3)
+    step("menus_tom_run", menus_open, app, "tom-run")
+    go(app, console)
+    time.sleep(3)
+    step("right_click", r2_right_click, app, "r2")
+    step("min_size", min_size_test, app, "r2")
+    step("screen", r2_screen, app, "r2", big)
+    step("sign_out", r2_sign_out, app, "r2", big)
+    app.quit()
+    save()
+    step("launch_keys", r2_launch, "r2")
+    step("launch_cmd_w", r2_launch, "r2", True)
+    app, _ = launch_once("sign-in-again", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    app.quit()
+    step("hidden", r2_hidden, "r2", small)
+    save()
+
+
 if __name__ == "__main__":
     try:
-        overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
+        r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
     finally:
         save()
         say("done", RESULT_FILE)

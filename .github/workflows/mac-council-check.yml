@@ -13,14 +13,15 @@ name: Mac council fix check
 
 on:
   push:
-    branches: [native/mac-council-check, native/mac-council-check-2, native/mac-council-check-3]
+    branches:
+      [native/mac-council-check, native/mac-council-check-2, native/mac-council-check-3, native/mac-council-check-4]
 
 permissions:
   contents: read
 
 env:
-  # This round: item 12's overscroll alone.
-  FIX_MODE: overscroll
+  # Fix round 2's Mac checks.
+  FIX_MODE: r2
 
 defaults:
   run:
