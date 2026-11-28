@@ -10,9 +10,9 @@
   // as in an app, rather than WebKit's Download Linked File and the rest
   // (the app takes WebKit's own items out of the menu that shows). A right
   // click selects the word under it before the menu is asked for, so where
-  // the selection was is read as the press starts, and that word is let go
-  // again when no menu shows. A menu asked for from the keyboard, as
-  // VoiceOver asks, goes by the selection as it stands.
+  // the selection was is read as the press starts, and when no menu shows
+  // that word gives way to what was selected before. A menu asked for from
+  // the keyboard, as VoiceOver asks, goes by the selection as it stands.
   const typed =
     'textarea, [contenteditable]:not([contenteditable="false"]), input:not([type]), ' +
     'input:is([type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"])';
@@ -21,11 +21,13 @@
     return now && !now.isCollapsed && now.rangeCount ? now.getRangeAt(0) : null;
   };
   let pressedOnSelection = null;
+  let before = null;
   addEventListener(
     'mousedown',
     event => {
       if (event.button === 2 || event.ctrlKey) {
-        const rects = [...(selection()?.getClientRects() ?? [])];
+        before = selection()?.cloneRange() ?? null;
+        const rects = [...(before?.getClientRects() ?? [])];
         pressedOnSelection = rects.some(
           r => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom
         );
@@ -43,7 +45,11 @@
     pressedOnSelection = null;
     if (target?.closest(typed) || (onSelection && !target?.closest('a[href]'))) return;
     event.preventDefault();
-    if (pointer) window.getSelection()?.removeAllRanges();
+    // The word WebKit selected for the menu gives way to what was selected before.
+    if (pointer) {
+      window.getSelection()?.removeAllRanges();
+      if (before) window.getSelection()?.addRange(before);
+    }
   });
   // The big screen takes the right click alone: it has no search, no TOM, no
   // account and no page to reopen, and tells the app nothing.

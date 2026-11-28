@@ -1766,9 +1766,10 @@ test('in the Mac app, a right click gets the system’s text menu on selected or
   await heading.selectText();
   // A link gets none, whatever is selected: never Download Linked File.
   expect(await menu(page.getByRole('banner').getByRole('link', { name: 'Sign in' }))).toBe(false);
-  // Nor does a click away from the selection, or a checkbox.
+  // Nor does a click away from the selection, or a checkbox; the selection stays.
   await heading.selectText();
   expect(await menu(page.locator('.tm-matches').getByRole('button').first())).toBe(false);
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe(await heading.innerText());
   await page.evaluate(() =>
     document
       .querySelector('main')
