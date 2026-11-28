@@ -24,9 +24,9 @@ pub fn hide_on_close<R: Runtime>(window: &WebviewWindow<R>) {
 
 /// While a question waits on the main window: a window closed to the Dock is
 /// back on screen behind every other, so its sheet is there when the
-/// organizer comes to the app, and the Dock icon bounces (informational)
-/// until the returned guard is dropped, which stops it. Nothing takes the
-/// front, or the keyboard, from the app in front.
+/// organizer comes to the app, and the Dock icon bounces until the app comes
+/// forward or the returned guard is dropped, which stops it. Nothing takes
+/// the front, or the keyboard, from the app in front.
 pub fn ask_without_activating<R: Runtime>(app: &AppHandle<R>) -> Asking<R> {
     shell::show_main_window(app);
     let window = app.get_webview_window(shell::MAIN_WINDOW);
@@ -44,8 +44,8 @@ pub fn ask_without_activating<R: Runtime>(app: &AppHandle<R>) -> Asking<R> {
             }
             let ns_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
                 objc2::msg_send![objc2::class!(NSApplication), sharedApplication];
-            // NSInformationalRequest
-            objc2::msg_send![&*ns_app, requestUserAttention: 10_usize]
+            // NSCriticalRequest: it bounces until the app comes forward.
+            objc2::msg_send![&*ns_app, requestUserAttention: 0_usize]
         };
         let _ = sent.send(id);
     });
