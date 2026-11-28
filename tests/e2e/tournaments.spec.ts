@@ -1783,6 +1783,12 @@ test('in the Mac app, Edit > Find goes to the page’s own search', async ({ pag
       ((await told(page)) as unknown[]).filter(call => Array.isArray(call) && call[0] === 'page_find').at(-1)
     )
     .toEqual(['page_find', { has: true, tom: false }]);
+  // Back from the back-forward cache, the page tells it again.
+  const finds = async () =>
+    ((await told(page)) as unknown[]).filter(call => Array.isArray(call) && call[0] === 'page_find');
+  const before = (await finds()).length;
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect.poll(async () => (await finds()).length).toBe(before + 1);
   await page.evaluate(() => dispatchEvent(new Event('cm-app-find')));
   await expect(search).toBeFocused();
   expect(

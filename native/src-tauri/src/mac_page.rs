@@ -142,6 +142,10 @@ mod tests {
         assert!(script.contains("invoke('page_address', { url: address })"));
         assert!(script.contains("=== '/api/auth/logout'"));
         assert!(
+            script.contains("if (event.persisted) {"),
+            "a page back from the cache tells its search again"
+        );
+        assert!(
             script.contains("invoke('page_find', JSON.parse((told = JSON.stringify(page))))"),
             "Find dims on a page with no search"
         );

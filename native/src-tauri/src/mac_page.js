@@ -98,6 +98,14 @@
     const page = { has: Boolean(search()), tom: Boolean(document.querySelector('.tm-tom-status')) };
     if (JSON.stringify(page) !== told) invoke('page_find', JSON.parse((told = JSON.stringify(page))));
   };
+  // A page back from the back-forward cache tells it again: the app took it
+  // for a new page, with neither, as it committed.
+  addEventListener('pageshow', event => {
+    if (event.persisted) {
+      told = null;
+      look();
+    }
+  });
   const watchSearch = () => {
     look();
     new MutationObserver(() => (looking ||= setTimeout(look, 250))).observe(document.documentElement, {
