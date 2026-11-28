@@ -27,42 +27,46 @@ pub fn script() -> String {
 
 /// Puts the window on screen but fully transparent, so `WebKit` draws the
 /// page as in a shown window: a hidden one runs no frames and paints nothing,
-/// so the page could never say it had drawn. On the main thread, before the
-/// window is first shown.
+/// so the page could never say it had drawn. Clicks go through it to what is
+/// behind until it is seen. On the main thread, before the window is first
+/// shown.
 #[cfg(target_os = "macos")]
 pub fn show_unseen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
-    set_alpha(window, 0.0);
+    set_seen(window, false);
     if let Err(err) = window.show() {
         log::warn!("could not show the window: {err}");
     }
 }
 
-/// Makes the window seen and brings it forward, as showing it would, from
-/// any thread: shown unseen this early in the launch, the app was never
-/// brought forward.
+/// Makes the window seen, from any thread, as a window coming up is: in
+/// front of the app's others and taking the keyboard, but in front of other
+/// apps only if this one still is. One brought forward meanwhile keeps the
+/// front.
 #[cfg(target_os = "macos")]
 pub fn reveal<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
     let seen = window.clone();
-    let revealed = window.run_on_main_thread(move || {
-        set_alpha(&seen, 1.0);
-        if let Err(err) = seen.set_focus() {
-            log::warn!("could not bring the window forward: {err}");
-        }
-    });
+    let revealed = window.run_on_main_thread(move || set_seen(&seen, true));
     if let Err(err) = revealed {
         log::warn!("could not show the window: {err}");
     }
 }
 
+/// Makes the window unseen and let clicks through, or seen and in front of
+/// the app's other windows. On the main thread.
 #[cfg(target_os = "macos")]
-fn set_alpha<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, alpha: f64) {
+fn set_seen<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, seen: bool) {
     let Ok(ns_window) = window.ns_window() else {
         return;
     };
     // SAFETY: the window's own NSWindow, on the main thread.
     unsafe {
         let ns_window: &objc2::runtime::AnyObject = &*ns_window.cast();
-        let () = objc2::msg_send![ns_window, setAlphaValue: alpha];
+        let () = objc2::msg_send![ns_window, setAlphaValue: if seen { 1.0_f64 } else { 0.0 }];
+        let () = objc2::msg_send![ns_window, setIgnoresMouseEvents: !seen];
+        if seen {
+            let none: Option<&objc2::runtime::AnyObject> = None;
+            let () = objc2::msg_send![ns_window, makeKeyAndOrderFront: none];
+        }
     }
 }
 
