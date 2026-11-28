@@ -101,6 +101,11 @@ fn open<R: Runtime>(app: &AppHandle<R>, url: &Url) -> tauri::Result<()> {
     crate::offline::setup(&window);
     #[cfg(target_os = "macos")]
     keep_display_awake(&window);
+    window.on_window_event(|event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            crate::menu::forget_zoom(SCREEN_WINDOW);
+        }
+    });
     window.show()
 }
 

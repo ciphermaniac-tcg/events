@@ -69,6 +69,18 @@ fn zoom_window(label: &str, zoom: Zoom) -> f64 {
     ZOOM_LEVELS[*level]
 }
 
+/// A window that closed starts at actual size when one opens again in its
+/// place, as its page does.
+pub fn forget_zoom(label: &str) {
+    if let Some(levels) = ZOOM_LEVELS_BY_WINDOW
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+    {
+        levels.remove(label);
+    }
+}
+
 /// The level a zoom command goes to from `level`, staying within the range.
 fn zoomed(level: usize, zoom: Zoom) -> usize {
     match zoom {
@@ -582,5 +594,11 @@ mod tests {
             "another window starts at actual size"
         );
         assert!((zoom_window("screen-a", Zoom::Reset) - 1.0).abs() < f64::EPSILON);
+        zoom_window("screen-b", Zoom::In);
+        super::forget_zoom("screen-b");
+        assert!(
+            (zoom_window("screen-b", Zoom::In) - ZOOM_LEVELS[ACTUAL_SIZE + 1]).abs() < f64::EPSILON,
+            "a window opened again starts at actual size"
+        );
     }
 }
