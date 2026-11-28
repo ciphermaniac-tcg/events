@@ -2,8 +2,9 @@
 //! stays unseen until the page has drawn real content (`page_shown`), so a
 //! launch never shows a blank window, the page's colour before its own, or a
 //! skeleton; a page that never says so shows after a while anyway
-//! (`shell.rs`). A right click gets the system's text menu where text is
-//! selected or typed, and no menu elsewhere, never `WebKit`'s browser items.
+//! (`shell.rs`). A right click gets the system's text menu in a field or on
+//! text selected before it, and no menu on a link or elsewhere, never
+//! `WebKit`'s browser items.
 //! Edit > Find (`menu.rs`) goes to the page's own search, where it shows one,
 //! and a two-finger swipe goes back and forward. The page's address, kept as
 //! the site moves (`page_address`), is where the next launch opens.
@@ -118,6 +119,11 @@ mod tests {
         );
         assert!(script.contains("invoke('page_shown')"));
         assert!(script.contains("'contextmenu'"));
+        assert!(
+            script.contains("addEventListener('mousedown', () => (selected = "),
+            "a right click's menu goes by what was selected before it, not the word it selects"
+        );
+        assert!(script.contains("(selected && !target?.closest('a[href]'))"));
         assert!(script.contains("invoke('page_address', { url: address })"));
     }
 }

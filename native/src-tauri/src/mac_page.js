@@ -29,12 +29,19 @@
     queue();
     observer.observe(document.documentElement, { childList: true, subtree: true });
   };
-  // The system's text menu (Look Up, Copy, Paste, spelling) where text is
-  // selected or typed; elsewhere none, as in an app, rather than WebKit's
-  // Reload, Download Linked File and the rest.
+  // The system's text menu (Look Up, Copy, Paste, spelling) in a field, or
+  // on text that was selected before the click; none on a link or anywhere
+  // else, as in an app, rather than WebKit's Download Linked File and the
+  // rest. A right click selects the word under it before the menu is asked
+  // for, so what was selected is read as the press starts, and that word is
+  // let go again when no menu shows.
+  let selected = false;
+  addEventListener('mousedown', () => (selected = Boolean(window.getSelection()?.toString().trim())), true);
   document.addEventListener('contextmenu', event => {
-    const typed = event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]') !== null;
-    if (!typed && !window.getSelection()?.toString().trim()) event.preventDefault();
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input, textarea, [contenteditable]') || (selected && !target?.closest('a[href]'))) return;
+    event.preventDefault();
+    if (!selected) window.getSelection()?.removeAllRanges();
   });
   // The page's address, tab included, each time the site moves without
   // loading, so a launch opens where the last one left off.

@@ -1743,7 +1743,7 @@ test('in the Mac app, the page tells the app it has drawn only once its content 
   await expect.poll(() => told(page)).toEqual(['page_shown']);
 });
 
-test('in the Mac app, a right click gets the system’s text menu on selected or typed text and no menu elsewhere', async ({
+test('in the Mac app, a right click gets the system’s text menu on selected or typed text and no menu on a link or elsewhere', async ({
   page
 }) => {
   await mockApi(page);
@@ -1762,6 +1762,9 @@ test('in the Mac app, a right click gets the system’s text menu on selected or
   expect(await menu(heading)).toBe(false);
   expect(await menu(page.locator('.tm-matches').getByRole('button').first())).toBe(false);
   expect(await menu(page.getByRole('searchbox', { name: 'Find a player' }))).toBe(true);
+  await heading.selectText();
+  // A link gets none, whatever is selected: never Download Linked File.
+  expect(await menu(page.getByRole('banner').getByRole('link', { name: 'Sign in' }))).toBe(false);
   await heading.selectText();
   expect(await menu(heading)).toBe(true);
 });
