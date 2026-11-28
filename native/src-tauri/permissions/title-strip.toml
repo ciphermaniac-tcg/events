@@ -1,7 +1,8 @@
 # The Mac's title strip (mac_title_strip.rs): a double click on it does
-# what the system's title bar setting says. See tom-bridge.toml on why each
+# what the system's title bar setting says, and a page whose strip style did
+# not take asks for the title bar back. See tom-bridge.toml on why each
 # app command is listed.
 [[permission]]
 identifier = "title-strip"
-description = "Acts on a double click on the Mac's title strip."
-commands.allow = ["title_strip_double_click"]
+description = "Acts on a double click on the Mac's title strip, and brings the title bar back when the strip's style did not take."
+commands.allow = ["title_strip_double_click", "title_strip_missing"]

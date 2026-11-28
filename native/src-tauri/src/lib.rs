@@ -134,6 +134,8 @@ fn with_desktop(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
             #[cfg(target_os = "macos")]
             mac_title_strip::title_strip_double_click,
             #[cfg(target_os = "macos")]
+            mac_title_strip::title_strip_missing,
+            #[cfg(target_os = "macos")]
             mac_page::page_shown,
             #[cfg(target_os = "macos")]
             mac_page::page_address,

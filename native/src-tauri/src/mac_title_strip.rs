@@ -91,8 +91,21 @@ const ABOVE: tauri::TitleBarStyle = tauri::TitleBarStyle::Transparent;
 /// page does not move.
 #[cfg(target_os = "macos")]
 pub fn page_committed<R: tauri::Runtime>(window: &tauri::Window<R>, url: &tauri::Url) {
+    set_strip(window, takes_strip(url));
+}
+
+/// The strip's style could not go into the page (`script`): the title bar
+/// comes back above it, so the window's buttons never sit on the page. The
+/// site's next page tries the strip again.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn title_strip_missing<R: tauri::Runtime>(window: tauri::WebviewWindow<R>) {
+    set_strip(&window.as_ref().window(), false);
+}
+
+#[cfg(target_os = "macos")]
+fn set_strip<R: tauri::Runtime>(window: &tauri::Window<R>, strip: bool) {
     static STRIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let strip = takes_strip(url);
     if STRIP.swap(strip, std::sync::atomic::Ordering::Relaxed) == strip {
         return;
     }
@@ -139,13 +152,17 @@ const CSS: &str = include_str!("mac_title_strip.css");
 /// The script each page of the main window runs first: on the site's pages,
 /// the strip's style before the page first paints, as the page's own last
 /// stylesheet, then the strip's drag and double click (`mac_title_strip.js`).
+/// Should the style not take, the page asks for the title bar back.
 #[cfg(any(target_os = "macos", test))]
 fn script_for(site: &str) -> String {
     format!(
         "(() => {{ if (location.hostname !== '{site}') return; \
-         const sheet = new CSSStyleSheet(); sheet.replaceSync({css}); \
+         const invoke = command => window.__TAURI_INTERNALS__.invoke(command).catch(() => {{}}); \
+         try {{ const sheet = new CSSStyleSheet(); sheet.replaceSync({css}); \
          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; \
-         ({js})({HEIGHT}, command => window.__TAURI_INTERNALS__.invoke(command).catch(() => {{}})); }})();",
+         if (getComputedStyle(document.documentElement).getPropertyValue('--topnav-h').trim() !== '{HEIGHT}px') throw 0; }} \
+         catch {{ invoke('title_strip_missing'); return; }} \
+         ({js})({HEIGHT}, invoke); }})();",
         css = serde_json::Value::from(CSS),
         js = include_str!("mac_title_strip.js").trim_end(),
     )
@@ -254,8 +271,14 @@ mod tests {
         assert!(script.contains("plugin:window|start_dragging"));
         assert!(script.contains("invoke('title_strip_double_click')"));
         assert!(
-            script.contains(&format!("}}))({HEIGHT}, command =>")),
+            script.contains(&format!("}}))({HEIGHT}, invoke);")),
             "the page's side runs"
+        );
+        assert!(
+            script.contains(&format!(
+                "getPropertyValue('--topnav-h').trim() !== '{HEIGHT}px') throw 0; }} catch {{ invoke('title_strip_missing'); return; }}"
+            )),
+            "a style that did not take asks for the title bar back"
         );
     }
 
