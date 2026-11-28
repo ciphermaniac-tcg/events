@@ -108,7 +108,7 @@ mod linux_hook {
 
     use super::{page, shows_for};
 
-    /// Hooks the main window's webview.
+    /// Hooks a window's webview: the main window's, then the big screen's.
     pub fn setup<R: Runtime>(window: &WebviewWindow<R>) {
         if let Err(err) = window.with_webview(|webview| install(&webview.inner())) {
             log::warn!("could not reach the webview: {err}");
@@ -168,7 +168,7 @@ mod mac_hook {
     /// Shows the main window once the page stands in for one that never came.
     static SHOW: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
-    /// Hooks the main window's webview.
+    /// Hooks a window's webview: the main window's, then the big screen's.
     pub fn setup<R: Runtime>(window: &WebviewWindow<R>) {
         let app = window.app_handle().clone();
         let _ = SHOW.set(Box::new(move || crate::shell::show_main_window(&app)));

@@ -78,7 +78,7 @@ pub fn script(chosen: Appearance) -> String {
 }
 
 #[cfg(desktop)]
-pub use desktop::{follow, on_menu_event, on_page_loaded, page_script, setup, submenu};
+pub use desktop::{on_menu_event, on_page_loaded, page_script, setup, submenu};
 
 #[cfg(desktop)]
 mod desktop {
@@ -190,8 +190,8 @@ mod desktop {
         let _ = (window, chosen);
     }
 
-    /// Gives a new main window the kept choice: its theme, its colors
-    /// before the page reports them, and the page script that applies it.
+    /// Gives a new site window the kept choice: its theme, and its colors
+    /// before the page reports them; the page script applies it to its pages.
     pub fn setup<R: Runtime>(window: &WebviewWindow<R>) {
         let chosen = load(window.app_handle());
         set_window_theme(window, chosen);
@@ -200,12 +200,6 @@ mod desktop {
             None => window.theme().is_ok_and(|theme| theme == Theme::Dark),
         };
         theme::paint(window, dark);
-    }
-
-    /// Gives a new big screen window the kept choice's theme; its page
-    /// script applies the choice to its pages.
-    pub fn follow<R: Runtime>(window: &WebviewWindow<R>) {
-        set_window_theme(window, load(window.app_handle()));
     }
 
     /// A site window's page script for the kept choice.

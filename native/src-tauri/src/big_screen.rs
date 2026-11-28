@@ -11,9 +11,13 @@
 //! callback (Cmd-click, `window.open`) is opened after it returns.
 //!
 //! It takes the appearance chosen in View > Appearance, as the main window
-//! does (`appearance.rs`). The window is named for its event ("Collectibles Corner Locals · Big
-//! Screen"), from the page's title, so it can be told apart in Mission
-//! Control and the Window menu.
+//! does (`appearance.rs`), its color before the page's. The window is named
+//! for its event ("Collectibles Corner Locals · Big Screen"), from the
+//! page's title, so it can be told apart in Mission Control and the Window
+//! menu. It gets the app's offline page, and on the Mac the main window's
+//! page side (`mac_page.rs`), so a right click shows no browser menu, and
+//! the display stays awake while it is open, as a projector needs between
+//! rounds, whatever `WebKit` makes of the page's own wake lock.
 
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindowBuilder};
 
@@ -76,6 +80,7 @@ fn open<R: Runtime>(app: &AppHandle<R>, url: &Url) -> tauri::Result<()> {
         return window.set_focus();
     }
     let builder = WebviewWindowBuilder::new(app, SCREEN_WINDOW, WebviewUrl::External(url.clone()))
+        .visible(false)
         .title(SCREEN_TITLE)
         .inner_size(1280.0, 720.0)
         .min_inner_size(640.0, 360.0)
@@ -87,10 +92,58 @@ fn open<R: Runtime>(app: &AppHandle<R>, url: &Url) -> tauri::Result<()> {
             }
         });
     #[cfg(target_os = "macos")]
-    let builder = builder.allow_link_preview(false);
+    let builder = builder
+        .allow_link_preview(false)
+        .initialization_script(crate::mac_page::script());
     let window = builder.build()?;
-    crate::appearance::follow(&window);
-    Ok(())
+    crate::appearance::setup(&window);
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    crate::offline::setup(&window);
+    #[cfg(target_os = "macos")]
+    keep_display_awake(&window);
+    window.show()
+}
+
+/// The display-awake activity the big screen holds, until it closes.
+#[cfg(target_os = "macos")]
+static ACTIVITY: std::sync::atomic::AtomicPtr<objc2::runtime::AnyObject> =
+    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Holds the display awake until the window closes.
+#[cfg(target_os = "macos")]
+fn keep_display_awake<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    use objc2::{msg_send, rc::Retained, runtime::AnyObject};
+    use std::sync::atomic::Ordering;
+    /// `NSActivityIdleDisplaySleepDisabled` and `NSActivityUserInitiated`.
+    const OPTIONS: u64 = (1 << 40) | 0x00FF_FFFF | (1 << 20);
+    // SAFETY: `NSProcessInfo` may be asked from any thread; the activity is
+    // ended once, when the window that began it closes.
+    unsafe {
+        let info: Retained<AnyObject> = msg_send![objc2::class!(NSProcessInfo), processInfo];
+        let reason = objc2_foundation::NSString::from_str("Showing an event's big screen");
+        let activity: Retained<AnyObject> =
+            msg_send![&*info, beginActivityWithOptions: OPTIONS, reason: &*reason];
+        end_activity(ACTIVITY.swap(Retained::into_raw(activity), Ordering::Relaxed));
+    }
+    window.on_window_event(|event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            // SAFETY: as above.
+            unsafe { end_activity(ACTIVITY.swap(std::ptr::null_mut(), Ordering::Relaxed)) };
+        }
+    });
+}
+
+/// Ends an activity `keep_display_awake` began, if any.
+#[cfg(target_os = "macos")]
+unsafe fn end_activity(activity: *mut objc2::runtime::AnyObject) {
+    use objc2::{msg_send, rc::Retained, runtime::AnyObject};
+    // SAFETY: an activity `beginActivityWithOptions` gave, released here once.
+    unsafe {
+        if let Some(activity) = Retained::from_raw(activity) {
+            let info: Retained<AnyObject> = msg_send![objc2::class!(NSProcessInfo), processInfo];
+            let () = msg_send![&*info, endActivity: &*activity];
+        }
+    }
 }
 
 /// Opens the big screen once the webview's new-window callback has
