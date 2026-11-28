@@ -440,6 +440,12 @@ const tabsFor = (manage: Manage): TabOption[] =>
 /** The tab the console opens on: Pairings once the event is running, Players before it. */
 const defaultTab = (manage: Manage): Tab => (hasStarted(manage) ? 'round' : 'players');
 
+/**
+ * Whether the open console reads the event while hidden: with TOM on in the
+ * app, TOM in front hides it, and it goes on reading then. An ended event waits.
+ */
+let readsHidden = () => false;
+
 function Console(props: { state: ReturnType<typeof createManage>; manage: Manage }) {
   // In the URL, so a reload mid-event comes back to the same tab.
   const [params, setParams] = useSearchParams<{ tab?: string }>();
@@ -493,6 +499,10 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
           onSynced: async answer => (answer ? props.state.take(answer) : props.state.load())
         })
       : null;
+  if (tom) {
+    readsHidden = () => Boolean(tom.app()?.on) && !tom.finished();
+    onCleanup(() => (readsHidden = () => false));
+  }
   // A round or cut paired from the head opens its pairings, wherever the console was, unless the organizer has left it.
   let open = true;
   onCleanup(() => (open = false));
@@ -675,7 +685,7 @@ export function ManageEvent(props: { code: string }) {
       // One look at a time, waiting longer after each that fails, and at once when the tab is back in view.
       const polls = schedulePolls(
         () => (state.busy() ? Promise.resolve(true) : state.load()),
-        () => document.hidden,
+        () => document.hidden && !readsHidden(),
         () => pollEvery(state.data(), params.tab)
       );
       const forget = lookOnReturn(polls);

@@ -1924,6 +1924,30 @@ test('in the desktop app with TOM on, the console keeps reading the event while 
   expect(reads.length).toBeGreaterThan(0);
 });
 
+test('in the desktop app with TOM on, an ended event’s console reads nothing while TOM in front hides it', async ({
+  page
+}) => {
+  const manage = tomManage();
+  await desktopTom(page, { on: true, tom: 'open', file: CUP });
+  await tomConsole(page, () => null, {
+    manage: { ...manage, settings: { ...manage.settings, finished: true } },
+    following: false
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === `/api/tournaments/${CODE}/manage`) {
+      reads.push(request.url());
+    }
+  });
+  await page.waitForTimeout(11_000);
+  expect(reads).toEqual([]);
+});
+
 test('in the desktop app, results go to TOM one at a time, and one TOM is not ready for waits without holding up the rest', async ({
   page
 }) => {

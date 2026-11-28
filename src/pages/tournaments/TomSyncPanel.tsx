@@ -428,8 +428,7 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
   }
 
   onMount(() => {
-    // eslint-disable-next-line solid/reactivity -- read on each beat: with TOM on in the app, TOM in front hides the console, whose own looks stop, so the beat reads the event then
-    onCleanup(fileTicks(() => void tick().then(() => document.hidden && native.app()?.on && props.onSynced())));
+    onCleanup(fileTicks(() => void tick()));
     void (async () => {
       // With TOM on in the app, its own file is followed, never a file this browser linked before.
       await tick();
