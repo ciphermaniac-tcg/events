@@ -1,6 +1,7 @@
-//! The menu bar: the standard menus plus the app's own commands, which act
-//! on the main window. Settings, Back, Forward, Reload and the Go menu move
-//! within the site as its own links do; the zoom commands scale the page;
+//! The menu bar: the standard menus plus the app's own commands. Settings
+//! and the Go menu's pages move the main window within the site as its own
+//! links do; Back, Forward, Reload, Find and the zoom commands act on the
+//! window in front, the big screen too, each window keeping its own zoom;
 //! View > Appearance picks light or dark (`appearance.rs`); Feedback opens
 //! the main site in the browser. While TOM is on, a TOM menu (`tom.rs`) sits
 //! before Window. Outside the Mac, File holds Settings. On the Mac the menus are the system's own: File holds Close
@@ -8,7 +9,7 @@
 //! app's windows and help menus to the system, which lists the open windows
 //! in Window.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{collections::HashMap, sync::Mutex};
 
 use tauri::{
     AppHandle, Manager, Runtime, Url,
@@ -51,8 +52,22 @@ enum Zoom {
 const ZOOM_LEVELS: &[f64] = &[0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
 const ACTUAL_SIZE: usize = 5;
 
-/// The main window's zoom, as an index into `ZOOM_LEVELS`.
-static ZOOM_LEVEL: AtomicUsize = AtomicUsize::new(ACTUAL_SIZE);
+/// Each window's zoom, by label, as an index into `ZOOM_LEVELS`; actual
+/// size until zoomed.
+static ZOOM_LEVELS_BY_WINDOW: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
+
+/// Zooms `label`'s window by `zoom`, giving the scale it goes to.
+fn zoom_window(label: &str, zoom: Zoom) -> f64 {
+    let mut levels = ZOOM_LEVELS_BY_WINDOW
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let level = levels
+        .get_or_insert_with(HashMap::new)
+        .entry(label.to_owned())
+        .or_insert(ACTUAL_SIZE);
+    *level = zoomed(*level, zoom);
+    ZOOM_LEVELS[*level]
+}
 
 /// The level a zoom command goes to from `level`, staying within the range.
 fn zoomed(level: usize, zoom: Zoom) -> usize {
@@ -322,34 +337,41 @@ fn go_to<R: Runtime>(app: &AppHandle<R>, path: &str) {
     }
 }
 
-fn run<R: Runtime>(app: &AppHandle<R>, action: Action) {
-    let Some(window) = app.get_webview_window(shell::MAIN_WINDOW) else {
-        return;
-    };
-    // A window closed to the Dock (`mac_dock.rs`) comes back for its commands.
-    if !window.is_visible().unwrap_or(true) {
+/// The window a command acts on: the one in front, else the main window,
+/// which a window closed to the Dock (`mac_dock.rs`) comes back for.
+fn target<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::WebviewWindow<R>> {
+    let front = app
+        .webview_windows()
+        .into_values()
+        .find(|window| window.is_focused().unwrap_or(false));
+    if front.is_none() {
         shell::reveal_main_window(app);
     }
-    let done = match action {
-        Action::Page(path) => {
-            go_to(app, path);
-            Ok(())
+    front.or_else(|| app.get_webview_window(shell::MAIN_WINDOW))
+}
+
+fn run<R: Runtime>(app: &AppHandle<R>, action: Action) {
+    if let Action::Page(path) = action {
+        shell::reveal_main_window(app);
+        go_to(app, path);
+        return;
+    }
+    if let Action::Outside(page) = action {
+        if let Ok(url) = Url::parse(page) {
+            shell::open_outside(app, &url);
         }
+        return;
+    }
+    let Some(window) = target(app) else {
+        return;
+    };
+    let done = match action {
         Action::Back => window.eval("history.back()"),
         Action::Forward => window.eval("history.forward()"),
         Action::Reload => window.reload(),
         Action::Find => window.eval(FIND_SCRIPT),
-        Action::Zoom(zoom) => {
-            let level = zoomed(ZOOM_LEVEL.load(Ordering::Relaxed), zoom);
-            ZOOM_LEVEL.store(level, Ordering::Relaxed);
-            window.set_zoom(ZOOM_LEVELS[level])
-        }
-        Action::Outside(page) => {
-            if let Ok(url) = Url::parse(page) {
-                shell::open_outside(app, &url);
-            }
-            Ok(())
-        }
+        Action::Zoom(zoom) => window.set_zoom(zoom_window(window.label(), zoom)),
+        Action::Page(_) | Action::Outside(_) => Ok(()),
     };
     if let Err(err) = done {
         log::warn!("could not run the menu command: {err}");
@@ -369,7 +391,9 @@ pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ACTUAL_SIZE, Action, ZOOM_LEVELS, Zoom, action_of, follow_script, zoomed};
+    use super::{
+        ACTUAL_SIZE, Action, ZOOM_LEVELS, Zoom, action_of, follow_script, zoom_window, zoomed,
+    };
 
     #[test]
     fn maps_each_command_to_what_it_does() {
@@ -401,5 +425,21 @@ mod tests {
         assert_eq!(zoomed(0, Zoom::Out), 0);
         assert_eq!(zoomed(largest, Zoom::Reset), ACTUAL_SIZE);
         assert_eq!(action_of("zoom_in"), Some(Action::Zoom(Zoom::In)));
+    }
+
+    #[test]
+    fn zooms_each_window_on_its_own() {
+        assert!(
+            (zoom_window("screen-a", Zoom::In) - ZOOM_LEVELS[ACTUAL_SIZE + 1]).abs() < f64::EPSILON
+        );
+        assert!(
+            (zoom_window("screen-a", Zoom::In) - ZOOM_LEVELS[ACTUAL_SIZE + 2]).abs() < f64::EPSILON
+        );
+        assert!(
+            (zoom_window("console-a", Zoom::Out) - ZOOM_LEVELS[ACTUAL_SIZE - 1]).abs()
+                < f64::EPSILON,
+            "another window starts at actual size"
+        );
+        assert!((zoom_window("screen-a", Zoom::Reset) - 1.0).abs() < f64::EPSILON);
     }
 }
