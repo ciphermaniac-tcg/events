@@ -1,8 +1,8 @@
 # The Mac app's side of the site's pages (mac_page.rs): the page tells the
-# app once it has drawn real content, where it moved to, and whether it
-# shows a search. See
+# app once it has drawn real content, where it moved to, whether it shows a
+# search, and that the account signed out. See
 # tom-bridge.toml on why each app command is listed.
 [[permission]]
 identifier = "app-page"
-description = "Tells the app the page has drawn real content, where the site moved to, and whether it shows a search."
-commands.allow = ["page_shown", "page_address", "page_find"]
+description = "Tells the app the page has drawn real content, where the site moved to, whether it shows a search, and that the account signed out."
+commands.allow = ["page_shown", "page_address", "page_find", "page_signed_out"]

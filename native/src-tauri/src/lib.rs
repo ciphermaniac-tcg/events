@@ -147,6 +147,8 @@ fn with_desktop(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
             mac_page::page_address,
             #[cfg(target_os = "macos")]
             mac_page::page_find,
+            #[cfg(target_os = "macos")]
+            mac_page::page_signed_out,
         ])
 }
 

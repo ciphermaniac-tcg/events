@@ -85,18 +85,23 @@
     };
   }
   addEventListener('popstate', moved);
-  // Signing out leaves the next person on a shared Mac nothing of the
-  // account: TOM's marks and the files matched to events, setup drafts,
-  // decklists, and which player it was. The site then opens its home, which
-  // the app keeps as the page to reopen.
-  const accountKeys = /^cm-(tom-|tdf-write:|event-setup:|decklist:|tournament-(me|not-me|player|report):)/;
+  // Signing out, or deleting the account, leaves the next person on a
+  // shared Mac nothing of it: the files matched to events, setup drafts,
+  // decklists, and which player it was or watched. What this Mac sent to
+  // TOM and its marks stay, as facts about this Mac that keep results from
+  // going to TOM twice, as does the device's own id. The app then opens the
+  // site's home afresh, with nothing to go back to (`page_signed_out`).
+  const accountKeys = /^cm-(tom-event:|event-setup:|decklist:|tournament-(me|not-me|player|report|watching):)/;
   const fetchFirst = window.fetch;
   window.fetch = async function (...args) {
     const answer = await fetchFirst.apply(this, args);
-    if (answer.ok && new URL(args[0]?.url ?? args[0], location.href).pathname === '/api/auth/logout') {
+    const path = new URL(args[0]?.url ?? args[0], location.href).pathname;
+    const method = (args[1]?.method ?? args[0]?.method ?? 'GET').toUpperCase();
+    if (answer.ok && (path === '/api/auth/logout' || (path === '/api/me' && method === 'DELETE'))) {
       for (const store of [localStorage, sessionStorage]) {
         for (const key of Object.keys(store).filter(key => accountKeys.test(key))) store.removeItem(key);
       }
+      invoke('page_signed_out');
     }
     return answer;
   };

@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "page_shown",
     "page_address",
     "page_find",
+    "page_signed_out",
     "title_strip_double_click",
     "title_strip_missing",
     "tom_state",

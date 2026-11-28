@@ -251,6 +251,66 @@ pub fn page_shown<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     crate::shell::show_main_window(&app);
 }
 
+/// The account signed out, or was deleted: the app forgets the page to
+/// reopen, closes the big screen, and opens the site's home afresh in the
+/// main window, with no page left to go back to, nor anything kept in memory
+/// of the account's pages.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands a command its arguments by value"
+)]
+pub fn page_signed_out<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    use tauri::Manager;
+    if let Some(screen) = app.get_webview_window(crate::big_screen::SCREEN_WINDOW)
+        && let Err(err) = screen.close()
+    {
+        log::warn!("could not close the big screen: {err}");
+    }
+    let Some(home) = crate::shell::home_url(&app) else {
+        return;
+    };
+    crate::last_page::remember(&app, &home);
+    FORGET_HISTORY.store(true, std::sync::atomic::Ordering::Relaxed);
+    if let Some(main) = app.get_webview_window(crate::shell::MAIN_WINDOW)
+        && let Err(err) = main.navigate(home)
+    {
+        log::warn!("could not open the site's home: {err}");
+    }
+}
+
+/// Whether the main window's next page to load forgets the pages before it.
+#[cfg(target_os = "macos")]
+static FORGET_HISTORY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Once the home opened after signing out has loaded, the pages before it
+/// go from the main window's history, so Back and a swipe have nothing of
+/// the account's to go back to. `WebKit` offers this only as its own call,
+/// which the app makes only where the webview answers to it.
+#[cfg(target_os = "macos")]
+pub fn page_loaded<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
+    if !FORGET_HISTORY.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    // SAFETY: on the Mac the platform webview is a WKWebView, on the main
+    // thread, where `with_webview` runs; the call is made only if its list
+    // answers to it.
+    let forgot = webview.with_webview(|webview| unsafe {
+        let webview: &objc2_web_kit::WKWebView = &*webview.inner().cast();
+        let list: objc2::rc::Retained<objc2::runtime::AnyObject> =
+            objc2::msg_send![webview, backForwardList];
+        let forget = objc2::sel!(_removeAllItems);
+        let answers: bool = objc2::msg_send![&*list, respondsToSelector: forget];
+        if answers {
+            let () = objc2::msg_send![&*list, _removeAllItems];
+        }
+    });
+    if let Err(err) = forgot {
+        log::warn!("could not reach the webview: {err}");
+    }
+}
+
 /// Whether the main window's page shows a search, for Edit > Find, and the
 /// TOM head, for TOM > Write results to .tdf.
 #[cfg(target_os = "macos")]
@@ -314,7 +374,8 @@ mod tests {
         );
         assert!(script.contains("(onSelection && !target?.closest('a[href]'))"));
         assert!(script.contains("invoke('page_address', { url: address })"));
-        assert!(script.contains("=== '/api/auth/logout'"));
+        assert!(script.contains("path === '/api/auth/logout'"));
+        assert!(script.contains("invoke('page_signed_out')"));
         assert!(
             script.contains("if (event.persisted) {"),
             "a page back from the cache tells its search again"

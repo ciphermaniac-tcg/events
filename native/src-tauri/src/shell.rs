@@ -171,6 +171,8 @@ fn record_load<R: Runtime>(webview: &Webview<R>, payload: &PageLoadPayload<'_>) 
     }
     if payload.event() == PageLoadEvent::Finished && webview.label() == MAIN_WINDOW {
         last_page::remember(webview.app_handle(), payload.url());
+        #[cfg(target_os = "macos")]
+        crate::mac_page::page_loaded(webview);
         #[cfg(desktop)]
         if shows_once_loaded(payload.url(), cfg!(target_os = "macos")) {
             show_main_window(webview.app_handle());
