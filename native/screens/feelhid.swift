@@ -166,11 +166,25 @@ case "axfocus":
     print("trusted", AXIsProcessTrusted())
     var queue: [AXUIElement] = [app]
     var seen = 0
+    var inPage = false
     while !queue.isEmpty && seen < 6000 {
         let element = queue.removeFirst()
         seen += 1
         var role: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        if !inPage {
+            if (role as? String) == "AXWebArea" {
+                inPage = true
+                queue = []
+            } else {
+                var children: CFTypeRef?
+                if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
+                   let list = children as? [AXUIElement] {
+                    queue.append(contentsOf: list)
+                }
+                continue
+            }
+        }
         if (role as? String) == args[3] {
             var title: CFTypeRef?
             AXUIElementCopyAttributeValue(element, kAXDescriptionAttribute as CFString, &title)

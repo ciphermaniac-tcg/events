@@ -1415,6 +1415,11 @@ def menu_checks(app, label):
     out["moved_to"] = moved
     out["after_move"] = menus_open(app, "after-move")
     out["search_after_move"] = app.js("return Boolean([...document.querySelectorAll('main input[type=search]')].find(i => i.offsetParent));")
+    go(app, "/")
+    out["after_link"] = menus_open(app, "after-link")
+    app.key("lbracket", "cmd")
+    time.sleep(3)
+    out["after_back"] = menus_open(app, "after-back")
     for _ in range(7):
         app.key("equal", "cmd")
         time.sleep(0.3)
@@ -1533,7 +1538,7 @@ def focus_checks(app, label):
     app.click("main h1")
     time.sleep(0.4)
     out["after_second_click"] = app.js(DESCRIBE)
-    out["ax_focus"] = hid("axfocus", app.pid, "AXButton", timeout=90)
+    out["ax_focus"] = hid("axfocus", app.pid, "AXLink", timeout=90)
     time.sleep(0.6)
     out["after_ax_focus"] = app.js(DESCRIBE)
     out["ax_focus_shot"] = app.shot(f"{label}-ax-focus")
@@ -1636,6 +1641,8 @@ def tom_sheet_check(app, label):
     """#16: with another app in front, the app's TOM question comes forward as a sheet on the console."""
     out = {}
     covering = cover(14)
+    osa('tell application "Finder" to activate')
+    time.sleep(1)
     out["front_before"] = osa('tell application "System Events" to get name of first process whose frontmost is true').stdout.strip()
     app.js("window.__TAURI_INTERNALS__.invoke('tom_turn_on').then(answer => window.__feel.send('turn-on', { answer })); return true;")
     time.sleep(2.5)
@@ -1675,6 +1682,38 @@ def sign_out_check(label, big):
     out["reopened"] = found[1].get("url") if found else None
     app.quit()
     return out
+
+
+def tom_mode(code):
+    """Makes the runner's small event TOM-run, in the runner's own D1 only."""
+    return subprocess.run(["npx", "wrangler", "d1", "execute", "ciphermaniac-tournaments", "--local", "--persist-to", f"{os.environ['FEEL_STATE']}/d1",
+                           "--command", f"UPDATE tournaments SET mode='tom' WHERE code='{code}'"], capture_output=True, text=True, timeout=120).returncode
+
+
+def hidden_reads_tom(label, small):
+    """#1 on a TOM-run event with TOM on: the console's reads while covered, closed and minimized."""
+    out = {"mode": tom_mode(small)}
+    app, _ = launch_once("fix-tom-console", f"/host/{small}?tab=pairings", keep=True)
+    activate()
+    time.sleep(4)
+    out["page"] = app.js("return { title: document.title, tom: document.body.innerText.includes('TOM') };")
+    out.update(hidden_reads(app, label))
+    out["badge"] = sh("lsappinfo", "info", "-only", "StatusLabel", "-app", BUNDLE)
+    app.quit()
+    return out
+
+
+def system_launch(label):
+    """A launch as from the Dock or Finder (LaunchServices), with Finder in front: what is in front once the page shows."""
+    osa('tell application "Finder" to activate')
+    time.sleep(1)
+    t0 = now()
+    subprocess.run(["open", str(APP)], timeout=30)
+    poll = front_timeline(60)
+    lines, _ = poll.communicate(timeout=120)
+    osa(f'tell application id "{BUNDLE}" to quit', timeout=10)
+    time.sleep(3)
+    return {"t0": round(t0), "front": [l for l in lines.splitlines() if l.strip()]}
 
 
 def fix():
@@ -1723,6 +1762,8 @@ def fix():
     save()
     step("scrollbars", scrollbar_checks, "fix", console)
     step("reveal", reveal_checks, "fix", console)
+    step("hidden_reads_tom", hidden_reads_tom, "fix", small)
+    step("system_launch", system_launch, "fix")
     step("sign_out", sign_out_check, "fix", big)
     save()
 
