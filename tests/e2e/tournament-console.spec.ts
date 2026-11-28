@@ -8,6 +8,7 @@
  * The event is built with the same shared commands the functions apply.
  */
 
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { chunkOf } from './build-manifest';
 import { test } from './network-guard';
@@ -3371,4 +3372,29 @@ test('in the desktop app, TOM’s round starts only once the site has started th
   refuse = false;
   await page.getByRole('button', { name: 'Start clock' }).first().click();
   await expect.poll(tomCalls).toContain('tom_start_round');
+});
+
+/** The Mac app's title strip (native/src-tauri/src/mac_title_strip.rs): its style and its page side. */
+const STRIP_CSS = readFileSync(new URL('../../native/src-tauri/src/mac_title_strip.css', import.meta.url), 'utf8');
+const STRIP_JS = readFileSync(new URL('../../native/src-tauri/src/mac_title_strip.js', import.meta.url), 'utf8');
+
+test('in the Mac app, the strip moves the window through the result sheet’s scrim at half a laptop screen', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 700, height: 700 });
+  await mockConsole(page, event(4, 0, true), settingsOf({}));
+  await page.addStyleTag({ content: STRIP_CSS });
+  await page.locator('.tm-matches tbody tr:not(.tm-group-row)').first().click();
+  await expect(page.locator('.tm-result-scrim')).toBeVisible();
+  await page.evaluate(`window.__strip = (${STRIP_JS})(38, () => Promise.resolve())`);
+  const pressAt = (y: number) =>
+    page.evaluate(y => {
+      type Strip = { onStrip: (press: { target: Element | null; clientY: number }) => boolean };
+      return (window as unknown as { __strip: Strip }).__strip.onStrip({
+        target: document.elementFromPoint(200, y),
+        clientY: y
+      });
+    }, y);
+  expect(await pressAt(19)).toBe(true);
+  expect(await pressAt(120)).toBe(false);
 });

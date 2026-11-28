@@ -13,7 +13,8 @@
       const control = target.closest(CONTROLS);
       return !control || !head.contains(control);
     }
-    return target.tagName === 'DIALOG' && event.clientY < height;
+    // A dialog's backdrop, or the result sheet's scrim, over the strip moves it too.
+    return (target.tagName === 'DIALOG' || target.matches('.tm-result-scrim')) && event.clientY < height;
   };
   let pressed = null;
   document.addEventListener('mousedown', event => {
