@@ -1866,8 +1866,10 @@ test('in the Mac app, signing out drops what the Mac kept for the account, keeps
   await page.evaluate(keys => keys.forEach(key => localStorage.setItem(key, '1')), [...dropped, ...kept]);
   await page.evaluate(() => fetch('/api/me'));
   expect(await left()).toEqual([...dropped, ...kept]);
+  await page.evaluate(() => sessionStorage.setItem('cm:scroll-positions', '[["/host/ABCDEF?tab=players",640]]'));
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
   expect(await left()).toEqual(kept);
+  expect(await page.evaluate(() => sessionStorage.getItem('cm:scroll-positions'))).toBeNull();
   expect(await told(page)).toContain('page_signed_out');
 });
 

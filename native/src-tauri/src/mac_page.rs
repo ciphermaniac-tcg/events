@@ -292,12 +292,17 @@ static FORGET_HISTORY: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 
 /// Once the home opened after signing out has loaded, the pages before it
 /// go from the main window's history, so Back and a swipe have nothing of
-/// the account's to go back to. `WebKit` offers this only as its own call,
+/// the account's to go back to, and so do the scroll positions kept for
+/// them, which the page the account left wrote again as it went. `WebKit` offers this only as its own call,
 /// which the app makes only where the webview answers to it.
 #[cfg(target_os = "macos")]
 pub fn page_loaded<R: tauri::Runtime>(webview: &tauri::Webview<R>) {
     if !FORGET_HISTORY.swap(false, std::sync::atomic::Ordering::Relaxed) {
         return;
+    }
+    // The page the account left wrote its scroll position as it went.
+    if let Err(err) = webview.eval("sessionStorage.removeItem('cm:scroll-positions')") {
+        log::warn!("could not drop the kept scroll positions: {err}");
     }
     // SAFETY: on the Mac the platform webview is a WKWebView, on the main
     // thread, where `with_webview` runs; the call is made only if its list

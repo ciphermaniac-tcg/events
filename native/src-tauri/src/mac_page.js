@@ -95,6 +95,8 @@
   // TOM and its marks stay, as facts about this Mac that keep results from
   // going to TOM twice, as does the device's own id. The app then opens the
   // site's home afresh, with nothing to go back to (`page_signed_out`).
+  // The scroll position kept for each page the account opened goes too.
+  const SCROLLS = 'cm:scroll-positions';
   const accountKeys = /^cm-(tom-(event|accepted):|event-setup:|decklist:|tournament-(me|not-me|player|report|watching):)/;
   const fetchFirst = window.fetch;
   window.fetch = async function (...args) {
@@ -105,6 +107,7 @@
       for (const store of [localStorage, sessionStorage]) {
         for (const key of Object.keys(store).filter(key => accountKeys.test(key))) store.removeItem(key);
       }
+      sessionStorage.removeItem(SCROLLS);
       invoke('page_signed_out');
     }
     return answer;
