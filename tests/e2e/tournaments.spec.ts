@@ -1846,6 +1846,27 @@ test('in the Mac app, the strip leaves the window’s buttons their room, a focu
   }
 });
 
+test('in the desktop app with TOM on, the console keeps reading the event while TOM in front hides it', async ({
+  page
+}) => {
+  await desktopTom(page, { on: true, tom: 'open', file: CUP });
+  await tomConsole(page, () => null, { following: false });
+  await expect(saved(page)).toHaveText('TOM has every result');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const reads: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === `/api/tournaments/${CODE}/manage`) {
+      reads.push(request.url());
+    }
+  });
+  await page.waitForTimeout(11_000);
+  expect(reads.length).toBeGreaterThan(0);
+});
+
 test('in the desktop app, results go to TOM one at a time, and one TOM is not ready for waits without holding up the rest', async ({
   page
 }) => {
