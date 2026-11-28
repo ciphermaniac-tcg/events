@@ -3,6 +3,7 @@ const COMMANDS: &[&str] = &[
     "open_big_screen",
     "page_shown",
     "page_address",
+    "page_find",
     "title_strip_double_click",
     "title_strip_missing",
     "tom_state",

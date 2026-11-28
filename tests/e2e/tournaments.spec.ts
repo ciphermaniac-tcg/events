@@ -1736,11 +1736,12 @@ test('in the Mac app, the page tells the app it has drawn only once its content 
   await macPage(page);
   await page.goto(`/t/${CODE}`);
   await expect(page.locator('main.page .skeleton').first()).toBeVisible();
+  const shown = async () => ((await told(page)) as unknown[]).filter(call => call === 'page_shown');
   await page.waitForTimeout(300);
-  expect(await told(page)).toEqual([]);
+  expect(await shown()).toEqual([]);
   held.resolve();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fixture Challenge & Friends');
-  await expect.poll(() => told(page)).toEqual(['page_shown']);
+  await expect.poll(shown).toEqual(['page_shown']);
 });
 
 test('in the Mac app, a right click gets the system’s text menu on selected or typed text and no menu on a link or elsewhere', async ({
@@ -1776,6 +1777,12 @@ test('in the Mac app, Edit > Find goes to the page’s own search', async ({ pag
   const search = page.getByRole('searchbox', { name: 'Find a player' });
   await search.fill('lamarr');
   await page.getByRole('heading', { level: 1 }).click();
+  // The page has said it shows a search, so Find is not dimmed.
+  await expect
+    .poll(async () =>
+      ((await told(page)) as unknown[]).filter(call => Array.isArray(call) && call[0] === 'page_find').at(-1)
+    )
+    .toEqual(['page_find', { has: true }]);
   await page.evaluate(() => dispatchEvent(new Event('cm-app-find')));
   await expect(search).toBeFocused();
   expect(

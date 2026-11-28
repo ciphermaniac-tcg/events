@@ -133,6 +133,61 @@ const COMMANDS: &[Command] = &[
     },
 ];
 
+/// The app's items the Mac dims when they can't act (`available`).
+const BACK: &str = "Back";
+const FORWARD: &str = "Forward";
+const RELOAD: &str = "Reload";
+#[cfg(any(target_os = "macos", test))]
+const FIND: &str = "Find…";
+const ACTUAL: &str = "Actual Size";
+const ZOOM_IN: &str = "Zoom In";
+const ZOOM_OUT: &str = "Zoom Out";
+
+/// What the window in front shows, and the main window, for the Mac's menus
+/// (`mac_menu.rs`).
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Copy, Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing the menus ask"
+)]
+pub struct Front {
+    /// The window in front has a page.
+    pub page: bool,
+    /// The window in front is the main window.
+    pub main: bool,
+    pub back: bool,
+    pub forward: bool,
+    /// The page's scale in the window in front.
+    pub zoom: f64,
+    /// The main window's page shows a search.
+    pub search: bool,
+    /// TOM is open to bring forward.
+    pub tom: bool,
+    /// The main window is on an event's console, which writes TOM's file.
+    pub console: bool,
+}
+
+/// Whether the app's item titled `title` can act; None for any other item.
+#[cfg(any(target_os = "macos", test))]
+pub fn available(title: &str, front: &Front) -> Option<bool> {
+    let level = ZOOM_LEVELS
+        .iter()
+        .position(|level| (level - front.zoom).abs() < 0.01);
+    Some(match title {
+        BACK => front.back,
+        FORWARD => front.forward,
+        RELOAD => front.page,
+        FIND => front.main && front.search,
+        ACTUAL => front.page && level != Some(ACTUAL_SIZE),
+        ZOOM_IN => front.page && level != Some(ZOOM_LEVELS.len() - 1),
+        ZOOM_OUT => front.page && level != Some(0),
+        crate::tom::SHOW_TITLE => front.tom,
+        crate::tom::WRITE_TITLE => front.console,
+        _ => return None,
+    })
+}
+
 /// Asks the page for its own search (`mac_page.js`).
 const FIND_SCRIPT: &str = "dispatchEvent(new Event('cm-app-find'))";
 
@@ -236,22 +291,17 @@ fn edit_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Subme
     #[cfg(target_os = "macos")]
     let menu = menu
         .separator()
-        .item(&item(app, "find", "Find…", Some("Cmd+F"))?);
+        .item(&item(app, "find", FIND, Some("Cmd+F"))?);
     menu.build()
 }
 
 fn view_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Submenu<R>> {
     let menu = SubmenuBuilder::new(app, "View")
-        .item(&item(app, "reload", "Reload", Some("CmdOrCtrl+R"))?)
+        .item(&item(app, "reload", RELOAD, Some("CmdOrCtrl+R"))?)
         .separator()
-        .item(&item(
-            app,
-            "actual_size",
-            "Actual Size",
-            Some("CmdOrCtrl+0"),
-        )?)
-        .item(&item(app, "zoom_in", "Zoom In", Some("CmdOrCtrl+="))?)
-        .item(&item(app, "zoom_out", "Zoom Out", Some("CmdOrCtrl+-"))?)
+        .item(&item(app, "actual_size", ACTUAL, Some("CmdOrCtrl+0"))?)
+        .item(&item(app, "zoom_in", ZOOM_IN, Some("CmdOrCtrl+="))?)
+        .item(&item(app, "zoom_out", ZOOM_OUT, Some("CmdOrCtrl+-"))?)
         .separator()
         .item(&appearance::submenu(app)?)
         .separator();
@@ -265,8 +315,8 @@ fn view_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Subme
 
 fn go_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Submenu<R>> {
     SubmenuBuilder::new(app, "Go")
-        .item(&item(app, "back", "Back", Some("CmdOrCtrl+["))?)
-        .item(&item(app, "forward", "Forward", Some("CmdOrCtrl+]"))?)
+        .item(&item(app, "back", BACK, Some("CmdOrCtrl+["))?)
+        .item(&item(app, "forward", FORWARD, Some("CmdOrCtrl+]"))?)
         .separator()
         .item(&item(app, "home", "Home", Some("CmdOrCtrl+Shift+H"))?)
         .item(&item(app, "history", "History", Some(HISTORY_KEYS))?)
@@ -392,8 +442,75 @@ pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACTUAL_SIZE, Action, ZOOM_LEVELS, Zoom, action_of, follow_script, zoom_window, zoomed,
+        ACTUAL_SIZE, Action, Front, ZOOM_LEVELS, Zoom, action_of, available, follow_script,
+        zoom_window, zoomed,
     };
+
+    #[test]
+    fn dims_what_the_window_in_front_cannot_do() {
+        let none = Front::default();
+        for title in [
+            "Back",
+            "Forward",
+            "Reload",
+            "Find…",
+            "Actual Size",
+            "Zoom In",
+            "Zoom Out",
+        ] {
+            assert_eq!(
+                available(title, &none),
+                Some(false),
+                "{title} with no window"
+            );
+        }
+        let fresh = Front {
+            page: true,
+            main: true,
+            zoom: 1.0,
+            ..Front::default()
+        };
+        assert_eq!(available("Back", &fresh), Some(false), "no history yet");
+        assert_eq!(
+            available("Find…", &fresh),
+            Some(false),
+            "no search on the page"
+        );
+        assert_eq!(available("Actual Size", &fresh), Some(false));
+        assert_eq!(available("Zoom In", &fresh), Some(true));
+        let largest = Front { zoom: 2.0, ..fresh };
+        assert_eq!(available("Zoom In", &largest), Some(false));
+        assert_eq!(available("Actual Size", &largest), Some(true));
+        let screen = Front {
+            main: false,
+            search: true,
+            back: true,
+            ..fresh
+        };
+        assert_eq!(
+            available("Find…", &screen),
+            Some(false),
+            "the big screen has no search"
+        );
+        assert_eq!(available("Back", &screen), Some(true));
+        assert_eq!(available("Show TOM", &none), Some(false));
+        assert_eq!(available("Write results to .tdf", &none), Some(false));
+        assert_eq!(
+            available(
+                "Write results to .tdf",
+                &Front {
+                    console: true,
+                    ..none
+                }
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            available("Settings…", &none),
+            None,
+            "the rest stand as they are"
+        );
+    }
 
     #[test]
     fn maps_each_command_to_what_it_does() {

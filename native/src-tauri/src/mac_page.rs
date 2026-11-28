@@ -5,8 +5,9 @@
 //! (`shell.rs`). A right click gets the system's text menu in a field or on
 //! text selected before it, and no menu on a link or elsewhere, never
 //! `WebKit`'s browser items.
-//! Edit > Find (`menu.rs`) goes to the page's own search, where it shows one,
-//! and a two-finger swipe goes back and forward. The page's address, kept as
+//! Edit > Find (`menu.rs`) goes to the page's own search, and dims where the
+//! page shows none (`page_find`), and a two-finger swipe goes back and
+//! forward. The page's address, kept as
 //! the site moves (`page_address`), is where the next launch opens.
 
 /// The page script, on the site's pages only.
@@ -91,6 +92,13 @@ pub fn page_shown<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     crate::shell::show_main_window(&app);
 }
 
+/// Whether the main window's page shows a search, for Edit > Find.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn page_find(has: bool) {
+    crate::mac_menu::set_search(has);
+}
+
 /// The page the site moved to without loading, kept to open again
 /// (`last_page.rs`, which keeps pages of the site only).
 #[cfg(target_os = "macos")]
@@ -125,5 +133,9 @@ mod tests {
         );
         assert!(script.contains("(selected && !target?.closest('a[href]'))"));
         assert!(script.contains("invoke('page_address', { url: address })"));
+        assert!(
+            script.contains("invoke('page_find', { has: (searching = has) })"),
+            "Find dims on a page with no search"
+        );
     }
 }

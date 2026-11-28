@@ -131,6 +131,9 @@ const MOVED: &str = "TOM has opened another file since this event was matched to
 const MENU: &str = "tom";
 const SHOW: &str = "tom-show";
 const WRITE: &str = "tom-write";
+/// The TOM menu's items, which the Mac dims when they can't act (`menu::available`).
+pub const SHOW_TITLE: &str = "Show TOM";
+pub const WRITE_TITLE: &str = "Write results to .tdf";
 const TURN_OFF: &str = "tom-off";
 /// The site's console writes the results to a .tdf when the TOM menu asks.
 const WRITE_SCRIPT: &str = "window.dispatchEvent(new Event('cm-tom-write'))";
@@ -955,8 +958,8 @@ fn on_menu(app: &AppHandle, id: &str) {
 /// The TOM menu: Show TOM, Write results to .tdf, and Turn off TOM.
 fn tom_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     SubmenuBuilder::with_id(app, MENU, "TOM")
-        .item(&menu::item(app, SHOW, "Show TOM", Some("CmdOrCtrl+T"))?)
-        .item(&menu::item(app, WRITE, "Write results to .tdf", None)?)
+        .item(&menu::item(app, SHOW, SHOW_TITLE, Some("CmdOrCtrl+T"))?)
+        .item(&menu::item(app, WRITE, WRITE_TITLE, None)?)
         .separator()
         .item(&menu::item(
             app,
@@ -965,6 +968,24 @@ fn tom_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
             None,
         )?)
         .build()
+}
+
+/// Whether Show TOM has a TOM to bring forward: TOM on and open. A look
+/// under way at that moment counts as open.
+#[cfg(target_os = "macos")]
+pub fn shows(app: &AppHandle) -> bool {
+    let Some(shared) = app
+        .try_state::<Tom>()
+        .and_then(|tom| tom.shared.get().cloned())
+    else {
+        return false;
+    };
+    shared.on()
+        && match shared.watch.try_lock() {
+            Ok(watch) => watch.keeper.phase() == Phase::Open,
+            Err(TryLockError::WouldBlock) => true,
+            Err(TryLockError::Poisoned(watch)) => watch.into_inner().keeper.phase() == Phase::Open,
+        }
 }
 
 /// Puts the TOM menu in the menu bar, before Window and Help, or takes it out.
@@ -982,6 +1003,11 @@ fn show_menu<R: Runtime>(app: &AppHandle<R>, on: bool) {
     };
     if let Err(error) = done {
         log::warn!("could not change the TOM menu: {error}");
+    }
+    // A menu added dims what can't act, as the others do.
+    #[cfg(target_os = "macos")]
+    if let Err(error) = app.run_on_main_thread(crate::mac_menu::autoenable) {
+        log::warn!("could not check the TOM menu: {error}");
     }
 }
 

@@ -61,15 +61,39 @@
     };
   }
   addEventListener('popstate', moved);
-  // Edit > Find (menu.rs): the page's own search where it shows one.
+  // Edit > Find (menu.rs): the page's own search where it shows one, the
+  // open dialog's over the page's. Whether there is one is told as it
+  // changes, a moment after the page does, so Find dims without one.
+  const search = () =>
+    [...(document.querySelector('dialog[open]') ?? document.querySelector('main'))?.querySelectorAll('input[type="search"]') ?? []].find(
+      input => input.offsetParent
+    );
   addEventListener('cm-app-find', () => {
-    const field = [...document.querySelectorAll('main input[type="search"]')].find(input => input.offsetParent);
+    const field = search();
     field?.focus();
     field?.select();
   });
+  let searching = null;
+  let looking = 0;
+  const look = () => {
+    looking = 0;
+    const has = Boolean(search());
+    if (has !== searching) invoke('page_find', { has: (searching = has) });
+  };
+  const watchSearch = () => {
+    look();
+    new MutationObserver(() => (looking ||= setTimeout(look, 250))).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'open'],
+    });
+  };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, { once: true });
+    document.addEventListener('DOMContentLoaded', watchSearch, { once: true });
   } else {
     start();
+    watchSearch();
   }
 })

@@ -14,6 +14,8 @@ mod last_page;
 mod mac_controls;
 #[cfg(target_os = "macos")]
 mod mac_dock;
+#[cfg(target_os = "macos")]
+mod mac_menu;
 #[cfg(any(target_os = "macos", test))]
 mod mac_page;
 #[cfg(any(target_os = "macos", test))]
@@ -62,6 +64,8 @@ pub fn run() {
             }
             data_dir::init(app.handle());
             shell::create_main_window(app.handle())?;
+            #[cfg(target_os = "macos")]
+            mac_menu::install(app.handle());
             #[cfg(desktop)]
             {
                 tom::setup(app);
@@ -139,6 +143,8 @@ fn with_desktop(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
             mac_page::page_shown,
             #[cfg(target_os = "macos")]
             mac_page::page_address,
+            #[cfg(target_os = "macos")]
+            mac_page::page_find,
         ])
 }
 
