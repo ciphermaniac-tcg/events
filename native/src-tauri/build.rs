@@ -1,5 +1,6 @@
 const COMMANDS: &[&str] = &[
     "app_theme",
+    "feel_note",
     "open_big_screen",
     "page_shown",
     "page_address",

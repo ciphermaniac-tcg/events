@@ -84,6 +84,7 @@ fn open<R: Runtime>(app: &AppHandle<R>, url: &Url) -> tauri::Result<()> {
         .title(SCREEN_TITLE)
         .inner_size(1280.0, 720.0)
         .min_inner_size(640.0, 360.0)
+        .initialization_script(crate::feel::PROBE)
         .initialization_script(crate::app_style::script())
         .initialization_script(crate::appearance::page_script(app))
         .on_document_title_changed(|window, title| {

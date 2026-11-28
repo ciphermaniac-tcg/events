@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "feel",
+  "description": "The audit probe (native/mac-council-check only): the site's windows report its timings.",
+  "windows": [
+    "main",
+    "screen"
+  ],
+  "local": false,
+  "remote": {
+    "urls": [
+      "https://events.ciphermaniac.com/*"
+    ]
+  },
+  "platforms": [
+    "macOS"
+  ],
+  "permissions": [
+    "feel"
+  ]
+}
