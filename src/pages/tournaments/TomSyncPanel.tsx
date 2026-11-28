@@ -158,7 +158,7 @@ function createAppFile(
   let source = 0;
   /** The file the person was asked about and didn't take, so they are asked once for it. */
   let refused = -1;
-  /** TOM's file is refused as not this event's, so nothing can go into TOM until that changes. */
+  /** TOM's file is refused as not this event's, or not taken yet, so nothing can go into TOM until that changes. */
   const [wrong, setWrong] = createSignal(false);
   const file: TdfHandle = {
     get name() {
@@ -192,14 +192,15 @@ function createAppFile(
     isFile: (handle: TdfHandle | null) => handle === file,
     /** TOM closed or reopening after its file was refused as another event's: that is no longer what TOM has open. */
     refusedAndClosed: () => wrong() && app()?.tom !== 'open',
-    /** Whether TOM's file is taken as the event's: false while the person has said not now, until TOM opens another file. */
+    /** Whether TOM's file is taken as the event's: false while the person has said not now, until TOM opens a file again. */
     claim: async (found: TournamentInfo) => {
       const want = tomEvent();
       const named = found.name === info().name;
       if (named && !want) {
-        // Asked once a file: Cancel is not now, so nothing says the file is another event's.
+        // Asked once each time TOM opens the file: Cancel is not now, so the head waits on it as on any file not followed.
         if (refused === source || !(await tom?.confirmEvent(source))) {
           refused = source;
+          setWrong(true);
           return false;
         }
         bind(code, found.sanctionId);
@@ -308,13 +309,13 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
   }
 
   /**
-   * Sends the parsed file if it differs from what was last sent; false when it was stale, and following paused.
+   * Sends the parsed file if it differs from what was last sent; false when it was stale, and following paused, or TOM's file isn't taken.
    * A file the organizer uploaded (`force`) always goes: UploadButton asked first if it was older.
    */
   async function push(text: string, force = false): Promise<boolean> {
     const parsed = await during('parse', async () => parseTdf(text));
     if (native.isFile(handle()) && !(await native.claim(parsed.info))) {
-      return true;
+      return false;
     }
     const json = JSON.stringify(parsed);
     if (force || json !== lastSent) {
@@ -369,8 +370,9 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
       const read = await during('read', () => readIfChanged(current, force ? 0 : lastModified));
       // The file as this page wrote it holds the results still pending here: it goes up with TOM's next save.
       if (read && !ownWrite(read.lastModified)) {
-        // A stale file is left unread, so reconnecting reads it again and sends it.
+        // A stale file, or one not taken yet, is left unread, so the next look reads it again.
         if (!(await push(read.text))) {
+          setError(null);
           return;
         }
         setSaves(saves => withSave(saves, read.lastModified));

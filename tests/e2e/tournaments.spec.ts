@@ -2079,6 +2079,42 @@ test('in the desktop app, an event without a sanction ID takes TOM’s file only
     .toEqual([expect.objectContaining({ tournamentId: '26-09-000456' })]);
 });
 
+test('in the desktop app, a Cancel on TOM’s file leaves the head waiting on it, never saying TOM has every result', async ({
+  page
+}) => {
+  const unsanctioned = structuredClone(tdf);
+  unsanctioned.info.sanctionId = '';
+  const manage = { ...tomManage(), tournament: unsanctioned, reports: [] };
+  await desktopTom(page, {
+    on: true,
+    tom: 'open',
+    file: { name: 'Cup.tdf', source: 1 },
+    text: TDF_SOURCE,
+    modified: 2
+  });
+  const synced: string[] = [];
+  await tomConsole(
+    page,
+    body => {
+      synced.push(body);
+      return syncAnswer(manage)();
+    },
+    { manage, following: false }
+  );
+  await expect.poll(() => tomCalls(page, 'tom_confirm_event')).toEqual([{ source: 1 }]);
+  await tomNow(page, { modified: 3 });
+  await page.waitForTimeout(3000);
+  expect(synced).toEqual([]);
+  await expect(saved(page)).toContainText('Open this event in TOM');
+  await expect(saved(page)).not.toContainText('TOM has every result');
+  // Asked once for the file, not on every look.
+  expect(await tomCalls(page, 'tom_confirm_event')).toEqual([{ source: 1 }]);
+  // TOM opening the file again asks again.
+  await tomNow(page, { confirm: true, file: { name: 'Cup.tdf', source: 2 }, modified: 4 });
+  await expect.poll(() => synced.length).toBe(1);
+  await expect(saved(page)).not.toContainText('Open this event in TOM');
+});
+
 test('in the desktop app, a binding to a file without a sanction ID holds for that file alone', async ({ page }) => {
   const unsanctioned = structuredClone(tdf);
   unsanctioned.info.sanctionId = '';
