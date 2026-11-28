@@ -310,6 +310,13 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 #[cfg(desktop)]
 const TOM_FLAG_SCRIPT: &str = "window.__CM_TOM__ = 3;";
 
+/// The Mac window's least width, in points: over the site's phone layout
+/// (640 px and under), and within half the 1440 pt screen of a 13 inch Mac laptop.
+#[cfg(any(target_os = "macos", test))]
+const MAC_MIN_WIDTH: f64 = 680.0;
+#[cfg(any(target_os = "macos", test))]
+const _: () = assert!(MAC_MIN_WIDTH > 640.0 && MAC_MIN_WIDTH <= 720.0);
+
 /// Builds the main window from its tauri.conf.json entry (`create: false`)
 /// so it can also catch `target="_blank"` links and `window.open` on desktop,
 /// and on a phone run the app's stylesheet (`app_style.rs`).
@@ -327,11 +334,12 @@ pub fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(page) = last_page::restore(app) {
         config.url = WebviewUrl::External(page);
     }
-    // The Mac window never narrows to the site's phone layout, with its tab
-    // bar along the foot, which no Mac app has.
+    // The Mac window never narrows to the site's phone layout (640 px and
+    // under), with its tab bar along the foot, which no Mac app has, and
+    // still takes half a 13 or 14 inch Mac laptop's screen beside TOM.
     #[cfg(target_os = "macos")]
     {
-        config.min_width = Some(768.0);
+        config.min_width = Some(MAC_MIN_WIDTH);
     }
     let builder = WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(desktop)]
