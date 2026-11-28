@@ -153,6 +153,14 @@ unsafe fn front() -> Front {
             search: SEARCH.load(Ordering::Relaxed),
             tom: APP.get().is_some_and(|shows| shows()),
             console: TOM_HEAD.load(Ordering::Relaxed),
+            sheet: main.is_some_and(|main| {
+                let window: Option<Retained<AnyObject>> = objc2::msg_send![main, window];
+                window.is_some_and(|window| {
+                    let sheet: Option<Retained<AnyObject>> =
+                        objc2::msg_send![&*window, attachedSheet];
+                    sheet.is_some()
+                })
+            }),
         }
     }
 }

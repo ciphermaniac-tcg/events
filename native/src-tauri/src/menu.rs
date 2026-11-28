@@ -142,6 +142,12 @@ const FIND: &str = "Find…";
 const ACTUAL: &str = "Actual Size";
 const ZOOM_IN: &str = "Zoom In";
 const ZOOM_OUT: &str = "Zoom Out";
+/// The app's items that move the main window to another page.
+const SETTINGS: &str = "Settings…";
+const HOME: &str = "Home";
+const HISTORY: &str = "History";
+const TERMS: &str = "Terms";
+const PRIVACY: &str = "Privacy";
 
 /// What the window in front shows, and the main window, for the Mac's menus
 /// (`mac_menu.rs`).
@@ -167,6 +173,9 @@ pub struct Front {
     /// The main window's page shows the TOM head, which writes TOM's file:
     /// a TOM-run event's console, with TOM on.
     pub console: bool,
+    /// A sheet asks something on the main window (TOM's questions), which
+    /// nothing may move away from until it is answered.
+    pub sheet: bool,
 }
 
 /// Whether the app's item titled `title` can act; None for any other item.
@@ -176,8 +185,9 @@ pub fn available(title: &str, front: &Front) -> Option<bool> {
         .iter()
         .position(|level| (level - front.zoom).abs() < 0.01);
     Some(match title {
-        BACK => front.back,
-        FORWARD => front.forward,
+        BACK => front.back && !front.sheet,
+        FORWARD => front.forward && !front.sheet,
+        SETTINGS | HOME | HISTORY | TERMS | PRIVACY => !front.sheet,
         RELOAD => front.page,
         FIND => front.main && front.search,
         ACTUAL => front.page && level != Some(ACTUAL_SIZE),
@@ -244,7 +254,7 @@ fn about<R: Runtime>(app: &AppHandle<R>) -> AboutMetadata<'static> {
 }
 
 fn settings<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::MenuItem<R>> {
-    item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))
+    item(app, "settings", SETTINGS, Some("CmdOrCtrl+,"))
 }
 
 #[cfg(target_os = "macos")]
@@ -319,8 +329,8 @@ fn go_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Submenu
         .item(&item(app, "back", BACK, Some("CmdOrCtrl+["))?)
         .item(&item(app, "forward", FORWARD, Some("CmdOrCtrl+]"))?)
         .separator()
-        .item(&item(app, "home", "Home", Some("CmdOrCtrl+Shift+H"))?)
-        .item(&item(app, "history", "History", Some(HISTORY_KEYS))?)
+        .item(&item(app, "home", HOME, Some("CmdOrCtrl+Shift+H"))?)
+        .item(&item(app, "history", HISTORY, Some(HISTORY_KEYS))?)
         .build()
 }
 
@@ -349,8 +359,8 @@ fn help_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Subme
     let menu = SubmenuBuilder::with_id(app, HELP_SUBMENU_ID, "Help")
         .item(&item(app, "feedback", "Send Feedback", None)?)
         .separator()
-        .item(&item(app, "terms", "Terms", None)?)
-        .item(&item(app, "privacy", "Privacy", None)?);
+        .item(&item(app, "terms", TERMS, None)?)
+        .item(&item(app, "privacy", PRIVACY, None)?);
     #[cfg(not(target_os = "macos"))]
     let menu = menu.separator().about(Some(about(app)));
     menu.build()
@@ -506,8 +516,21 @@ mod tests {
             ),
             Some(true)
         );
+        assert_eq!(available("Settings…", &none), Some(true));
+        let asking = Front {
+            sheet: true,
+            back: true,
+            ..fresh
+        };
+        for title in ["Settings…", "Home", "History", "Terms", "Privacy", "Back"] {
+            assert_eq!(
+                available(title, &asking),
+                Some(false),
+                "{title} under TOM's question"
+            );
+        }
         assert_eq!(
-            available("Settings…", &none),
+            available("Send Feedback", &none),
             None,
             "the rest stand as they are"
         );
