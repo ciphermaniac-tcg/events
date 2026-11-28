@@ -159,6 +159,32 @@ case "scroll":
         pause(num(6))
     }
     print(now())
+case "axfocus":
+    // Focus as an assistive app moves it: the first element with the role
+    // asked for under the app's front window, given focus through AX.
+    let app = AXUIElementCreateApplication(Int32(args[2]) ?? 0)
+    print("trusted", AXIsProcessTrusted())
+    var queue: [AXUIElement] = [app]
+    var seen = 0
+    while !queue.isEmpty && seen < 6000 {
+        let element = queue.removeFirst()
+        seen += 1
+        var role: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        if (role as? String) == args[3] {
+            var title: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXDescriptionAttribute as CFString, &title)
+            let result = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            print("focused", (title as? String) ?? "", result.rawValue)
+            exit(0)
+        }
+        var children: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
+           let list = children as? [AXUIElement] {
+            queue.append(contentsOf: list)
+        }
+    }
+    print("none", seen)
 case "stretch":
     // A trackpad's two-finger scroll: began, changed, held, ended.
     let at = CGPoint(x: num(2), y: num(3))

@@ -1092,6 +1092,9 @@ def download_test(app, label):
     out["click"] = app.click("#council-dl")[0]
     time.sleep(5)
     out["after"] = downloads_now()
+    out["front_after"] = osa('tell application "System Events" to tell (first process whose frontmost is true) to get {name, name of every window}').stdout.strip()
+    osa('tell application "Finder" to close every window')
+    activate()
     out["shot"] = app.shot(f"{label}-download", whole=True)
     out["native"] = [(n, d[:160]) for _, s, n, d in app.lines() if s == "native"][-6:]
     app.js("document.getElementById('council-dl')?.remove(); return true;")
@@ -1321,7 +1324,8 @@ def window_rect(app, name_part):
     res = osa(
         f'tell application "System Events" to tell (first process whose unix id is {app.pid})',
         f'set w to first window whose name contains "{name_part}"',
-        'return (position of w as text) & "," & (size of w as text)',
+        'set p to position of w', 'set z to size of w',
+        'return ((item 1 of p) as text) & "," & ((item 2 of p) as text) & "," & ((item 1 of z) as text) & "," & ((item 2 of z) as text)',
         "end tell",
     )
     parts = [int(float(v)) for v in res.stdout.strip().replace(" ", "").split(",") if v]
@@ -1331,14 +1335,19 @@ def window_rect(app, name_part):
 SEL = "return { selected: getSelection().toString(), keyboard: document.documentElement.hasAttribute('data-app-keyboard') };"
 
 
+def go(app, path):
+    app.js(f"const a = document.createElement('a'); a.href = {json.dumps(path)}; document.body.append(a); a.click(); a.remove(); return true;")
+    time.sleep(3)
+
+
 def right_clicks(app, label):
-    """What a right click shows: on a link, on plain text, on selected text and in a field."""
+    """What a right click shows: on a link, on plain text, on selected text and in a field (the dashboard's links and text, the console's field)."""
     activate()
-    out = {}
+    go(app, "/")
+    out = {"page": app.js("return location.pathname;")}
     targets = {
         "link": "main a[href]",
-        "text": "main p, main td, main li",
-        "field": "main input[type='search'], main input[type='text'], main input:not([type])",
+        "text": "main p, main td, main li, main h2, main h3",
     }
     for name, selector in targets.items():
         for selected in (False, True):
@@ -1360,6 +1369,18 @@ def right_clicks(app, label):
             app.key("esc")
             time.sleep(0.5)
     app.js("getSelection().removeAllRanges(); return true;")
+    app.key("lbracket", "cmd")
+    time.sleep(3)
+    out["field-console"] = None
+    index = app.js("const all = [...document.querySelectorAll('main input')]; return all.findIndex(el => el.offsetParent);")
+    if index is not None and index >= 0:
+        rect = app.rect("main input", index)
+        x, y = app.point(rect)
+        hid("click", round(x), round(y), "right")
+        time.sleep(1.0)
+        out["field-console"] = {"shot": app.shot(f"{label}-context-field-console", whole=True), "after": app.js(SEL)}
+        app.key("esc")
+        time.sleep(0.5)
     return out
 
 
@@ -1446,19 +1467,29 @@ def big_screen_checks(app, label, big):
         out["right_click_shot"] = app.shot(f"{label}-big-screen-right-click", whole=True)
         app.key("esc")
         time.sleep(0.4)
-    pf("block return out quick proto tcp to events.ciphermaniac.com\n")
+    site_down()
     app.key("r", "cmd")
     time.sleep(4)
     out["offline_shot"] = app.shot(f"{label}-big-screen-offline", whole=True)
     out["offline_text"] = js_screen(app, "return document.body.innerText.slice(0, 120);")
-    pf_clear()
-    time.sleep(6)
+    site_up()
+    time.sleep(12)
     out["back_online_text"] = js_screen(app, "return document.body.innerText.slice(0, 80);")
     app.key("w", "cmd")
     time.sleep(1.5)
     out["assertions_closed"] = [r.strip() for r in sh("pmset", "-g", "assertions").splitlines() if "iphermaniac" in r or "big screen" in r]
     out["windows_after_close"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get name of every window').stdout.strip()
     return out
+
+
+def site_down():
+    sh("pkill", "-f", "wrangler pages dev")
+    sh("pkill", "-f", "workerd")
+    time.sleep(2)
+
+
+def site_up():
+    return subprocess.run(["native/screens/feel-mac-site.sh", "start"], capture_output=True, text=True, timeout=120).returncode
 
 
 def full_screen_checks(app, label):
@@ -1502,15 +1533,7 @@ def focus_checks(app, label):
     app.click("main h1")
     time.sleep(0.4)
     out["after_second_click"] = app.js(DESCRIBE)
-    res = osa(
-        f'tell application "System Events" to tell (first process whose unix id is {app.pid})',
-        'set web to first UI element of entire contents of window 1 whose role is "AXLink"',
-        'set value of attribute "AXFocused" of web to true',
-        'return description of web',
-        "end tell",
-        timeout=90,
-    )
-    out["ax_focus"] = {"out": res.stdout.strip()[:120], "err": res.stderr[-200:]}
+    out["ax_focus"] = hid("axfocus", app.pid, "AXButton", timeout=90)
     time.sleep(0.6)
     out["after_ax_focus"] = app.js(DESCRIBE)
     out["ax_focus_shot"] = app.shot(f"{label}-ax-focus")
@@ -1574,15 +1597,16 @@ def front_timeline(count):
 def reveal_checks(label, path):
     """#13: what is in front while the window is unseen, and whether its reveal takes focus back from an app brought forward meanwhile."""
     out = {}
-    poll = front_timeline(40)
+    osa('tell application "Finder" to activate')
     app = App(f"{label}-reveal", path)
+    poll = front_timeline(40)
     lines, _ = poll.communicate(timeout=120)
     out["launch"] = {"front": [l for l in lines.splitlines() if l.strip()][:40], "t0": round(app.t0), "show": app.native("show")}
     app.quit()
-    poll = front_timeline(60)
+    osa('tell application "Finder" to activate')
     app = App(f"{label}-reveal-away", path)
-    time.sleep(0.25)
-    covering = cover(8)
+    poll = front_timeline(60)
+    covering = cover(9)
     lines, _ = poll.communicate(timeout=120)
     covering.wait(20)
     out["away"] = {"front": [l for l in lines.splitlines() if l.strip()][:60], "t0": round(app.t0), "show": app.native("show")}
@@ -1608,6 +1632,51 @@ def scrollbar_checks(label, path):
     return out
 
 
+def tom_sheet_check(app, label):
+    """#16: with another app in front, the app's TOM question comes forward as a sheet on the console."""
+    out = {}
+    covering = cover(14)
+    out["front_before"] = osa('tell application "System Events" to get name of first process whose frontmost is true').stdout.strip()
+    app.js("window.__TAURI_INTERNALS__.invoke('tom_turn_on').then(answer => window.__feel.send('turn-on', { answer })); return true;")
+    time.sleep(2.5)
+    out["front_asking"] = osa('tell application "System Events" to get name of first process whose frontmost is true').stdout.strip()
+    out["sheets"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get {{name of window 1, count of sheets of window 1}}').stdout.strip()
+    out["shot"] = app.shot(f"{label}-tom-sheet", whole=True)
+    out["menu_while_asking"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get enabled of menu bar item "Go" of menu bar 1').stdout.strip()
+    app.key("esc")
+    time.sleep(1.5)
+    out["answer"] = app.page("turn-on")
+    out["sheets_after"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get count of sheets of window 1').stdout.strip()
+    covering.wait(20)
+    return out
+
+
+SEED = ["cm-tom-event:{code}", "cm-tom-sent:{code}", "cm-decklist:{code}", "cm-tournament-follow:{code}", "cm-screen-view"]
+
+
+def sign_out_check(label, big):
+    """#15: signing out leaves nothing of the account, and the next launch opens the site's home."""
+    app, _ = launch_once("fix-sign-out", f"/host/{big}?tab=pairings", keep=True)
+    activate()
+    time.sleep(3)
+    keys = [k.format(code=big) for k in SEED]
+    out = {"seeded": app.js(f"const keys = {json.dumps(keys)}; keys.forEach(k => localStorage.setItem(k, '1')); return keys.filter(k => localStorage.getItem(k));")}
+    out["signed_in"] = app.js("return Boolean(document.querySelector('.tm-acct-button'));")
+    app.click(".tm-acct-button")
+    time.sleep(0.8)
+    out["menu"] = app.js("return [...document.querySelectorAll('.tm-acct-menu button, .tm-acct-menu a')].map(b => b.textContent.trim());")
+    app.js("[...document.querySelectorAll('.tm-acct-menu button')].find(b => /Sign out/.test(b.textContent))?.click(); return true;")
+    time.sleep(3)
+    out["after"] = app.js(f"return {{ path: location.pathname, left: {json.dumps(keys)}.filter(k => localStorage.getItem(k)) }};")
+    out["last_page"] = (DATA / "last-page").read_text() if (DATA / "last-page").exists() else None
+    app.quit()
+    app = App("fix-after-sign-out", None)
+    found = app.wait_page("load", 20)
+    out["reopened"] = found[1].get("url") if found else None
+    app.quit()
+    return out
+
+
 def fix():
     small, big = CODES
     resolved = socket.gethostbyname("events.ciphermaniac.com")
@@ -1624,9 +1693,18 @@ def fix():
     if signin.get("url") != "/" or signin.get("html_protocol") == "h3":
         raise SystemExit(f"sign-in didn't land on the runner's site ({signin.get('url')}, {signin.get('html_protocol')}); nothing more run")
     osa('tell application "Finder" to close every window')
+    console = f"/host/{big}?tab=pairings"
+    app, _ = launch_once("fix-tom-off", console, keep=True)
+    activate()
+    time.sleep(3)
+    signed = app.js("return { title: document.title, account: Boolean(document.querySelector('.tm-acct-button')) };")
+    RESULTS["signed_in"] = signed
+    if not signed or not signed.get("account"):
+        raise SystemExit(f"not signed in on the runner's site ({signed}); nothing more run")
+    step("tom_sheet", tom_sheet_check, app, "fix")
+    app.quit()
     # TOM on, as on an organizer's Mac; there is no TOM here, so it never opens.
     (DATA / "tom.json").write_text(json.dumps({"on": True}))
-    console = f"/host/{big}?tab=pairings"
     app, _ = launch_once("fix-console", console, keep=True)
     activate()
     time.sleep(3)
@@ -1643,8 +1721,9 @@ def fix():
     step("hidden_reads", hidden_reads, app, "fix")
     app.quit()
     save()
-    step("reveal", reveal_checks, "fix", console)
     step("scrollbars", scrollbar_checks, "fix", console)
+    step("reveal", reveal_checks, "fix", console)
+    step("sign_out", sign_out_check, "fix", big)
     save()
 
 

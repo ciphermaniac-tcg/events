@@ -369,6 +369,13 @@ pub fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(page) = last_page::restore(app) {
         config.url = WebviewUrl::External(page);
     }
+    #[cfg(desktop)]
+    if let Some(url) = std::env::var("FEEL_URL")
+        .ok()
+        .and_then(|url| Url::parse(&url).ok())
+    {
+        config.url = WebviewUrl::External(url);
+    }
     // The Mac window never narrows to the site's phone layout (640 px and
     // under), with its tab bar along the foot, which no Mac app has, and
     // still takes half a 13 or 14 inch Mac laptop's screen beside TOM.

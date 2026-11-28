@@ -13,7 +13,7 @@ name: Mac council fix check
 
 on:
   push:
-    branches: [native/mac-council-check]
+    branches: [native/mac-council-check, native/mac-council-check-2]
 
 permissions:
   contents: read
