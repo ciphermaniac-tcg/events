@@ -193,7 +193,11 @@ mod desktop {
     /// Gives a new site window the kept choice: its theme, and its colors
     /// before the page reports them; the page script applies it to its pages.
     pub fn setup<R: Runtime>(window: &WebviewWindow<R>) {
-        let chosen = load(window.app_handle());
+        take(window, load(window.app_handle()));
+    }
+
+    /// Gives a window `chosen`: its theme, and the page color behind its page.
+    fn take<R: Runtime>(window: &WebviewWindow<R>, chosen: Appearance) {
         set_window_theme(window, chosen);
         let dark = match chosen.theme() {
             Some(theme) => theme == Theme::Dark,
@@ -222,7 +226,8 @@ mod desktop {
             .iter()
             .filter_map(|label| app.get_webview_window(label))
         {
-            set_window_theme(&window, chosen);
+            // The big screen's color too, which its page doesn't report.
+            take(&window, chosen);
             if let Err(err) = window.eval(apply_call(chosen)) {
                 log::debug!("could not apply the appearance: {err}");
             }
