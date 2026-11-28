@@ -319,6 +319,29 @@ const MAC_MIN_WIDTH: f64 = 680.0;
 #[cfg(any(target_os = "macos", test))]
 const _: () = assert!(MAC_MIN_WIDTH > 640.0 && MAC_MIN_WIDTH <= 720.0);
 
+/// The width a window `width` wide in points opens at: no narrower than the
+/// Mac's least, which a size kept from before that least was set can be.
+#[cfg(any(target_os = "macos", test))]
+fn opening_width(width: f64) -> f64 {
+    width.max(MAC_MIN_WIDTH)
+}
+
+/// Widens a main window that opens narrower than the Mac's least width, as
+/// the size the window-state plugin kept from an earlier build can be.
+#[cfg(target_os = "macos")]
+fn at_least_min_width<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
+        return;
+    };
+    let size = size.to_logical::<f64>(scale);
+    let width = opening_width(size.width);
+    if width > size.width
+        && let Err(err) = window.set_size(tauri::LogicalSize::new(width, size.height))
+    {
+        log::warn!("could not widen the window: {err}");
+    }
+}
+
 /// Builds the main window from its tauri.conf.json entry (`create: false`)
 /// so it can also catch `target="_blank"` links and `window.open` on desktop,
 /// and on a phone run the app's stylesheet (`app_style.rs`).
@@ -376,6 +399,7 @@ fn desktop_window_built<R: Runtime>(window: &tauri::WebviewWindow<R>) {
         crate::mac_dock::hide_on_close(window);
         crate::mac_page::swipe_back_and_forward(window);
         crate::mac_page::trim_menus(window);
+        at_least_min_width(window);
         crate::mac_menu::remember_main(window);
         crate::mac_title_strip::follow_full_screen(window);
     }
@@ -569,6 +593,12 @@ mod tests {
             last_good: last,
         };
         assert_eq!(recovery(Some(&loaded), home), None, "a loaded page stays");
+    }
+
+    #[test]
+    fn a_window_kept_narrower_than_the_mac_least_opens_at_it() {
+        assert!((super::opening_width(390.0) - super::MAC_MIN_WIDTH).abs() < f64::EPSILON);
+        assert!((super::opening_width(1000.0) - 1000.0).abs() < f64::EPSILON);
     }
 
     #[test]
