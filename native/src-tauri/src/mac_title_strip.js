@@ -19,9 +19,24 @@
     // over the strip from the keyboard, stays the page's.
     return event.clientY < height && !target.closest('.skip-link');
   };
+  // Nothing of a press on the strip reaches the page under it, not even the
+  // click that ends it, which would put away a sheet or card laid over it.
+  let fromStrip = false;
+  addEventListener(
+    'click',
+    event => {
+      if (fromStrip) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    true
+  );
+  addEventListener('mouseup', () => setTimeout(() => (fromStrip = false)), true);
   let pressed = null;
   document.addEventListener('mousedown', event => {
-    if (event.button !== 0 || !onStrip(event)) return;
+    fromStrip = event.button === 0 && onStrip(event);
+    if (!fromStrip) return;
     if (event.detail === 2) {
       pressed = [event.clientX, event.clientY];
       return;

@@ -3412,4 +3412,10 @@ test('in the Mac app, the strip moves the window through the result sheet’s sc
     }, y);
   expect(await pressAt(19)).toBe(true);
   expect(await pressAt(120)).toBe(false);
+  // A press on the strip moves the window and nothing else: the sheet stays open.
+  await page.mouse.click(200, 19);
+  await expect(page.locator('.tm-result-scrim')).toBeVisible();
+  // Below the strip, the scrim still puts the sheet away.
+  await page.mouse.click(200, 120);
+  await expect(page.locator('.tm-result-scrim')).toHaveCount(0);
 });
