@@ -954,6 +954,28 @@ test('before round 1 the big screen lists everyone registered by first name, bes
   await expect(page.locator('.tm-screen-join.is-large').getByRole('img', { name: 'Event page QR code' })).toBeVisible();
 });
 
+test('the big screen never draws decks the public cannot see yet, even from a staff copy of the event', async ({
+  page
+}) => {
+  // The end of the Swiss rounds, before the top cut: standings on the screen, decks kept until the event ends.
+  const played = structuredClone(VIEW);
+  for (const match of played.tournament.pods[0]?.rounds.at(-1)?.matches ?? []) {
+    match.outcome = match.outcome === 'pending' ? 'p1' : match.outcome;
+  }
+  const staffCopy: TournamentView = {
+    ...played,
+    mode: 'swiss',
+    settings: { ...VIEW.settings, deckVisibility: 'after', finished: false, roundCap: 2 },
+    viewer: { role: 'owner', me: null, via: null, signedIn: true }
+  };
+  expect(Object.values(staffCopy.decks)).toContain('Gardevoir ex');
+  await mockApi(page, staffCopy);
+  await page.goto(`/t/${CODE}?screen=1`);
+  await expect(page.locator('.tm-screen-standings').first()).toBeVisible();
+  await expect(page.locator('.tm-screen-deck')).toHaveCount(0);
+  await expect(page.getByText('Gardevoir ex')).toHaveCount(0);
+});
+
 test('once the event ends the big screen shows the standings', async ({ page }) => {
   await mockApi(page, { ...VIEW, settings: { ...VIEW.settings, finished: true } });
   await page.goto(`/t/${CODE}?screen=1`);

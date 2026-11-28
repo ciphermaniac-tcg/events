@@ -116,9 +116,9 @@ export function streamTable(tournament: Tournament, table: number, category?: Po
 }
 
 /**
- * The decks a stream may show: the public's, only once the event shows them.
- * A staff browser's copy of the event carries decks before then, and a
- * stream is broadcast to everyone.
+ * The decks a stream or the big screen may show: the public's, only once the
+ * event shows them. A staff browser's copy of the event carries decks before
+ * then, and both reach everyone, on air or in the room.
  */
 export const streamDecks = (
   view: Pick<TournamentView, 'decks' | 'settings' | 'tournament'>

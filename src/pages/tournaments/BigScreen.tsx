@@ -30,6 +30,7 @@ import { lazyChunk } from '../../lib/preloadRecovery';
 import { isBye, percentLabel, recordLabel } from '../../../shared/tournament/standings';
 import type { Match, Pod, Round } from '../../../shared/tournament/types';
 import type { TournamentView } from '../../../shared/tournament/view';
+import { streamDecks } from '../../lib/tournament/spectate';
 import { DEFAULT_DISPLAY, type DisplayOptions } from '../../../shared/tournament/display';
 import { displayFont, pagedDisplay } from './displayLayout';
 import { screenWakeLock } from './wakeLock';
@@ -338,6 +339,8 @@ function Matches(props: { view: TournamentView; pods: Pod[]; prefs: Prefs }) {
  */
 function Standings(props: { view: TournamentView; pods: Pod[] }) {
   const names = createMemo(() => namesById(props.view.tournament));
+  // The room sees the public's decks, as a stream does, even from a staff copy of the event.
+  const decks = createMemo(() => streamDecks(props.view));
   const divisionOf = (id: string) => props.view.divisions[id] ?? 'masters';
   const groups = createMemo(() =>
     props.pods
@@ -377,7 +380,7 @@ function Standings(props: { view: TournamentView; pods: Pod[] }) {
                       <td class='tm-screen-place'>{row.place}</td>
                       <td class='tm-screen-player'>
                         {names().get(row.playerId) ?? row.playerId}
-                        <Show when={props.view.decks[row.playerId]}>
+                        <Show when={decks()[row.playerId]}>
                           {deck => (
                             <span class='tm-screen-deck'>
                               <DeckIcons label={deck()} size={32} />
