@@ -134,6 +134,7 @@ const WRITE: &str = "tom-write";
 /// The TOM menu's items, which the Mac dims when they can't act (`menu::available`).
 pub const SHOW_TITLE: &str = "Show TOM";
 pub const WRITE_TITLE: &str = "Write results to .tdf";
+pub const TURN_OFF_TITLE: &str = "Turn off TOM on";
 const TURN_OFF: &str = "tom-off";
 /// The site's console writes the results to a .tdf when the TOM menu asks.
 const WRITE_SCRIPT: &str = "window.dispatchEvent(new Event('cm-tom-write'))";
@@ -978,7 +979,7 @@ fn tom_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         .item(&menu::item(
             app,
             TURN_OFF,
-            &format!("Turn off TOM on {HERE}"),
+            &format!("{TURN_OFF_TITLE} {HERE}"),
             None,
         )?)
         .build()

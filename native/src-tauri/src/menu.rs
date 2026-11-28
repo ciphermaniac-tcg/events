@@ -206,7 +206,8 @@ pub fn available(title: &str, front: &Front) -> Option<bool> {
         ZOOM_IN => front.page && level != Some(ZOOM_LEVELS.len() - 1),
         ZOOM_OUT => front.page && level != Some(0),
         crate::tom::SHOW_TITLE => front.tom,
-        crate::tom::WRITE_TITLE => front.console,
+        crate::tom::WRITE_TITLE => front.console && !front.sheet,
+        turn_off if turn_off.starts_with(crate::tom::TURN_OFF_TITLE) => !front.sheet,
         _ => return None,
     })
 }
@@ -534,7 +535,20 @@ mod tests {
             back: true,
             ..fresh
         };
-        for title in ["Settings…", "Home", "History", "Terms", "Privacy", "Back"] {
+        let asking = Front {
+            console: true,
+            ..asking
+        };
+        for title in [
+            "Settings…",
+            "Home",
+            "History",
+            "Terms",
+            "Privacy",
+            "Back",
+            "Write results to .tdf",
+            "Turn off TOM on this Mac",
+        ] {
             assert_eq!(
                 available(title, &asking),
                 Some(false),
