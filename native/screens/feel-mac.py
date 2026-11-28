@@ -1838,9 +1838,9 @@ on run argv
         set w to value of attribute "AXFocusedWindow" of p
         if w is not missing value then set f to name of w
       end try
-      set front to name of first process whose frontmost is true
+      set ahead to name of first process whose frontmost is true
     end tell
-    set out to out & ((do shell script "python3 -c 'import time; print(int(time.time()*1000))'") as text) & " " & front & " | " & f & linefeed
+    set out to out & ((do shell script "python3 -c 'import time; print(int(time.time()*1000))'") as text) & " " & ahead & " | " & f & linefeed
     delay 0.1
   end repeat
   return out
@@ -1984,10 +1984,11 @@ def r2_sign_out(app, label, big):
     time.sleep(6)
     activate()
     out = {"windows_before": osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get name of every window').stdout.strip()}
-    app.click(".tm-acct-button")
+    app.js("document.querySelector('.tm-acct-button')?.click(); return true;")
     time.sleep(0.8)
+    out["menu"] = app.js("return [...document.querySelectorAll('.tm-acct-menu button, .tm-acct-menu a')].map(b => b.textContent.trim());")
     app.js("[...document.querySelectorAll('.tm-acct-menu button')].find(b => /Sign out/.test(b.textContent))?.click(); return true;")
-    time.sleep(5)
+    time.sleep(6)
     out["windows_after"] = osa(f'tell application "System Events" to tell (first process whose unix id is {app.pid}) to get name of every window').stdout.strip()
     out["page"] = app.js("return { path: location.pathname, length: history.length, signedIn: Boolean(document.querySelector('.tm-acct-button')) };")
     out["menus"] = menus_open(app, "signed-out")
@@ -2019,6 +2020,104 @@ def r2_hidden(label, small, minutes=8):
         out["front_reads"] = len([r for r in log["reads"] if marks.get("front", 0) <= r <= marks.get("hidden", 0)])
     app.quit()
     return out
+
+
+GO_MENU = """
+on run argv
+  set thePid to (item 1 of argv) as integer
+  set out to ""
+  tell application "System Events" to tell (first process whose unix id is thePid)
+    set out to out & "sheets: " & (count of sheets of window 1) & linefeed
+    set mb to menu bar item "Go" of menu bar 1
+    click mb
+    delay 0.4
+    repeat with mi in menu items of menu 1 of mb
+      set n to name of mi
+      if n is missing value then set n to "-"
+      set out to out & n & " | " & (enabled of mi) & linefeed
+    end repeat
+    set mb2 to menu bar item "Ciphermaniac Events" of menu bar 1
+    click mb2
+    delay 0.4
+    repeat with mi in menu items of menu 1 of mb2
+      set n to name of mi
+      if n is missing value then set n to "-"
+      set out to out & n & " | " & (enabled of mi) & linefeed
+    end repeat
+    set out to out & "sheets after: " & (count of sheets of window 1) & linefeed
+  end tell
+  return out
+end run
+"""
+
+
+def r2b_sheet(app, label):
+    """#5: the Go menu and Settings while the turn-on question is up, opened without a key press that could answer it."""
+    osa('tell application "Finder" to activate')
+    time.sleep(1)
+    out = {}
+    app.js("window.__TAURI_INTERNALS__.invoke('tom_turn_on').then(answer => window.__feel.send('turn-on', { answer })); return true;")
+    time.sleep(3)
+    out["front_asking"] = osa('tell application "System Events" to get name of first process whose frontmost is true').stdout.strip()
+    activate()
+    time.sleep(1)
+    script = OUT / "go.applescript"
+    script.write_text(GO_MENU)
+    res = subprocess.run(["osascript", str(script), str(app.pid)], capture_output=True, text=True, timeout=60)
+    out["go"] = res.stdout.splitlines()
+    out["err"] = res.stderr[-200:]
+    out["shot"] = app.shot(f"{label}-sheet-menu", whole=True)
+    app.key("esc")
+    time.sleep(1)
+    app.key("esc")
+    time.sleep(1.5)
+    out["answer"] = app.page("turn-on")
+    return out
+
+
+def r2b_checkbox(app, label):
+    """#7: a right click on a checkbox."""
+    activate()
+    app.js("const box = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'probe-box' }); Object.assign(box.style, { position: 'fixed', left: '300px', top: '300px', zIndex: 99999, width: '24px', height: '24px' }); document.body.append(box); return true;")
+    time.sleep(0.5)
+    rect = app.rect("#probe-box")
+    x, y = app.point(rect)
+    hid("click", round(x), round(y), "right")
+    time.sleep(1.0)
+    out = {"shot": app.shot(f"{label}-menu-checkbox", whole=True)}
+    app.key("esc")
+    app.js("document.getElementById('probe-box')?.remove(); return true;")
+    return out
+
+
+def r2b():
+    small, big = CODES
+    resolved = socket.gethostbyname("events.ciphermaniac.com")
+    if resolved != "127.0.0.1" or not small or not big:
+        raise SystemExit(f"the runner's site isn't in place ({resolved}, {CODES}); nothing run")
+    step("env", env_info)
+    set_dark(False)
+    wipe()
+    app, _ = launch_once("sign-in", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    app.quit()
+    osa('tell application "Finder" to close every window')
+    console = f"/host/{big}?tab=pairings"
+    app, _ = launch_once("r2b-console", console, keep=True)
+    activate()
+    time.sleep(3)
+    signed = app.js("return { title: document.title, account: Boolean(document.querySelector('.tm-acct-button')) };")
+    RESULTS["signed_in"] = signed
+    if not signed or not signed.get("account"):
+        raise SystemExit(f"not signed in ({signed}); nothing more run")
+    step("sheet", r2b_sheet, app, "r2b")
+    step("checkbox", r2b_checkbox, app, "r2b")
+    step("sign_out", r2_sign_out, app, "r2b", big)
+    app.quit()
+    save()
+    step("launch_keys", r2_launch, "r2b")
+    step("launch_cmd_w", r2_launch, "r2b", True)
+    save()
 
 
 def r2():
@@ -2071,7 +2170,7 @@ def r2():
 
 if __name__ == "__main__":
     try:
-        r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
+        r2b() if MODE == "r2b" else r2() if MODE == "r2" else overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
     finally:
         save()
         say("done", RESULT_FILE)

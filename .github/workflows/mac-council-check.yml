@@ -21,7 +21,7 @@ permissions:
 
 env:
   # Fix round 2's Mac checks.
-  FIX_MODE: r2
+  FIX_MODE: r2b
 
 defaults:
   run:
