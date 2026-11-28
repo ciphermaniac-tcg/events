@@ -2,14 +2,16 @@
 //! shows the site's ring on a link or button focused after a click, and on
 //! the first button of a dialog that opens, as `:focus-visible` allows; a
 //! native app shows one only once the keyboard is in use. The root carries
-//! `data-app-keyboard` from a key press (a Cmd shortcut aside) until the
-//! next press of a pointer, and without it a link or button draws no ring.
-//! Focus that neither the page asked for nor a pointer gave, as a screen
-//! reader or another assistive app moves it, marks it too; the element that
-//! had it taking it back as the window comes forward does not. Fields keep theirs, which show
-//! where typing goes. The site's skip link is the keyboard's first stop
-//! alone: the webview focusing it as the window takes a page does not show
-//! it, and the first Tab still does.
+//! `data-app-keyboard` from a key press (a Cmd shortcut, or Shift, Control,
+//! Option or Cmd alone, aside) until the next press of a pointer, and
+//! without it a link or button draws no ring. Focus that neither the page
+//! asked for nor a pointer gave, as a screen reader or another assistive app
+//! moves it, marks it too; the element that had it taking it back as the
+//! window comes forward does not. A press ends as the pointer lifts, or with
+//! a context menu, a drag or the window losing focus. Fields keep their
+//! rings, which show where typing goes. The site's skip link is the
+//! keyboard's first stop alone: the webview focusing it as the window takes
+//! a page does not show it, and the first Tab still does.
 
 pub const CSS: &str = "\
 :root:not([data-app-keyboard]) :focus-visible:not(input):not(textarea):not(select) { outline: none !important; }";
@@ -24,9 +26,12 @@ for (const [type, name] of [[HTMLElement, 'focus'], [HTMLElement, 'showPopover']
 [HTMLDialogElement, 'show'], [HTMLDialogElement, 'close']]) { \
 const original = type.prototype[name]; if (!original) continue; \
 type.prototype[name] = function (...args) { asked++; try { return original.apply(this, args); } finally { asked--; } }; } \
-document.addEventListener('keydown', event => { if (!event.metaKey) markKeyboard(true); }, true); \
+document.addEventListener('keydown', event => { \
+if (!event.metaKey && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) markKeyboard(true); }, true); \
 document.addEventListener('pointerdown', () => { pressed = true; markKeyboard(false); }, true); \
-document.addEventListener('pointerup', () => setTimeout(() => (pressed = false)), true); \
+const released = () => setTimeout(() => (pressed = false)); \
+for (const name of ['pointerup', 'pointercancel', 'contextmenu', 'dragend']) document.addEventListener(name, released, true); \
+addEventListener('blur', released); \
 document.addEventListener('focusin', event => { \
 const target = event.target; const keyboard = document.documentElement.hasAttribute('data-app-keyboard'); \
 if (target instanceof Element && target.matches('.skip-link') && !keyboard) { target.blur(); return; } \
@@ -45,8 +50,16 @@ mod tests {
         );
         assert!(SCRIPT.contains("'keydown'") && SCRIPT.contains("'pointerdown'"));
         assert!(
-            SCRIPT.contains("if (!event.metaKey) markKeyboard(true)"),
-            "Option-Tab and Control keys are the keyboard too; only a Cmd shortcut is not"
+            SCRIPT.contains(
+                "if (!event.metaKey && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) markKeyboard(true)"
+            ),
+            "Option-Tab and Control keys are the keyboard too; a Cmd shortcut or a modifier alone is not"
+        );
+        assert!(
+            SCRIPT.contains(
+                "for (const name of ['pointerup', 'pointercancel', 'contextmenu', 'dragend'])"
+            ) && SCRIPT.contains("addEventListener('blur', released)"),
+            "a press ends with a menu, a drag or the window losing focus too"
         );
         assert!(
             SCRIPT.contains("if (!asked && !pressed && target !== last) markKeyboard(true)"),
