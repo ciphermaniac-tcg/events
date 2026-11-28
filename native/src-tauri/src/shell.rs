@@ -326,6 +326,12 @@ pub fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(page) = last_page::restore(app) {
         config.url = WebviewUrl::External(page);
     }
+    // The Mac window never narrows to the site's phone layout, with its tab
+    // bar along the foot, which no Mac app has.
+    #[cfg(target_os = "macos")]
+    {
+        config.min_width = Some(768.0);
+    }
     let builder = WebviewWindowBuilder::from_config(app, &config)?;
     #[cfg(desktop)]
     let builder = desktop_window(app, builder);
