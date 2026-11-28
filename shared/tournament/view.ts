@@ -85,8 +85,8 @@ export interface TournamentSettings {
   /** Write inactivity; does not close reporting or reveal post-event decks. */
   idle: boolean;
   /**
-   * A Play! Pokémon event: players are known by Player ID and birth year, and
-   * the event exports a .tdf. An unsanctioned one asks for names only.
+   * A Play! Pokémon event: players are known by Player ID and birth year. An
+   * unsanctioned one asks for names only. Every event exports a .tdf.
    */
   sanctioned: boolean;
   /** Players report their own results from the event's page (see shared/tournament/reports.ts). */

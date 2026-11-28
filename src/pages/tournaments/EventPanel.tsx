@@ -554,7 +554,7 @@ function RulesBox(props: { form: SettingsForm; manage: Manage }) {
   );
 }
 
-/** End or reopen, and a sanctioned event's .tdf: what an organizer does at the end of the day. */
+/** End or reopen, and the .tdf: what an organizer does at the end of the day. */
 function Finish(props: { state: ManageState; manage: Manage }) {
   const download = () => {
     const { manage } = props;
@@ -574,39 +574,34 @@ function Finish(props: { state: ManageState; manage: Manage }) {
   // Until round 1 there is nothing to end; the head's step ends the event once it runs.
   const status = () => props.manage.settings.finished || hasStarted(props.manage.tournament);
   return (
-    <Show when={status() || isSanctioned(props.manage)}>
-      <section>
-        <h2 class='tm-subhead tm-box-head'>{t('Finish')}</h2>
-        <div class='tm-box'>
-          <Show when={status()}>
-            <SettingRow label={t('Status')}>
-              <span class='tm-set-inline'>
-                <span>{props.manage.settings.finished ? t('Ended') : t('In progress')}</span>
-                <Show
-                  when={props.manage.settings.finished}
-                  fallback={<EndEventStep state={props.state} manage={props.manage} primary={false} />}
-                >
-                  <button type='button' class='btn btn-secondary' disabled={props.state.busy()} onClick={reopen}>
-                    {t('Reopen event')}
-                  </button>
-                </Show>
-              </span>
-            </SettingRow>
-          </Show>
-          {/* Only a Play! Pokémon event has a file to report. */}
-          <Show when={isSanctioned(props.manage)}>
-            <SettingRow label={t('Play! Pokémon file')}>
-              <span class='tm-set-inline'>
-                <button type='button' class='btn btn-secondary' onClick={download}>
-                  {t('Download .tdf')}
+    <section>
+      <h2 class='tm-subhead tm-box-head'>{t('Finish')}</h2>
+      <div class='tm-box'>
+        <Show when={status()}>
+          <SettingRow label={t('Status')}>
+            <span class='tm-set-inline'>
+              <span>{props.manage.settings.finished ? t('Ended') : t('In progress')}</span>
+              <Show
+                when={props.manage.settings.finished}
+                fallback={<EndEventStep state={props.state} manage={props.manage} primary={false} />}
+              >
+                <button type='button' class='btn btn-secondary' disabled={props.state.busy()} onClick={reopen}>
+                  {t('Reopen event')}
                 </button>
-                <span class='muted tm-num'>{t('Version {version}', { version: props.manage.version })}</span>
-              </span>
-            </SettingRow>
-          </Show>
-        </div>
-      </section>
-    </Show>
+              </Show>
+            </span>
+          </SettingRow>
+        </Show>
+        <SettingRow label={isSanctioned(props.manage) ? t('Play! Pokémon file') : t('Event file')}>
+          <span class='tm-set-inline'>
+            <button type='button' class='btn btn-secondary' onClick={download}>
+              {t('Download .tdf')}
+            </button>
+            <span class='muted tm-num'>{t('Version {version}', { version: props.manage.version })}</span>
+          </span>
+        </SettingRow>
+      </div>
+    </section>
   );
 }
 
