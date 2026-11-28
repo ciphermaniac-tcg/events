@@ -733,6 +733,17 @@ test('ending from Settings with tables open lists them and ends the event early'
   await expect(page.getByRole('button', { name: 'Reopen event' })).toBeVisible();
 });
 
+test('deleting a round asks in place with Keep focused, so a Return pressed too soon keeps the round', async ({
+  page
+}) => {
+  const sent = await mockConsole(page, event(4, 0, true), settingsOf({}));
+  await page.getByRole('button', { name: 'Delete round' }).click();
+  await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Delete round' })).toBeFocused();
+  expect([...sent]).toEqual([]);
+});
+
 test('an ended event locks its results, round controls and roster until it is reopened', async ({ page }) => {
   const t = runCommands(event(4, 0, true), {
     type: 'reportResult',

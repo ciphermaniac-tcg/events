@@ -76,8 +76,9 @@ export function ConfirmDialog(props: {
 /**
  * A button that takes a second press before it acts, in one of three tiers
  * by what the answer costs. What can be put back from the same screen asks
- * in place: the button becomes the question and its answer, and Escape or
- * Keep backs out, handing focus back to the button. What can't, but whose
+ * in place: the button becomes the question and its answer, with Keep
+ * focused so a Return pressed too soon takes nothing, and Escape or Keep
+ * backs out, handing focus back to the button. What can't, but whose
  * cost can be counted, gives `scope` and asks in a dialog that states it
  * (ConfirmDialog). What costs the most, such as deleting an event, also
  * gives `typed`, a word to type before the answer is taken. A destructive
@@ -159,7 +160,6 @@ export function ConfirmAction(props: {
           <button
             type='button'
             class={`${props.danger ? 'btn btn-secondary tm-danger' : 'btn btn-primary'}${size()}`}
-            ref={el => queueMicrotask(() => el.focus())}
             onClick={() => {
               setAsking(false);
               props.onConfirm();
@@ -167,7 +167,12 @@ export function ConfirmAction(props: {
           >
             {props.confirmLabel ?? props.label}
           </button>
-          <button type='button' class={`btn btn-ghost${size()}`} onClick={back}>
+          <button
+            type='button'
+            class={`btn btn-ghost${size()}`}
+            ref={el => queueMicrotask(() => el.focus())}
+            onClick={back}
+          >
             {t('Keep')}
           </button>
         </span>
