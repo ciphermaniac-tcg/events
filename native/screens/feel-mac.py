@@ -1768,9 +1768,67 @@ def fix():
     save()
 
 
+INNER = """
+const box = document.createElement('div');
+box.id = 'council-inner';
+Object.assign(box.style, { position: 'fixed', left: '120px', top: '180px', width: '360px', height: '240px', overflow: 'auto', zIndex: 99999, background: '#fff', border: '1px solid #888' });
+box.innerHTML = Array.from({ length: 60 }, (_, i) => `<p style="margin:0;padding:6px">Inner row ${i + 1}</p>`).join('');
+document.body.append(box);
+return true;
+"""
+
+
+def overscroll():
+    """Item 12 with option (b): the page pulled past its top and bottom with a trackpad, and a box that scrolls inside it."""
+    small, big = CODES
+    resolved = socket.gethostbyname("events.ciphermaniac.com")
+    if resolved != "127.0.0.1" or not small or not big:
+        raise SystemExit(f"the runner's site isn't in place ({resolved}, {CODES}); nothing run")
+    step("env", env_info)
+    set_dark(False)
+    wipe()
+    app, signin = launch_once("sign-in", None, env={"FEEL_URL": f"{SITE}/api/auth/login/dev?name=Reese"}, keep=True)
+    time.sleep(8)
+    app.quit()
+    osa('tell application "Finder" to close every window')
+    app, _ = launch_once("overscroll-console", f"/host/{big}?tab=pairings", keep=True)
+    activate()
+    time.sleep(3)
+    signed = app.js("return { title: document.title, account: Boolean(document.querySelector('.tm-acct-button')), overscroll: getComputedStyle(document.documentElement).overscrollBehaviorY };")
+    RESULTS["signed_in"] = signed
+    if not signed or not signed.get("account"):
+        raise SystemExit(f"not signed in ({signed}); nothing more run")
+    RESULTS["top"] = stretch(app, "overscroll", "top")
+    win = app.window()
+    x, y = round(win["x"] + win["w"] / 2), round(win["y"] + win["h"] / 2)
+    app.js("document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight; return true;")
+    time.sleep(0.5)
+    proc = subprocess.Popen([HID, "stretch", str(x), str(y), "-14", "24", "1600"], stdout=subprocess.PIPE, text=True)
+    time.sleep(1.0)
+    RESULTS["bottom"] = app.shot("overscroll-stretch-bottom")
+    proc.communicate(timeout=10)
+    time.sleep(1.2)
+    app.js("document.scrollingElement.scrollTop = 0; return true;")
+    app.js(INNER)
+    time.sleep(0.5)
+    rect = app.rect("#council-inner")
+    ix, iy = app.point(rect)
+    hid("scroll", round(ix), round(iy), -3, 8, 16, "line")
+    time.sleep(0.6)
+    RESULTS["inner_scrolled"] = app.js("return document.getElementById('council-inner').scrollTop;")
+    app.js("document.getElementById('council-inner').scrollTop = 0; return true;")
+    time.sleep(0.3)
+    proc = subprocess.Popen([HID, "stretch", str(round(ix)), str(round(iy)), "14", "24", "1600"], stdout=subprocess.PIPE, text=True)
+    time.sleep(1.0)
+    RESULTS["inner_top"] = app.shot("overscroll-stretch-inner", whole=True)
+    proc.communicate(timeout=10)
+    app.quit()
+    save()
+
+
 if __name__ == "__main__":
     try:
-        fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
+        overscroll() if MODE == "overscroll" else fix() if MODE == "fix" else council() if MODE == "council" else polish() if MODE.startswith("polish") else live() if MODE == "live" else local()
     finally:
         save()
         say("done", RESULT_FILE)

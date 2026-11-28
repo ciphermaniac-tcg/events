@@ -13,10 +13,14 @@ name: Mac council fix check
 
 on:
   push:
-    branches: [native/mac-council-check, native/mac-council-check-2]
+    branches: [native/mac-council-check, native/mac-council-check-2, native/mac-council-check-3]
 
 permissions:
   contents: read
+
+env:
+  # This round: item 12's overscroll alone.
+  FIX_MODE: overscroll
 
 defaults:
   run:
@@ -91,7 +95,7 @@ jobs:
       - name: Run the fix checks
         continue-on-error: true
         if: ${{ steps.serve.outcome == 'success' }}
-        run: python3 native/screens/feel-mac.py "$RUNNER_TEMP/after/Ciphermaniac Events.app" "$OUT/fix" fix "$SMALL" "$BIG"
+        run: python3 native/screens/feel-mac.py "$RUNNER_TEMP/after/Ciphermaniac Events.app" "$OUT/fix" "${FIX_MODE:-fix}" "$SMALL" "$BIG"
       - name: Put the network back
         if: always()
         run: |
