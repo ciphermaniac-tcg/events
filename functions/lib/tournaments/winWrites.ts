@@ -6,8 +6,10 @@
  * and again as a finished event changes. Reopening it takes them away.
  */
 
+import { finalUndecided, finalWinner, singleElim } from '../../../shared/tournament/rounds.js';
 import { firstPlaces } from '../../../shared/tournament/tdf.js';
 import type { Tournament } from '../../../shared/tournament/types.js';
+import { applyPending, type PendingResult } from '../../../shared/tournament/view.js';
 import type { D1Like, D1Statement } from '../types.js';
 
 /** What this reads of an event's row (store.ts's TournamentRow), before and after a write. */
@@ -15,6 +17,8 @@ interface EventRow {
   code: string;
   version: number;
   tournament: Tournament;
+  /** Results entered on the site and not yet in TOM's file, which an event ended meanwhile keeps as final. */
+  pending: readonly PendingResult[];
   settings: { finished: boolean };
 }
 
@@ -38,13 +42,27 @@ export function winWrites(db: D1Like, row: EventRow, next: EventRow): D1Statemen
   const clear = db
     .prepare(`DELETE FROM event_wins WHERE code = ?1 AND ${LANDED}`)
     .bind(row.code, version, Number(finished));
-  if (!finished) {
+  // A single-elimination event ended before its final crowns no one; a final entered on the site counts.
+  const ended = next.tournament.pods.some(singleElim) ? applyPending(next.tournament, next.pending) : next.tournament;
+  if (!finished || ended.pods.some(pod => finalUndecided(ended, pod))) {
     return [clear];
   }
   const add = db
     .prepare(
       `INSERT OR IGNORE INTO event_wins (code, player_id) SELECT ?1, ids.value FROM json_each(?4) AS ids WHERE ${LANDED}`
     )
-    .bind(row.code, version, 1, JSON.stringify(firstPlaces(next.tournament)));
+    .bind(row.code, version, 1, JSON.stringify(winnersOf(ended)));
   return [clear, add];
+}
+
+/**
+ * The event's first places (see firstPlaces); where TOM's ranking refuses a third-place comparison, a
+ * single-elimination event's final winner, which needs no lower place.
+ */
+export function winnersOf(tournament: Tournament): string[] {
+  try {
+    return firstPlaces(tournament);
+  } catch {
+    return tournament.pods.filter(singleElim).flatMap(pod => finalWinner(tournament, pod) ?? []);
+  }
 }

@@ -29,10 +29,12 @@ import {
   attendees,
   cutPodOf,
   divisionBrackets,
+  finalUndecided,
   latestRound,
   livePods,
   regularRounds,
   repairable,
+  singleElim,
   swissAttendance
 } from '../../../shared/tournament/rounds';
 import { type ClockState, clockState } from './clockState';
@@ -55,6 +57,7 @@ import {
   type Tournament
 } from '../../../shared/tournament/types';
 import {
+  applyPending,
   decksEnabled,
   isSanctioned,
   pendingFor,
@@ -182,7 +185,7 @@ const allInWords = (n: number, kind: Round['kind']) =>
 const NEXT_STAGES: Record<number, string> = { 2: msg('the final'), 4: msg('semifinals'), 8: msg('quarterfinals') };
 
 /** The name of the stage a cut round of `matches` bracket matches leads to: "semifinals", "the final". */
-function nextStageName(matches: number): string {
+export function nextStageName(matches: number): string {
   const name = NEXT_STAGES[matches];
   return name ? t(name) : t('top {n}', { n: matches });
 }
@@ -476,8 +479,15 @@ interface FinalResult {
  * place in its final standings, which is the cut's champion where a cut was
  * played and the standings leader where none was.
  */
-export function finalResults(tournament: Tournament, divisionOf: (id: string) => Division): FinalResult[] {
-  const pods = tournament.pods.filter(pod => !pod.cutOf && pod.rounds.length > 0);
+export function finalResults(
+  results: Tournament,
+  divisionOf: (id: string) => Division,
+  pending: readonly PendingResult[] = []
+): FinalResult[] {
+  // At single elimination, results entered on the site count as TOM will have them, and an event ended before
+  // its final has no winner.
+  const tournament = results.pods.some(singleElim) ? applyPending(results, pending) : results;
+  const pods = tournament.pods.filter(pod => !pod.cutOf && pod.rounds.length > 0 && !finalUndecided(tournament, pod));
   return pods.flatMap(pod =>
     podStandings(tournament, pod, divisionOf).flatMap(group => {
       const winner = group.rows.find(row => row.place === 1);

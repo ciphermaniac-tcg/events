@@ -15,8 +15,11 @@ import { loadTournament } from '../../functions/lib/tournaments/store.ts';
 import type { Badge } from '../../shared/accounts/achievements.ts';
 import { latestRound } from '../../shared/tournament/rounds.ts';
 import { firstPlaces } from '../../shared/tournament/tdf.ts';
+import type { TournamentView } from '../../shared/tournament/view.ts';
+import { finalResults } from '../../src/lib/tournament/present.ts';
 import { apiSuite, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
+import { FOUR_PLAYER_ROUNDS, singleElimination } from '../__utils__/singleElimination.ts';
 import { sqliteD1 } from '../__utils__/sqliteD1.ts';
 
 const { env, hit, saveProfile, signIn } = apiSuite();
@@ -106,6 +109,44 @@ test('an unfinished event counts for nothing, and reopening a finished one takes
   await hit(event.onRequestDelete as Handler, '/', at(code), { method: 'DELETE', cookie: owner });
   assert.deepEqual(wins(code), [], 'a deleted event takes its winners with it');
   assert.deepEqual(await badgesAt('champ'), []);
+});
+
+test('a single-elimination event ended before its final crowns no one; one ended after it, its champion', async () => {
+  const owner = await signIn('Organizer', 'organizer');
+  const ended = async (rounds: typeof FOUR_PLAYER_ROUNDS) => {
+    const code = await newSwiss(owner);
+    const { players, pods, passthrough } = singleElimination(4, rounds);
+    const row = await loadTournament(db(), code);
+    const state = JSON.stringify({ ...row!.tournament, players, pods, passthrough });
+    db().raw.prepare('UPDATE tournaments SET state = ? WHERE code = ?').run(state, code);
+    assert.equal((await settle(code, owner, { finished: true })).status, 200);
+    return wins(code).map(win => win.player_id);
+  };
+  assert.deepEqual(await ended([]), [], 'before round 1, TOM having declared it single elimination');
+  assert.deepEqual(await ended(FOUR_PLAYER_ROUNDS.slice(0, 1)), []);
+  assert.deepEqual(await ended(FOUR_PLAYER_ROUNDS), ['1000001']);
+});
+
+test('a final entered on the site and the event ended in Settings crowns its winner, on the page and in the index', async () => {
+  const owner = await signIn('Organizer', 'organizer');
+  const code = await newSwiss(owner);
+  const { players, pods, passthrough } = singleElimination(4, FOUR_PLAYER_ROUNDS);
+  const final = pods[0]!.rounds[1]!.matches[0]!;
+  final.outcome = 'pending';
+  const pending = [{ pod: 'mixed', round: 2, ...final, outcome: 'p1', at: 0 }];
+  const row = await loadTournament(db(), code);
+  const state = JSON.stringify({ ...row!.tournament, players, pods, passthrough });
+  db()
+    .raw.prepare("UPDATE tournaments SET state = ?, pending = ?, mode = 'tom' WHERE code = ?")
+    .run(state, JSON.stringify(pending), code);
+  assert.equal((await settle(code, owner, { finished: true })).status, 200);
+  assert.deepEqual(
+    wins(code).map(win => win.player_id),
+    ['1000001']
+  );
+  const view = (await hit(event.onRequestGet as Handler, '/', at(code))).json as TournamentView;
+  const shown = finalResults(view.tournament, () => 'masters', view.pending);
+  assert.equal(view.tournament.players.find(p => p.id === shown[0]?.winner.playerId)?.lastName, '1000001');
 });
 
 test('running and staffing finished events count, and staffing one’s own event is only running it', async () => {

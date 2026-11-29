@@ -13,7 +13,7 @@ import { finalResults, namesById } from '../../lib/tournament/present';
 import { DeckIcons } from './DeckIcons';
 
 export function FinalResults(props: { view: TournamentView; divisionOf: (id: string) => Division }) {
-  const results = () => finalResults(props.view.tournament, props.divisionOf);
+  const results = () => finalResults(props.view.tournament, props.divisionOf, props.view.pending);
   const names = () => namesById(props.view.tournament);
   return (
     <Show when={results().length > 0}>

@@ -7,21 +7,28 @@
 
 import { isDisputed, oneDevice, type PlayerReport } from '../../../shared/tournament/reports';
 import { percentLabel, type Standing } from '../../../shared/tournament/standings';
-import { livePods } from '../../../shared/tournament/rounds';
+import { finalUndecided, livePods, scheduledFinal, wasFinalized } from '../../../shared/tournament/rounds';
 import type { Match, Outcome, Pod, Round, Tournament } from '../../../shared/tournament/types';
-import type { PendingResult, TournamentMode, TournamentSettings } from '../../../shared/tournament/view';
+import {
+  applyPending,
+  type PendingResult,
+  type TournamentMode,
+  type TournamentSettings
+} from '../../../shared/tournament/view';
 import { ordinal } from '../format';
 import { msg, t } from '../i18n';
 import { divisionLookup } from '../../../shared/tournament/divisions';
 import { eventTypeOf } from '../../../shared/tournament/structure';
 import {
   divisionCuts,
+  nextStageName,
   openWords,
   plannedRounds,
   podLabel,
   podProgress,
   type PodProgress,
   recordsSoFar,
+  roundLabel,
   type SeatTag,
   type SwissPlan
 } from './present';
@@ -98,19 +105,38 @@ function stepGap(step: NextStep): string | null {
   return step.kind === 'decide' && step.cut > 0 ? t('Top cut not played') : null;
 }
 
+/**
+ * A bracket ended short of its final: the final's open match, past a later round that only repeats the match
+ * for third; else the stage still to pair, by the rounds TOM schedules, whoever won the last.
+ */
+function bracketGap(tournament: Tournament, pod: Pod, round: Round): string {
+  const final = scheduledFinal(tournament, pod);
+  const open = final?.matches.filter(match => match.outcome === 'pending').length ?? 0;
+  if (final && open) {
+    return t('{round}: {open}', { round: roundLabel(final.round, pod), open: openWords(open, 'elimination') });
+  }
+  const left = Math.ceil(Math.log2(tournament.players.length)) - round.number;
+  return t('Next: {step}', { step: t('Pair {stage}', { stage: nextStageName(2 ** Math.max(left, 1)) }) });
+}
+
 /** What one pod has left: no round at all, open tables, or (on the site) a round or cut its plan still calls for. */
 function podGap(event: EndingEvent, pod: Pod): string | null {
   const progress = podProgress(pod, event.pending);
   if (!progress.round) {
     return t('No rounds played');
   }
+  // A file TOM finalized has nothing left to play, whatever rows it kept.
+  if (event.mode === 'tom' && wasFinalized(event.tournament)) {
+    return null;
+  }
   if (progress.open > 0) {
     return t('{round}: {open}', { round: progress.label, open: openWords(progress.open, progress.round.kind) });
   }
-  // TOM decides a TOM event's rounds, so only its open tables are the site's to know.
-  return event.mode === 'tom'
-    ? null
-    : stepGap(nextStep(progress, false, swissPlanOf(event.tournament, pod, event.settings.roundCap)));
+  // TOM decides a TOM event's rounds, so only its open tables are the site's to know, and a bracket short of its final.
+  if (event.mode === 'tom') {
+    return finalUndecided(event.tournament, pod) ? bracketGap(event.tournament, pod, progress.round) : null;
+  }
+  return stepGap(nextStep(progress, false, swissPlanOf(event.tournament, pod, event.settings.roundCap)));
 }
 
 /**
@@ -118,7 +144,9 @@ function podGap(event: EndingEvent, pod: Pod): string | null {
  * before it asks: none when every pod has played out its plan. An event with
  * gaps can still be ended, as one cut short.
  */
-export function endGaps(event: EndingEvent): EndGap[] {
+export function endGaps(ending: EndingEvent): EndGap[] {
+  // Results entered on the site count as TOM will have them, as they do in the download.
+  const event = { ...ending, tournament: applyPending(ending.tournament, ending.pending), pending: [] };
   const pods = livePods(event.tournament);
   if (!pods.some(pod => pod.rounds.length > 0)) {
     return [{ where: null, detail: t('No rounds played') }];

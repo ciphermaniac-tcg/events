@@ -182,11 +182,51 @@ export function playerPod(tournament: Tournament, playerId: string): Pod | undef
 /** TOM's single elimination (root type 1), as its rounds show it: a pod outside a top cut that opens with one. */
 export const singleElim = (pod: Pod): boolean => pod.rounds[0]?.kind === 'elimination' && !pod.cutOf;
 
-/** SPEC 3.9: a single-elimination pod still short of a winner in its scheduled final, round ceil(log2(players)). */
+/** TOM's single elimination as the file declares it (root type 1), which a private document still carries. */
+const declaredSingleElim = (tournament: Tournament): boolean =>
+  tournament.settings?.type === 1 ||
+  tournament.passthrough?.rootAttrs.some(([k, v]) => k === 'type' && v === '1') === true;
+
+/** Who lost a decided bracket match: a forced loss's one player, a double loss's two. */
+const losersOf = (match: Match): (string | null | undefined)[] =>
+  match.outcome === 'double-loss'
+    ? [match.p1, match.p2]
+    : [match.outcome === 'loss' ? match.p1 : eliminationResult(match)?.loser];
+
+/**
+ * A single-elimination pod's final: in the latest round from ceil(log2(players)) on (SPEC 3.9), its two-player
+ * bracket matches between players with no earlier loss, a bye or a departed finalist's seat beside them aside;
+ * where none is left, its byes. A round that only repeats the match for third holds none.
+ */
+export function scheduledFinal(tournament: Tournament, pod: Pod): { round: Round; matches: Match[] } | undefined {
+  const scheduled = Math.ceil(Math.log2(tournament.players.length));
+  const lost = new Set<string | null | undefined>();
+  let final: { round: Round; matches: Match[] } | undefined;
+  for (const round of pod.rounds) {
+    const bracket = bracketMatches(pod, round);
+    const live = bracket.filter(match => match.p2 !== null && !lost.has(match.p1) && !lost.has(match.p2));
+    const matches = live.length ? live : bracket.filter(match => match.p2 === null);
+    final = round.number >= scheduled && matches.length ? { round, matches } : final;
+    bracket.flatMap(losersOf).forEach(id => lost.add(id));
+  }
+  return final;
+}
+
+/** The winner of a single-elimination pod's final (see scheduledFinal), once its one match is decided. */
+export function finalWinner(tournament: Tournament, pod: Pod): string | undefined {
+  const final = scheduledFinal(tournament, pod)?.matches ?? [];
+  return final.length === 1 ? eliminationResult(final[0]!)?.winner : undefined;
+}
+
+/**
+ * A single-elimination pod still short of a winner in its scheduled final (see finalWinner). One declared in
+ * the file counts before its first round too; one TOM finalized is decided, whatever its last round holds.
+ */
 export function finalUndecided(tournament: Tournament, pod: Pod): boolean {
-  const last = pod.rounds.at(-1);
-  const final = last && last.number >= Math.ceil(Math.log2(tournament.players.length)) ? bracketMatches(pod, last) : [];
-  return singleElim(pod) && !(final.length === 1 && eliminationResult(final[0]!));
+  if (!singleElim(pod) && !declaredSingleElim(tournament)) {
+    return false;
+  }
+  return !wasFinalized(tournament) && !finalWinner(tournament, pod);
 }
 
 /** Whether TOM had finalized the file this came from: its root stage is 5. */
@@ -242,9 +282,10 @@ export function isOpenMatch(tournament: Tournament, key: MatchKey): boolean {
 
 /** A full round's clock, in seconds: Swiss rounds and top cut rounds each run their own length. */
 export function fullRoundSeconds(tournament: Tournament, kind: Round['kind']): number {
-  const onlyElimination =
-    tournament.settings?.type === 1 || tournament.passthrough?.rootAttrs.some(([k, v]) => k === 'type' && v === '1');
-  return (kind === 'swiss' || onlyElimination ? tournament.info.roundTime : tournament.info.finalsRoundTime) * 60;
+  return (
+    (kind === 'swiss' || declaredSingleElim(tournament) ? tournament.info.roundTime : tournament.info.finalsRoundTime) *
+    60
+  );
 }
 
 export function roundComplete(round: Round): boolean {

@@ -71,6 +71,7 @@ import { apiSuite, type Handler, ORIGIN, request } from '../__utils__/apiCalls.t
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { storeApplication } from '../__utils__/storeApplication.ts';
 import { countingTrips, racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
+import { fixtureBytes, loadScenarios } from '../tournament/conformance-fixtures.ts';
 import { completed, context, generatedEvent, operated } from '../tournament/conformance-generated.ts';
 import { type MainSiteData, serveMainSiteData } from '../__utils__/mainSiteData.ts';
 
@@ -3094,6 +3095,23 @@ const eliminationRounds = (rounds: string[][][]): Round[] =>
     const swept = (await sweep()).json;
     assert.deepEqual([swept.ended, swept.idle], outcome === 'ended' ? [[code], []] : [[], [code]]);
   });
+});
+
+test('the sweep ends a decided bracket whose lower places TOM’s ranking refuses, and indexes its winner', async () => {
+  const scenario = loadScenarios().find(s => s.id === 'v14a-elimination-entrant-byes-to-end-third-place')!;
+  const operation = scenario.operations.find(op => op.fixture === '0022-record-results.tdf')!;
+  const decided = parseTdf(fixtureBytes(scenario, operation).toString('utf8'));
+  const owner = await signIn('Organizer', 'organizer');
+  const code = await newSwiss(owner);
+  const db = env.TOURNAMENT_DB as ReturnType<typeof sqliteD1>;
+  db.raw.prepare('UPDATE tournaments SET state = ? WHERE code = ?').run(JSON.stringify(decided), code);
+  age(code, 3 * HOUR);
+  assert.deepEqual((await sweep()).json.ended, [code]);
+  const wins = db.raw.prepare('SELECT player_id FROM event_wins WHERE code = ?').all(code) as { player_id: string }[];
+  assert.deepEqual(
+    wins.map(win => win.player_id),
+    ['1000013']
+  );
 });
 
 (
