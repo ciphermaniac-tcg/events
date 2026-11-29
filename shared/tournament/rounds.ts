@@ -5,7 +5,7 @@
 
 import { divisionLookup } from './divisions.js';
 import type { Pairing, PairingHistory } from './pairing.js';
-import { bracketMatches, eliminationResult, matchPoints, tallySwiss } from './standings.js';
+import { bracketMatches, eliminationResult, matchPoints, tallySwiss, thirdPlaceMatch } from './standings.js';
 import { eventTypeOf, recommendedStructure } from './structure.js';
 import {
   type Division,
@@ -228,6 +228,33 @@ export function finalUndecided(tournament: Tournament, pod: Pod): boolean {
     return false;
   }
   return !wasFinalized(tournament) && !finalWinner(tournament, pod);
+}
+
+/**
+ * The round each player went out of a single-elimination pod in: the first bracket match they lost. A
+ * semifinal loser still to play for third is out only once that match has a result.
+ */
+export function knockedOut(pod: Pod): Map<string, Round> {
+  const out = new Map<string, Round>();
+  pod.rounds.forEach((round, i) => {
+    const bracket = bracketMatches(pod, round);
+    const next = pod.rounds[i + 1];
+    const third = next && thirdPlaceMatch(pod, next);
+    // Once the next round is paired, only the seats of its open match for third play on; until then, either loser
+    // of the scheduled semifinals' two matches may, a bye beside them aside.
+    const semifinals = round.number === Math.ceil(Math.log2(pod.playerIds.length)) - 1;
+    const playsOn = (id: string) =>
+      pod.playoff3rd4th &&
+      (next
+        ? third?.outcome === 'pending' && (third.p1 === id || third.p2 === id)
+        : semifinals && bracket.filter(match => match.p2 !== null).length === 2);
+    for (const id of bracket.flatMap(losersOf)) {
+      if (id && !out.has(id) && !playsOn(id)) {
+        out.set(id, round);
+      }
+    }
+  });
+  return out;
 }
 
 /** Whether TOM had finalized the file this came from: its root stage is 5. */

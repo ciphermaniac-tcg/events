@@ -12,10 +12,15 @@ import { afterEach, mock, test } from 'node:test';
 
 import * as manage from '../../functions/api/tournaments/[code]/manage.ts';
 import * as requests from '../../functions/api/tournaments/[code]/requests.ts';
+import { playerRequestChanges } from '../../functions/lib/tournaments/requests.ts';
+import type { TournamentRow } from '../../functions/lib/tournaments/store.ts';
 import { apiSuite, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
+import { FOUR_PLAYER_ROUNDS, singleElimination } from '../__utils__/singleElimination.ts';
 import { sqliteD1 } from '../__utils__/sqliteD1.ts';
 import { REQUEST_COOLDOWN_MS, TOO_SOON } from '../../shared/tournament/requests.ts';
+import type { Tournament } from '../../shared/tournament/types.ts';
+import type { PendingResult } from '../../shared/tournament/view.ts';
 
 const { env, hit, signIn } = apiSuite();
 const { newSwiss, send, addPlayers, settle, playerSays, view } = eventCalls(hit);
@@ -187,4 +192,77 @@ test('staff answer only with an answer some request takes', async () => {
   }
   assert.equal((await answer({ id, status: 'done' })).status, 400, 'a drop is confirmed or declined, not done');
   assert.equal((await answer({ id, status: 'declined' })).status, 200);
+});
+
+test('a player out of a single-elimination event takes no drop request; one still in can ask', () => {
+  const row = {
+    settings: { finished: false },
+    requests: [],
+    pending: [],
+    tournament: singleElimination(4, FOUR_PLAYER_ROUNDS)
+  };
+  const ask = (player: string) =>
+    playerRequestChanges(row as unknown as TournamentRow, { id: 'r1', player, kind: 'drop', cancel: false, at: 0 });
+  assert.match(String(ask('1000004')), /already out/, 'lost round 1');
+  assert.equal(typeof ask('1000001'), 'object');
+});
+
+test('a semifinal loser with the match for third to play can still ask to drop; once it is played, not', () => {
+  const ask = (rounds: [string, string | null][][], third: 'p1' | 'pending' | null) => {
+    const tournament = singleElimination(4, rounds);
+    const pod = tournament.pods[0]!;
+    pod.playoff3rd4th = true;
+    const final = pod.rounds[1];
+    if (final && third) {
+      final.matches.push({ table: 2, p1: '1000004', p2: '1000002', outcome: third, timestamp: '' });
+    }
+    const row = { settings: { finished: false }, requests: [], pending: [], tournament };
+    return playerRequestChanges(row as unknown as TournamentRow, {
+      id: 'r1',
+      player: '1000004',
+      kind: 'drop',
+      cancel: false,
+      at: 0
+    });
+  };
+  assert.equal(typeof ask(FOUR_PLAYER_ROUNDS.slice(0, 1), null), 'object', 'before the final round');
+  assert.equal(typeof ask(FOUR_PLAYER_ROUNDS, 'pending'), 'object', 'the match for third open');
+  assert.match(String(ask(FOUR_PLAYER_ROUNDS, 'p1')), /already out/, 'the match for third played');
+});
+
+test('a semifinal loser with no match for third left to play is out, and so is one whose loss was entered on the site', () => {
+  const ask = (tournament: Tournament, pending: PendingResult[] = []) =>
+    playerRequestChanges(
+      { settings: { finished: false }, requests: [], pending, tournament } as unknown as TournamentRow,
+      {
+        id: 'r1',
+        player: '1000004',
+        kind: 'drop',
+        cancel: false,
+        at: 0
+      }
+    );
+  // The final paired without one, as TOM pairs it once the other semifinal loser has dropped.
+  const noThird = singleElimination(4, FOUR_PLAYER_ROUNDS);
+  noThird.pods[0]!.playoff3rd4th = true;
+  assert.match(String(ask(noThird)), /already out/);
+  const semifinals = singleElimination(4, FOUR_PLAYER_ROUNDS.slice(0, 1));
+  const [match] = semifinals.pods[0]!.rounds[0]!.matches;
+  match!.outcome = 'pending';
+  assert.equal(typeof ask(semifinals), 'object', 'still playing their semifinal');
+  const entered = { pod: 'mixed' as const, round: 1, ...match!, outcome: 'p1' as const, at: 0 };
+  assert.match(String(ask(semifinals, [entered])), /already out/, 'their loss entered on the site');
+});
+
+test('at three players, the round-1 loser beside the bye is out at once: there is no semifinal pair to play for third', () => {
+  const tournament = singleElimination(3, [
+    [
+      ['1000001', null],
+      ['1000002', '1000003']
+    ]
+  ]);
+  tournament.pods[0]!.playoff3rd4th = true;
+  const row = { settings: { finished: false }, requests: [], pending: [], tournament } as unknown as TournamentRow;
+  const ask = playerRequestChanges(row, { id: 'r1', player: '1000003', kind: 'drop', cancel: false, at: 0 });
+  assert.match(String(ask), /already out/);
 });

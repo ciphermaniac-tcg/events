@@ -10,6 +10,8 @@ import {
   type RequestAnswer,
   type RequestKind
 } from '../../../shared/tournament/requests.js';
+import { knockedOut, singleElim } from '../../../shared/tournament/rounds.js';
+import { applyPending } from '../../../shared/tournament/view.js';
 import { commandChanges } from './results.js';
 import type { Changes, TournamentRow } from './store.js';
 import { msg } from '../../../shared/i18n.js';
@@ -19,6 +21,13 @@ const ALREADY_OUT = 'You’re already out of the event';
 /** Whether the player has dropped, so a drop request asks for nothing. */
 const dropped = (row: TournamentRow, player: string) =>
   (row.tournament.players.find(candidate => candidate.id === player)?.droppedAfter ?? null) !== null;
+
+/**
+ * Whether the player is out of a single-elimination event already, results entered on the site counted: a
+ * semifinal loser still to play for third is not.
+ */
+const eliminated = (row: TournamentRow, player: string) =>
+  applyPending(row.tournament, row.pending).pods.some(pod => singleElim(pod) && knockedOut(pod).has(player));
 
 /**
  * The player's request of `kind`, filed or (`cancel`) cancelled; no change
@@ -31,7 +40,7 @@ export function playerRequestChanges(
   if (row.settings.finished) {
     return msg('This event is over');
   }
-  if (!ask.cancel && ask.kind === 'drop' && dropped(row, ask.player)) {
+  if (!ask.cancel && ask.kind === 'drop' && (dropped(row, ask.player) || eliminated(row, ask.player))) {
     return ALREADY_OUT;
   }
   const requests = ask.cancel ? cancelRequest(row.requests, ask) : fileRequest(row.requests, ask);

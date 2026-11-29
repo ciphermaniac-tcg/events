@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { knockedOut } from '../../shared/tournament/rounds.ts';
 import { firstPlaces, parseTdf } from '../../shared/tournament/tdf.ts';
 import { DEFAULT_SETTINGS } from '../../shared/tournament/view.ts';
 import { winWrites } from '../../functions/lib/tournaments/winWrites.ts';
@@ -90,6 +91,14 @@ test('TOM’s ranking refusing a third-place comparison stops neither the end no
     winWrites(db, row, { ...row, settings: { finished: true } });
     assert.deepEqual(binds.at(-1)?.[3], JSON.stringify([champion]), fixture);
     assert.doesNotMatch(tdfText({ tournament, pending: [], finished: true }), /<tournament[^>]*stage="5"/, fixture);
+  }
+});
+
+test('the losers of semifinals played beside a bye stay in for the match for third, before it is paired and while it is open', () => {
+  for (const fixture of ['0015-view-records.tdf', '0016-pair.tdf']) {
+    const tournament = saved('v14a-random-elimination-return', fixture);
+    const out = knockedOut(tournament.pods[0]!);
+    assert.deepEqual([out.has('1000001'), out.has('1000003')], [false, false], fixture);
   }
 });
 
