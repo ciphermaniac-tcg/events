@@ -63,6 +63,19 @@ test('unsanctioned rosters suggest names without their generated player IDs', as
   assert.deepEqual((await search(code, 'Alex', cookie)).json.players, []);
 });
 
+test('a stand-in ID a TOM copy brought back is suggested as no Player ID', async () => {
+  const cookie = await signIn('Organizer', 'organizer');
+  const old = await newEvent(cookie);
+  const walkIn = { id: '9123456789', firstName: 'Walk', lastName: 'In', birthDate: '' };
+  db.raw
+    .prepare("UPDATE tournaments SET mode = 'tom', state = json_set(state, '$.players', json(?)) WHERE code = ?")
+    .run(JSON.stringify([walkIn]), old);
+  const code = await newEvent(cookie);
+  assert.deepEqual((await search(code, 'Walk', cookie)).json.players, [
+    { firstName: 'Walk', lastName: 'In', popId: '', birthYear: null }
+  ]);
+});
+
 test('denies anonymous and unrelated accounts, missing events and unavailable storage', async () => {
   const cookie = await signIn('Organizer', 'organizer');
   const code = await newEvent(cookie);

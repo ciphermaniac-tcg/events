@@ -28,7 +28,9 @@ export const returningPlayersQuery = (db: D1Like, event: Guard, hash: string, qu
         `asker AS (SELECT user_id FROM sessions WHERE token_hash = ?), ` +
         `profiles AS (SELECT ` +
         `json_extract(p.value, '$.firstName') AS firstName, json_extract(p.value, '$.lastName') AS lastName, ` +
-        `CASE WHEN t.mode = 'tom' OR coalesce(json_extract(t.settings, '$.sanctioned'), 1) = 1 ` +
+        // A stand-in ID (isGeneratedId) is nobody's Player ID, whatever the event.
+        `CASE WHEN (t.mode = 'tom' OR coalesce(json_extract(t.settings, '$.sanctioned'), 1) = 1) ` +
+        `AND json_extract(p.value, '$.id') NOT GLOB '9?????????' ` +
         `THEN json_extract(p.value, '$.id') ELSE '' END AS popId, ` +
         `json_extract(p.value, '$.birthDate') AS birthDate, t.updated_at, t.code ` +
         `FROM event e, asker a, tournaments t, json_each(t.state, '$.players') p WHERE t.code <> e.code ` +
