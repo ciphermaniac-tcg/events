@@ -22,6 +22,7 @@ import {
 } from '../../shared/tournament/view';
 import { manageOf, organizerMe, runCommands } from './console-fixture';
 import { pendingResults } from '../__utils__/commands';
+import { singleElimination } from '../__utils__/singleElimination';
 
 const CODE = 'BRACKT';
 
@@ -43,7 +44,7 @@ function quarterfinalsPlayed(): Tournament {
 
 const SETTINGS = { ...DEFAULT_SETTINGS, sanctioned: false };
 
-async function mockPublic(page: Page, t: Tournament) {
+async function mockPublic(page: Page, t: Tournament, settings = SETTINGS) {
   const keys = assignKeys(t, {});
   const view: TournamentView = {
     code: CODE,
@@ -55,7 +56,7 @@ async function mockPublic(page: Page, t: Tournament) {
     reports: [],
     divisions: publicDivisions(t, keys, 0),
     decks: {},
-    settings: SETTINGS,
+    settings,
     viewer: { role: null, me: null, via: null, signedIn: false }
   };
   await page.route('**/api/**', route => {
@@ -89,6 +90,38 @@ test('the public page shows the top cut as a table, or as a bracket kept in its 
   await page.getByRole('radio', { name: 'Table', exact: true }).click();
   await expect(page).not.toHaveURL(/view=/);
   await expect(page.locator('.tm-matches tbody tr')).toHaveCount(4);
+});
+
+/** A bye for 1000001, who then beats 1000002, who beat 1000003. */
+const threePlayerBracket = () =>
+  singleElimination(3, [
+    [
+      ['1000001', null],
+      ['1000002', '1000003']
+    ],
+    [['1000001', '1000002']]
+  ]);
+
+test('a single-elimination event reads as one bracket: its bye, no Swiss records, and places over the field @mobile', async ({
+  page
+}) => {
+  const t = threePlayerBracket();
+  t.players[2]!.birthDate = '02/27/2016';
+  await mockPublic(page, t, { ...SETTINGS, sanctioned: true, finished: true });
+  await page.goto(`/t/${CODE}?view=bracket`);
+  await expect(page.getByText('Finished · 2 rounds')).toBeVisible();
+  await page.getByRole('tab', { name: 'Pairings' }).click();
+  const bye = page.getByRole('region', { name: 'Top cut bracket' }).getByRole('group', { name: 'Bye' });
+  await expect(bye).toHaveCount(1);
+  await expect(bye.getByText('To be decided')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Table', exact: true }).click();
+  await expect(page.locator('.tm-matches tbody tr')).toHaveCount(1);
+  await expect(page.locator('.tm-matches')).not.toContainText('0-0-0');
+  // The Junior who went out in round 1 placed third of the whole field, not first among Juniors.
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await page.getByRole('button', { name: 'Fake 1000003' }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('3rd');
+  await expect(page.getByRole('dialog')).not.toContainText('in Juniors');
 });
 
 test('a Swiss round offers no bracket', async ({ page }) => {
@@ -160,4 +193,17 @@ test('on a phone the console’s Table and Bracket switch spans the box as the t
     page.getByRole('radiogroup', { name, exact: true }).evaluate(el => el.getBoundingClientRect().width);
   await expect(page.getByRole('radio', { name: 'Bracket' })).toBeVisible();
   expect(await width('Show matches as')).toBe(await width('Show'));
+});
+
+test('a single-elimination player’s staff sheet has every round they played, and no Swiss record', async ({ page }) => {
+  await mockConsole(page, threePlayerBracket());
+  await page.route(`**/api/tournaments/${CODE}/penalty-notes`, route =>
+    route.fulfill({ json: { entries: [], judges: [] } })
+  );
+  await page.goto(`/host/${CODE}`);
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  await page.getByRole('button', { name: '1000002, Fake' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('row')).toHaveCount(3);
+  await expect(sheet).not.toContainText('0-0-0');
 });

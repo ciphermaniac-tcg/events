@@ -576,7 +576,10 @@ function OpenPlayer(props: {
   const place = createMemo(() => {
     const at = playerResult(props.view, props.id)?.place;
     if (at) {
-      return division() ? t('{place} in {division}', { place: ordinal(at), division: division() }) : ordinal(at);
+      // A single-elimination place is the whole event's.
+      return division() && pod()?.rounds[0]?.kind !== 'elimination'
+        ? t('{place} in {division}', { place: ordinal(at), division: division() })
+        : ordinal(at);
     }
     return [division(), t('Registered')].filter(Boolean).join(' · ');
   });

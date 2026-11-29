@@ -14,7 +14,7 @@ import { standingChecks } from '../../../shared/tournament/deckChecks';
 import { decklistMatcher } from '../../../shared/tournament/identify';
 import { divisionFor, eventSeason } from '../../../shared/tournament/divisions';
 import { DECIDING_PENALTIES, PENALTY_LABELS, standingNotes } from '../../../shared/tournament/penaltyNotes';
-import { hasStarted, playerPod, regularRounds } from '../../../shared/tournament/rounds';
+import { hasStarted, playerPod, regularRounds, singleElim } from '../../../shared/tournament/rounds';
 import { recordLabel, swissStandings } from '../../../shared/tournament/standings';
 import { DIVISION_LABELS, isGeneratedId, type Player, playerName, type Pod } from '../../../shared/tournament/types';
 import { decklistsLocked, decksEnabled, isSanctioned } from '../../../shared/tournament/view';
@@ -325,7 +325,11 @@ function subLine(manage: Manage, player: Player, record: string | undefined): st
 /** Each player's record in the player's pod, for their own line and their opponents'. */
 function recordsIn(manage: Manage, pod: Pod | undefined): Map<string, string> {
   const { tournament } = manage;
-  const rows = pod ? swissStandings(pod, tournament.players, { regularRounds: regularRounds(tournament, pod) }) : [];
+  // Single elimination keeps no Swiss record.
+  const rows =
+    pod && !singleElim(pod)
+      ? swissStandings(pod, tournament.players, { regularRounds: regularRounds(tournament, pod) })
+      : [];
   return new Map(rows.map(row => [row.playerId, recordLabel(row.record)]));
 }
 

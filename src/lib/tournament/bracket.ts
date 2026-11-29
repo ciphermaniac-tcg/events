@@ -11,7 +11,7 @@
  */
 
 import { bracketOrder } from '../../../shared/tournament/seeding';
-import { regularRounds, withSwiss } from '../../../shared/tournament/rounds';
+import { regularRounds, singleElim, withSwiss } from '../../../shared/tournament/rounds';
 import {
   bracketMatches,
   eliminationResult,
@@ -54,12 +54,16 @@ export interface Bracket {
 
 /** Each top-cut player's seed: their place in the Swiss standings that seeded the cut. */
 export function cutSeeds(tournament: Tournament, pod: Pod): Map<string, number> {
+  const seeds = new Map(tournament.players.filter(p => p.seed).map(p => [p.id, p.seed!]));
+  // Single elimination has no Swiss to seed from: only TOM's own seeds, and else its stored match order.
+  if (singleElim(pod)) {
+    return seeds;
+  }
   const played = withSwiss(tournament, pod);
   const options = {
     ...(pod.cutOf ? { only: new Set(pod.playerIds) } : {}),
     regularRounds: regularRounds(tournament, played)
   };
-  const seeds = new Map(tournament.players.filter(p => p.seed).map(p => [p.id, p.seed!]));
   return new Map(
     swissStandings(played, tournament.players, options).map(row => [row.playerId, seeds.get(row.playerId) ?? row.place])
   );

@@ -353,7 +353,11 @@ export function eventStatus(
     const swiss = pod.rounds.filter(round => round.kind === 'swiss').length;
     // The cut is chosen when play starts; only one that was played belongs in the summary.
     const cut = swiss < pod.rounds.length ? pod.cut : 0;
-    return [t('Finished'), tn(swiss, '{n} round', '{n} rounds'), ...(cut ? [t('Top {n}', { n: cut })] : [])];
+    return [
+      t('Finished'),
+      tn(swiss || pod.rounds.length, '{n} round', '{n} rounds'),
+      ...(cut ? [t('Top {n}', { n: cut })] : [])
+    ];
   }
   const progress = podProgress(pod, event.pending);
   const { round } = progress;
@@ -452,7 +456,8 @@ export function podStandings(
   if (swiss) {
     return podStandings(tournament, swiss, divisionOf).filter(group => group.division === pod.category);
   }
-  if (isDivision(pod.category)) {
+  // TOM ranks a single-elimination event as one field (SPEC 3.8, category 10).
+  if (isDivision(pod.category) || singleElim(pod)) {
     return [{ division: null, ...standingsOf(tournament, pod) }];
   }
   const groups = DIVISIONS.flatMap(division => {
@@ -691,6 +696,10 @@ export function recordsSoFar(pod: Pod, round: Round, outcomeOf: (match: Match) =
 
 /** The records recordsSoFar labels, as counts, for points and the like. */
 export function talliesSoFar(pod: Pod, round: Round, outcomeOf: (match: Match) => Outcome): Map<string, MatchRecord> {
+  // Single elimination keeps no Swiss record.
+  if (singleElim(pod)) {
+    return new Map();
+  }
   const tallies = tallySwiss(pod, round.number - 1);
   const matches = round.kind === 'swiss' ? round.matches : [];
   for (const match of matches) {

@@ -172,7 +172,8 @@ export function playerPod(tournament: Tournament, playerId: string): Pod | undef
   const theirs = tournament.pods.filter(pod => pod.playerIds.includes(playerId));
   const swiss = theirs.find(pod => !pod.cutOf);
   const cut = theirs.find(pod => pod.cutOf);
-  if (swiss?.divisionCuts && !isDivision(swiss.category)) {
+  // A single-elimination pod has no division cuts: its every round is the player's.
+  if (swiss?.divisionCuts && Object.keys(swiss.divisionCuts).length && !isDivision(swiss.category)) {
     const view = cutPodsOf(tournament, swiss).find(p => p.playerIds.includes(playerId));
     return view ? withSwiss(tournament, view) : { ...swiss, rounds: swiss.rounds.filter(r => r.kind === 'swiss') };
   }

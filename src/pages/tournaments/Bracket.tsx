@@ -35,7 +35,7 @@ interface BracketProps {
 
 const MARK_WORDS: Record<string, string> = { W: msg('Won'), L: msg('Lost') };
 
-function Seat(props: BracketProps & { seat: BracketSeat }) {
+function Seat(props: BracketProps & { seat: BracketSeat; bye?: boolean }) {
   const name = (id: string) => props.names.get(id) ?? id;
   return (
     <div class='tm-bracket-seat' classList={{ 'is-win': props.seat.mark === 'W', 'is-out': props.seat.mark === 'L' }}>
@@ -45,7 +45,9 @@ function Seat(props: BracketProps & { seat: BracketSeat }) {
         fallback={
           <span class='tm-bracket-name muted'>
             <span aria-hidden='true'>—</span>
-            <span class='sr-only'>{t('To be decided')}</span>
+            <Show when={!props.bye}>
+              <span class='sr-only'>{t('To be decided')}</span>
+            </Show>
           </span>
         }
       >
@@ -79,7 +81,10 @@ function Seat(props: BracketProps & { seat: BracketSeat }) {
 
 function MatchBox(props: BracketProps & { match: BracketMatch }) {
   const mine = () => props.me != null && (props.match.top.id === props.me || props.match.bottom.id === props.me);
-  const where = () => (props.match.table ? t('Table {n}', { n: props.match.table }) : t('Not paired yet'));
+  // A bye has no table: its player is through, with nobody to wait for.
+  const bye = () => props.match.top.mark === 'W' && !props.match.bottom.id;
+  const where = () =>
+    props.match.table ? t('Table {n}', { n: props.match.table }) : bye() ? t('Bye') : t('Not paired yet');
   return (
     <div
       class='tm-bracket-match'
@@ -97,7 +102,7 @@ function MatchBox(props: BracketProps & { match: BracketMatch }) {
         </Show>
       </div>
       <Seat {...props} seat={props.match.top} />
-      <Seat {...props} seat={props.match.bottom} />
+      <Seat {...props} seat={props.match.bottom} bye={bye()} />
     </div>
   );
 }
