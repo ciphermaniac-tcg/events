@@ -236,11 +236,12 @@
 }
 
 /* ---------- Event console (/host/:code) ----------
-   The head: the event's name beside the account button, a meta line led by
-   where the round stands, then the round's clock opposite the steps that end
-   it. Widths below are drafted one by one: 1080 and under drops a result's
-   actions under its words, 900 and under hands result entry to a sheet, 640
-   and under is the phone. */
+   The head: the event's name and a meta line led by where the round stands,
+   with the step that ends the round beside them; the round's clock ends the
+   tab row. A phone keeps both clock and step under the meta line. Widths
+   below are drafted one by one: 1080 and under drops a result's actions
+   under its words, 900 and under hands result entry to a sheet, 640 and
+   under is the phone. */
 
 .tm-console-hero {
   display: block;
@@ -288,6 +289,43 @@
 }
 .tm-console-steps .tm-next {
   margin-left: auto;
+}
+/* Wider than a phone, the step sits beside the name and meta line, centered on them both. */
+@media (min-width: 641px) {
+  .tm-console-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-4);
+  }
+  .tm-console-steps {
+    display: contents;
+  }
+  .tm-console-steps .tm-next {
+    grid-area: 1 / 2;
+  }
+  /* The clock is the tab row's here. */
+  .tm-console-steps > :is(.tm-clock-group, .tm-clock-caption) {
+    display: none;
+  }
+  .tm-console-steps .tm-drop-ask {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+  }
+}
+/* The round's clock at the end of the tab row, a tab's height, centered on the tabs' names.
+   Its time setter opens downward at the clock's own width, leaving the tabs where they are. */
+.tm-tabrow .tm-tab-clock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 4px 0 4px auto;
+}
+.tm-tab-clock .tm-clock-setter {
+  contain: inline-size;
+}
+.tm-tab-clock .tm-clock {
+  font-size: 22px;
 }
 /* A player asking to drop, beside the next step it holds back, with its answers. */
 .tm-drop-ask {
@@ -564,7 +602,7 @@
 /* ---------- Phones ---------- */
 @media (max-width: 640px) {
   /* The tabs move to a bar along the bottom, as the dashboard's do. */
-  .tm-console > .tabs {
+  .tm-console .tm-tabrow {
     display: none;
   }
   /* Where :has() is not read to leave the bar its room below the page, the console leaves it. */
@@ -1373,24 +1411,45 @@
 }
 /* Six long names outrun a sideways phone: the tabs scroll, faded where more wait, as a phone's do.
    A scroller clips what spills past it, a focused tab's ring included, so the strip reaches 4px
-   out on every side and draws its rule back in from those edges, under the tabs as before. */
-.tm-console > .tabs {
+   out on every side and draws its rule back in from those edges, under the tabs and up to the clock.
+   The tabs give the clock its room and scroll if they must, so starting or pausing it never wraps
+   the row; narrower, the clock always takes the line above (see the 900px block). wrap-reverse
+   flips the cross axis, so flex-end holds both to the row's top. */
+.tm-tabrow {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+  margin: 4px 0 17px;
+}
+.tm-tabrow > .tabs {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: auto hidden;
   scrollbar-width: none;
-  margin: 4px -4px 17px;
+  margin: 0 -4px;
   padding: 4px;
   border-bottom: 0;
   background: linear-gradient(var(--rule) 0 0) 4px calc(100% - 3px) / calc(100% - 8px) 1px no-repeat;
+  /* A tab the strip reveals clears its 36px fade. */
+  scroll-padding-inline: 36px;
+}
+/* The current tab's mark sits on that rule, inside the strip's 4px. */
+.tm-tabrow .tabs-ink {
+  bottom: 3px;
 }
 /* The scroller clips a locked tab's bubble to a stray shadow; the tab keeps its hint as its description. */
-.tm-console > .tabs .info-tip-bubble {
+.tm-tabrow > .tabs .info-tip-bubble {
   display: none;
 }
-.tm-console > .tabs.fade-l {
+.tm-tabrow > .tabs.fade-l {
   mask-image: linear-gradient(to right, #0000, #000 36px);
 }
-.tm-console > .tabs.fade-r {
+.tm-tabrow > .tabs.fade-r {
   mask-image: linear-gradient(to left, #0000, #000 36px);
+}
+.tm-tabrow > .tabs.fade-l.fade-r {
+  mask-image: linear-gradient(to right, #0000, #000 36px calc(100% - 36px), #0000);
 }
 .tm-console .tm-box {
   border-color: var(--rule);
@@ -1536,6 +1595,11 @@
   min-height: 44px;
 }
 @media (max-width: 900px) {
+  /* The clock's width changes as it starts and pauses, so here it always takes the line above the
+     tabs, and a press never moves the page. */
+  .tm-tabrow > .tabs {
+    flex-basis: 100%;
+  }
   .tm-console .tm-matches .data td,
   .tm-console .tm-roster td {
     height: auto !important;

@@ -985,7 +985,7 @@ test('the console’s tabs move with the arrow keys, pass over a locked one, and
 
 test('a focused console tab shows its whole ring, the first one included, though the tabs scroll', async ({ page }) => {
   await mockConsole(page, event(4, 0, false), settingsOf({}));
-  const strip = page.locator('.tm-console > .tabs');
+  const strip = page.locator('.tm-tabrow > .tabs');
   const first = strip.getByRole('tab').first();
   await first.focus();
   await page.keyboard.press('Shift');
@@ -1885,7 +1885,9 @@ test('the round stepper walks the rounds either side of the picker, and the cloc
   await expect(page.getByRole('button', { name: 'Previous round' })).toBeDisabled();
   await page.getByRole('button', { name: 'Next round' }).click();
   await expect(round).toHaveValue('2');
-  await expect(page.locator('.tm-console-hero').getByRole('group', { name: 'Round clock' })).toBeVisible();
+  // The clock ends the tab row, and the head keeps no row for it.
+  await expect(page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' })).toBeVisible();
+  await expect(page.locator('.tm-console-hero').getByRole('group', { name: 'Round clock' })).toHaveCount(0);
   await expect(page.locator('.tm-box').getByRole('group', { name: 'Round clock' })).toHaveCount(0);
   await expect(page.locator('.tm-meta-lead')).toContainText('Round 3 of 3 in progress');
 });
@@ -1948,7 +1950,7 @@ test('on a phone the tabs sit along the bottom, and the round and its clock stay
   page
 }) => {
   await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}));
-  await expect(page.locator('.tm-console > .tabs')).toBeHidden();
+  await expect(page.locator('.tm-tabrow > .tabs')).toBeHidden();
   // Drawn as the rest of the system is, whatever the bar's own styles say.
   await expect(page.locator('.tm-tabbar svg').first()).toHaveCSS('stroke-width', '1.5px');
   const bar = page.getByRole('tablist', { name: 'Event sections' });
@@ -3379,7 +3381,7 @@ test.describe('on a phone held sideways', () => {
     await page.setViewportSize({ width: 667, height: 375 });
     await mockConsole(page, event(8, 1, true), settingsOf({ decklists: 'open' }));
     await page.goto(`/host/${CODE}?lang=es`);
-    const tabs = page.locator('.tm-console > .tabs');
+    const tabs = page.locator('.tm-tabrow > .tabs');
     await expect(tabs.getByRole('tab')).toHaveCount(6);
     const squeezed = await tabs
       .getByRole('tab')
@@ -3410,7 +3412,7 @@ test.describe('on a 640px phone held sideways', () => {
 
 test('staff add a minute, or type the time left and see the change before it is sent', async ({ page }) => {
   const sent = await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}));
-  const clock = page.locator('.tm-console-hero').getByRole('group', { name: 'Round clock' });
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
   await expect(clock.getByRole('button', { name: 'Add five minutes' })).toHaveCount(0);
   await clock.getByRole('button', { name: 'Add a minute' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ type: 'adjustClock', pod: 'masters', seconds: 60 });
@@ -3584,7 +3586,7 @@ test('the plain reports are accepted in one go, each table named first, a disput
     ]);
 });
 
-test('the head names whose clock it runs only where the event pairs more than one pod', async ({ page }) => {
+test('the round clock names its pod only where the event pairs more than one', async ({ page }) => {
   const adds: Command[] = Array.from({ length: 12 }, (_, i) => ({
     type: 'addPlayer',
     player: { firstName: `Player${i + 1}`, lastName: 'Test', birthDate: i < 6 ? '02/27/2016' : '02/27/1990' }
@@ -3592,10 +3594,28 @@ test('the head names whose clock it runs only where the event pairs more than on
   const t = runCommands(emptyTournament({ name: 'Two Pods' }), ...adds, { type: 'pairRound', pod: 'senior-masters' });
   expect(t.pods).toHaveLength(2);
   await mockConsole(page, t, settingsOf({}));
-  const caption = page.locator('.tm-console-steps .tm-clock-caption');
+  const caption = page.locator('.tm-tab-clock .tm-clock-caption');
   await expect(caption).not.toBeEmpty();
   const name = await caption.textContent();
-  await expect(page.locator('.tm-console-steps').getByRole('group', { name: `${name} round clock` })).toBeVisible();
+  await expect(page.locator('.tm-tab-clock').getByRole('group', { name: `${name} round clock` })).toBeVisible();
+});
+
+test('the open tab stays in view as the clock beside the tabs grows', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}));
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+  const strip = page.locator('.tm-tabrow > .tabs');
+  await expect(strip).not.toHaveClass(/fade-r/);
+  // A paused clock with a long pod name, or longer tab names, leaves the strip less room than its tabs.
+  await page.addStyleTag({ content: '.tm-tab-clock { min-width: 700px; }' });
+  await expect(strip).toHaveClass(/fade-l/);
+  await expect(strip).not.toHaveClass(/fade-r/);
+  // Scrolled back by hand, the strip stays put as it widens again.
+  await strip.evaluate(nav => nav.scrollTo({ left: 0 }));
+  await page.addStyleTag({ content: '.tm-tab-clock { min-width: 660px; }' });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(await strip.evaluate(nav => nav.scrollLeft)).toBe(0);
 });
 
 test('check-in fills half an hour before the start, moves with it, and is refused once after it', async ({ page }) => {

@@ -27,7 +27,7 @@ import {
   roundComplete
 } from '../../../shared/tournament/rounds';
 
-import type { Pod } from '../../../shared/tournament/types';
+import type { Pod, Round } from '../../../shared/tournament/types';
 import { notCheckedIn, openMarks } from '../../../shared/tournament/checkins';
 import { Segmented } from '@ciphermaniac/design/components/Segmented';
 import { TabPanel, Tabs } from '@ciphermaniac/design/components/Tabs';
@@ -192,6 +192,33 @@ function firstRoundBlock(manage: Manage, active: number): string | null {
   return openChecks(manage);
 }
 
+/**
+ * Keeps the open tab clear of the strip's fade (its scroll padding) as the clock beside the tabs grows
+ * (paused, a pod's name, its time setter) and the strip, short of room, scrolls. The strip shows a tab
+ * only as it opens. Only a narrowing strip moves, so one widening leaves a hand scroll where it was.
+ */
+function keepOpenTab(row: HTMLElement) {
+  let last = Infinity;
+  const watch = new ResizeObserver(([entry]) => {
+    const strip = entry?.target as HTMLElement;
+    const tab = strip.querySelector('.active')?.getBoundingClientRect().right ?? 0;
+    const over = tab - strip.getBoundingClientRect().right + 36;
+    if (strip.clientWidth < last && over > 0) {
+      strip.scrollLeft += over;
+    }
+    // A hidden row (a phone's) measures 0, and showing it again is a narrowing from nothing.
+    last = strip.clientWidth || Infinity;
+  });
+  onMount(() => watch.observe(row.firstElementChild as Element));
+  onCleanup(() => watch.disconnect());
+}
+
+/** The round whose clock the console runs: the pod's latest, until it is finished or crowns a champion. */
+function clockRound(progress: PodProgress, finished: boolean): Round | null {
+  const { round } = progress;
+  return round && round.status !== 'finished' && !progress.champion && !finished ? round : null;
+}
+
 /** Where the event pairs more than one pod, the step names the one it pairs: the pod picked under the tabs. */
 function forPod(step: NextStep, pod: Pod | undefined, pods: number): NextStep {
   return 'label' in step && pod?.rounds.length && pods > 1
@@ -206,9 +233,17 @@ function forPod(step: NextStep, pod: Pod | undefined, pods: number): NextStep {
  * does not have yet to write into it, or the file to reconnect (see
  * TomSyncPanel).
  */
-function Hero(props: { state: ManageState; manage: Manage; pod: Pod | undefined; tom: TomLink | null }) {
+function Hero(props: {
+  state: ManageState;
+  manage: Manage;
+  pod: Pod | undefined;
+  progress: PodProgress;
+  /** The round whose clock the head shows, which only a phone draws (wider screens, the tab row's). */
+  clock: Round | null;
+  tom: TomLink | null;
+}) {
   const finished = () => props.manage.settings.finished;
-  const progress = createMemo(() => (props.pod ? podProgress(props.pod, props.manage.pending) : NO_PROGRESS));
+  const progress = () => props.progress;
   const waiting = () =>
     props.manage.mode === 'swiss' && props.pod ? unseated(props.manage.tournament, props.pod).length : 0;
   const active = () => (props.pod ? activeIds(props.manage.tournament, props.pod).length : 0);
@@ -233,11 +268,6 @@ function Hero(props: { state: ManageState; manage: Manage; pod: Pod | undefined;
     // A console that cannot reach the site says so, rather than showing an old round as the current one.
     const stale = props.state.loadError() ? [t('not updating')] : [];
     return [roundStatus(progress(), finished(), rounds), ...extra, ...stale].join(' · ');
-  };
-  /** The round whose clock the head runs: the pod's latest, until it is finished or crowns a champion. */
-  const clockRound = () => {
-    const { round } = progress();
-    return round && round.status !== 'finished' && !progress().champion && !finished() ? round : null;
   };
   const step = createMemo(() =>
     props.tom
@@ -357,7 +387,7 @@ function Hero(props: { state: ManageState; manage: Manage; pod: Pod | undefined;
           </div>
         </div>
         <div class='tm-console-steps'>
-          <Show when={props.pod && clockRound()}>
+          <Show when={props.pod && props.clock}>
             {round => <ClockControls state={props.state} pod={props.pod as Pod} round={round()} class='is-large' />}
           </Show>
           <DropAsk state={props.state} manage={props.manage} pod={props.pod} />
@@ -517,6 +547,11 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
           onSynced: async answer => (answer ? props.state.take(answer) : props.state.load())
         })
       : null;
+  const progress = createMemo(() => {
+    const p = pod();
+    return p ? podProgress(p, props.manage.pending) : NO_PROGRESS;
+  });
+  const clock = () => clockRound(progress(), props.manage.settings.finished);
   // A round or cut paired from the head opens its pairings, wherever the console was, unless the organizer has left it.
   let open = true;
   onCleanup(() => (open = false));
@@ -544,9 +579,19 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
         <p class='muted'>{t('Read only. You’re not on this event’s staff.')}</p>
       </Show>
       <fieldset class='tm-readonly' disabled={watching}>
-        <Hero state={heroState} manage={props.manage} pod={pod()} tom={tom} />
+        <Hero state={heroState} manage={props.manage} pod={pod()} progress={progress()} clock={clock()} tom={tom} />
       </fieldset>
-      <Tabs id='console' options={wideTabs()} selected={tab()} onSelect={setTab} ariaLabel={t('Event sections')} />
+      {/* The round's clock ends the tab row. A phone hides the row and shows the head's clock instead. */}
+      <div class='tm-tabrow' ref={keepOpenTab}>
+        <Tabs id='console' options={wideTabs()} selected={tab()} onSelect={setTab} ariaLabel={t('Event sections')} />
+        <Show when={pod() && clock()}>
+          {round => (
+            <fieldset class='tm-readonly tm-tab-clock' disabled={watching}>
+              <ClockControls state={props.state} pod={pod() as Pod} round={round()} />
+            </fieldset>
+          )}
+        </Show>
+      </div>
       {/* A phone's tabs, in a bar along the bottom of the screen as the dashboard's are. */}
       <TabBar
         id='console-bar'
