@@ -5,7 +5,7 @@
 
 import { divisionLookup } from './divisions.js';
 import type { Pairing, PairingHistory } from './pairing.js';
-import { matchPoints, tallySwiss } from './standings.js';
+import { bracketMatches, eliminationResult, matchPoints, tallySwiss } from './standings.js';
 import { eventTypeOf, recommendedStructure } from './structure.js';
 import {
   type Division,
@@ -177,6 +177,16 @@ export function playerPod(tournament: Tournament, playerId: string): Pod | undef
     return view ? withSwiss(tournament, view) : { ...swiss, rounds: swiss.rounds.filter(r => r.kind === 'swiss') };
   }
   return swiss && cut ? { ...swiss, rounds: [...swiss.rounds, ...cut.rounds] } : (swiss ?? cut);
+}
+
+/** TOM's single elimination (root type 1), as its rounds show it: a pod outside a top cut that opens with one. */
+export const singleElim = (pod: Pod): boolean => pod.rounds[0]?.kind === 'elimination' && !pod.cutOf;
+
+/** SPEC 3.9: a single-elimination pod still short of a winner in its scheduled final, round ceil(log2(players)). */
+export function finalUndecided(tournament: Tournament, pod: Pod): boolean {
+  const last = pod.rounds.at(-1);
+  const final = last && last.number >= Math.ceil(Math.log2(tournament.players.length)) ? bracketMatches(pod, last) : [];
+  return singleElim(pod) && !(final.length === 1 && eliminationResult(final[0]!));
 }
 
 /** Whether TOM had finalized the file this came from: its root stage is 5. */

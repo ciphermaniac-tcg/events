@@ -3007,6 +3007,95 @@ test('the sweep finishes a resolved final but waits for a pending third-place ma
   assert.deepEqual((await sweep()).json.ended, [code]);
 });
 
+/** Every round of a single-elimination event, all decided, by its pairs of players; p1 wins. */
+const eliminationRounds = (rounds: string[][][]): Round[] =>
+  rounds.map((pairs, i) => ({
+    number: i + 1,
+    kind: 'elimination',
+    status: 'finished',
+    timeLeft: 0,
+    pairTime: '',
+    startTime: '',
+    clockStartedAt: null,
+    matches: pairs.map(([p1, p2], table) => ({ table: table + 1, p1: p1!, p2: p2!, outcome: 'p1', timestamp: '' }))
+  }));
+
+(
+  [
+    [
+      'ends once its final has a winner',
+      4,
+      [
+        [
+          ['1', '4'],
+          ['3', '2']
+        ],
+        [['1', '3']]
+      ],
+      'ended'
+    ],
+    [
+      'waits on a final still to play after its semifinals',
+      4,
+      [
+        [
+          ['1', '4'],
+          ['3', '2']
+        ]
+      ],
+      'idle'
+    ],
+    // Five registered schedule three rounds: a late entrant's forced loss can leave one match a round early.
+    [
+      'waits on its scheduled final, round ceil(log2 players)',
+      5,
+      [
+        [
+          ['1', '4'],
+          ['3', '2']
+        ],
+        [['1', '3']]
+      ],
+      'idle'
+    ]
+  ] as const
+).forEach(([name, count, rounds, outcome]) => {
+  test(`the sweep's single-elimination event ${name}`, async () => {
+    const owner = await signIn('Organizer', 'organizer');
+    const code = await newSwiss(owner);
+    const db = env.TOURNAMENT_DB as ReturnType<typeof sqliteD1>;
+    const row = await loadTournament(db, code);
+    assert.ok(row);
+    const ids = ['1', '2', '3', '4', '5'].slice(0, count);
+    const tournament: Tournament = {
+      ...row.tournament,
+      players: ids.map(id => ({
+        id,
+        firstName: 'Fake',
+        lastName: id,
+        birthDate: '02/27/1990',
+        droppedAfter: null,
+        created: '',
+        modified: ''
+      })),
+      pods: [
+        {
+          category: 'mixed',
+          playerIds: ids,
+          cut: 0,
+          playoff3rd4th: false,
+          startingTable: 1,
+          rounds: eliminationRounds(rounds.map(pairs => pairs.map(pair => [...pair])))
+        }
+      ]
+    };
+    db.raw.prepare('UPDATE tournaments SET state = ? WHERE code = ?').run(JSON.stringify(tournament), code);
+    age(code, 3 * HOUR);
+    const swept = (await sweep()).json;
+    assert.deepEqual([swept.ended, swept.idle], outcome === 'ended' ? [[code], []] : [[], [code]]);
+  });
+});
+
 (
   [
     'unpaired division',

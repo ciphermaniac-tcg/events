@@ -7,7 +7,14 @@
  */
 
 import { divisionLookup } from '../../../shared/tournament/divisions.js';
-import { attendees, cutPodsOf, roundComplete, swissAttendance } from '../../../shared/tournament/rounds.js';
+import {
+  attendees,
+  cutPodsOf,
+  finalUndecided,
+  roundComplete,
+  singleElim,
+  swissAttendance
+} from '../../../shared/tournament/rounds.js';
 import { bracketMatches, eliminationResult } from '../../../shared/tournament/standings.js';
 import { eventTypeOf, recommendedStructure } from '../../../shared/tournament/structure.js';
 import { DIVISIONS, isDivision, type Pod, type Round } from '../../../shared/tournament/types.js';
@@ -75,6 +82,10 @@ function stagesComplete(row: TournamentRow, pod: Pod): boolean {
   }
   if (pod.cutOf) {
     return cutComplete(pod);
+  }
+  // A single-elimination event has no Swiss rounds to count: it is over once its scheduled final has a winner.
+  if (singleElim(pod)) {
+    return !finalUndecided(row.tournament, pod);
   }
   const planned = recommendedStructure(swissAttendance(pod), eventTypeOf(row.tournament));
   const swiss = pod.rounds.filter(round => round.kind === 'swiss');
