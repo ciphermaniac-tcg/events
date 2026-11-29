@@ -334,6 +334,18 @@ impl Watch {
             .map(|name| name.to_string_lossy().into_owned())
     }
 
+    /// What a look at TOM saw. A TOM that is no longer running has no file:
+    /// the one it had is a new source once TOM opens it again, so a question
+    /// refused about it comes back. A running TOM too busy to answer keeps
+    /// the file it had.
+    fn saw(&mut self, running: bool, answering: bool, path: Option<&Path>) {
+        if !running {
+            self.file = None;
+        } else if answering {
+            self.forget_unless(path);
+        }
+    }
+
     /// The path of the file TOM has open, when it is still `source`.
     fn path(&self, source: u32) -> Option<PathBuf> {
         self.file
@@ -587,9 +599,7 @@ impl Shared {
         let path = status.and_then(|status| status.file);
         let mut watch = locked(&self.watch);
         let launch = watch.keeper.look(running, answering, Instant::now());
-        if answering {
-            watch.forget_unless(path.as_deref());
-        }
+        watch.saw(running, answering, path.as_deref());
         let last = watch
             .file
             .as_ref()
@@ -859,15 +869,50 @@ pub async fn tom_confirm_event(
     // A yes counts only for the file asked about: TOM may have closed it, or
     // opened another, while the person was asked. TOM is asked what it has
     // open now, rather than trusting the app's last look at it.
-    let now = tom.run(|_, bridge| bridge.status()).await?;
-    Ok(shared.on() && answer_holds(&now, asked.as_deref(), locked(&shared.watch).still(source)))
+    let (running, now) = tom.run(|_, bridge| late_look(bridge)).await?;
+    let still = locked(&shared.watch).still(source);
+    Ok(shared.on() && holds_late(running, &now, asked.as_deref(), still))
 }
 
 /// Whether a yes about the file at `asked` holds: TOM still has that file
 /// open as it answers now, with no other opened since (`still`, the app's
-/// own count of TOM's files); or, while TOM can't say, by that count alone.
+/// own count of TOM's files). A TOM that has quit can't, so it never holds.
 fn answer_holds(now: &Status, asked: Option<&Path>, still: bool) -> bool {
-    still && (!now.answering || (asked.is_some() && now.file.as_deref() == asked))
+    still && now.answering && asked.is_some() && now.file.as_deref() == asked
+}
+
+/// The same, as long as TOM is still running once it has answered (or not),
+/// and while it is too busy to say, by the app's own count alone.
+fn holds_late(running: bool, now: &Status, asked: Option<&Path>, still: bool) -> bool {
+    running
+        && (if now.answering {
+            answer_holds(now, asked, still)
+        } else {
+            still
+        })
+}
+
+/// What TOM has open, then whether it is still running: in that order, so
+/// TOM quitting at any point before the answer is weighed reads as gone,
+/// even while its reply was on the way.
+fn late_look(tom: &mut impl TomLook) -> (bool, Status) {
+    let now = tom.status();
+    (tom.launched(), now)
+}
+
+/// The two things a late answer asks of TOM's bridge.
+trait TomLook {
+    fn launched(&mut self) -> bool;
+    fn status(&mut self) -> Status;
+}
+
+impl TomLook for Bridge {
+    fn launched(&mut self) -> bool {
+        Bridge::launched(self)
+    }
+    fn status(&mut self) -> Status {
+        Bridge::status(self)
+    }
 }
 
 #[tauri::command]
@@ -1060,8 +1105,8 @@ fn show_menu<R: Runtime>(app: &AppHandle<R>, on: bool) {
 mod tests {
     use super::{
         Bridge, CLOSED, Followed, Keeper, Mutex, Path, PathBuf, Phase, QUITTING, RETRY_GAP,
-        SAVE_AFTER, SAVE_TRIES, STARTUP, Shared, Status, TRIES, Unsaved, Watch, answer_holds,
-        locked, read_tdf,
+        SAVE_AFTER, SAVE_TRIES, STARTUP, Shared, Status, TRIES, TomLook, Unsaved, Watch,
+        answer_holds, holds_late, late_look, locked, read_tdf,
     };
     use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
@@ -1211,11 +1256,79 @@ mod tests {
             !answer_holds(&now(None), Some(&asked), true),
             "TOM closed the file since the app last looked"
         );
-        assert!(
-            answer_holds(&Status::default(), Some(&asked), true),
-            "TOM can't say: the app's last look decides"
-        );
         assert!(!answer_holds(&Status::default(), Some(&asked), false));
+    }
+
+    /// A TOM that quits while its reply is on the way.
+    struct Quitting {
+        quit: bool,
+    }
+
+    impl TomLook for Quitting {
+        fn launched(&mut self) -> bool {
+            !self.quit
+        }
+        fn status(&mut self) -> Status {
+            self.quit = true;
+            Status {
+                answering: false,
+                file: None,
+            }
+        }
+    }
+
+    #[test]
+    fn a_tom_that_quits_during_the_late_look_reads_as_gone() {
+        let asked = PathBuf::from("/Users/organizer/TOM/Cup.tdf");
+        let (running, now) = late_look(&mut Quitting { quit: false });
+        assert!(!running, "TOM is asked whether it runs after its reply");
+        assert!(!holds_late(running, &now, Some(&asked), true));
+        let live = Status {
+            answering: true,
+            file: Some(asked.clone()),
+        };
+        assert!(
+            !holds_late(false, &live, Some(&asked), true),
+            "TOM quit after naming the file: still gone"
+        );
+    }
+
+    #[test]
+    fn a_tom_that_stopped_and_opened_the_file_again_asks_about_it_again() {
+        let path = PathBuf::from("/Users/organizer/TOM/Cup.tdf");
+        let read = || Followed {
+            path: path.clone(),
+            stamp: (5, 10),
+            modified: 5,
+            text: Some("<tournament/>".into()),
+        };
+        let mut watch = Watch::default();
+        watch.take(read());
+        let refused = watch.source;
+        watch.saw(true, false, None);
+        assert!(watch.still(refused), "busy, not gone: the file stays");
+        watch.saw(false, false, None);
+        assert!(!watch.still(refused), "TOM stopped");
+        watch.take(read());
+        assert_ne!(
+            watch.source, refused,
+            "the same file in a new TOM is a new source, asked about again"
+        );
+    }
+
+    #[test]
+    fn a_late_answer_from_a_tom_that_has_quit_never_holds() {
+        let asked = PathBuf::from("/Users/organizer/TOM/Cup.tdf");
+        assert!(
+            !answer_holds(&Status::default(), Some(&asked), true),
+            "TOM quit while the person was asked: the app's last look of it doesn't count"
+        );
+        assert!(!holds_late(false, &Status::default(), Some(&asked), true));
+        assert!(
+            holds_late(true, &Status::default(), Some(&asked), true),
+            "TOM running but too busy to say: the app's last look decides"
+        );
+        assert!(!holds_late(true, &Status::default(), Some(&asked), false));
     }
 
     #[test]
