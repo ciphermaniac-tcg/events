@@ -49,7 +49,7 @@ let env: TournamentEnv;
 let objects: Map<string, string>;
 /** The event locator's league files, as the main site serves them. */
 let mainSite: MainSiteData;
-const { hit, signIn } = apiCalls(() => env);
+const { hit, signIn, unsanction } = apiCalls(() => env);
 const { newEvent, settle, storeOf } = eventCalls(hit);
 
 /** This site's data bucket in memory: what the functions publish. */
@@ -712,9 +712,10 @@ test('a store lists its ended events latest first, with players and winners name
   const manager = await signIn('Manager', 'organizer');
   const store = (await storeOf(manager))!;
   const codes: string[] = [];
-  for (const body of [{ name: 'Cup' }, { name: 'Night', settings: { sanctioned: false } }, { name: 'Open' }]) {
-    codes.push((await create(manager, { store, ...body })).json.code as string);
+  for (const name of ['Cup', 'Night', 'Open']) {
+    codes.push((await create(manager, { store, name })).json.code as string);
   }
+  unsanction(codes[1]!);
   const player = (id: string, firstName: string, lastName: string) => ({ id, firstName, lastName, birthDate: '' });
   const finish = (code: string, startDate: string, players: object[], winner: string, startsAt = '') => {
     raw()

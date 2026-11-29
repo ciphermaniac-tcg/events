@@ -81,7 +81,6 @@ export function runAgainFields(event: Pick<Manage, 'tournament' | 'settings' | '
   return {
     name: info.name,
     runAs: event.store,
-    sanctioned: settings.sanctioned,
     format: settings.format,
     timeZone: settings.timeZone,
     venue: settings.venue,

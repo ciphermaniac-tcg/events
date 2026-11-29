@@ -4,8 +4,8 @@
  * POST /api/tournaments — starts one: a Swiss event from the setup's answers,
  * or a TOM-run event from the tournament its .tdf was parsed into in the
  * browser. Either may carry the settings it starts with. With { store } the
- * store runs it: any of its Managers or Staff may start one, sanctioned or
- * not, from TOM or not, twenty in a day. Without, it is the account's own,
+ * store runs it: any of its Managers or Staff may start one, always
+ * sanctioned, from TOM or not, twenty in a day. Without, it is the account's own,
  * which only a Community organizer or an Admin starts: never sanctioned,
  * never from TOM, and for a Community organizer one per date and three in a
  * day, deleted ones counting (shared/tournament/limits.ts). The date is the
@@ -280,7 +280,8 @@ function unsanctionedStoreEvent(user: User, read: NewEvent, place: StorePlace, s
 
 /**
  * A store's event: the asker must belong to the store, the store must be
- * active, and a sanction ID it names must be one its league lists.
+ * active, the event sanctioned (an unsanctioned one is a Community
+ * organizer's own), and a sanction ID it names must be one its league lists.
  */
 async function storeEvent(where: Where, user: User, read: NewEvent, storeId: string): Promise<Running> {
   const { db, bucket } = where;
@@ -300,6 +301,9 @@ async function storeEvent(where: Where, user: User, read: NewEvent, storeId: str
   }
   if (!place.league_id) {
     return unsanctionedStoreEvent(user, read, place, storeId);
+  }
+  if (!read.settings.sanctioned) {
+    return jsonError('A store runs sanctioned events only', 403);
   }
   if (read.sanctionId && !(await listedFor(bucket, place.league_id, read.sanctionId))) {
     return jsonError('That sanction ID is not one pokemon.com lists for your league', 400);

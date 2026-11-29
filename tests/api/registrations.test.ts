@@ -21,7 +21,7 @@ import { apiSuite, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { countingTrips, racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
 
-const { env, hit, signIn } = apiSuite();
+const { env, hit, signIn, unsanction } = apiSuite();
 const { newEvent, newSwiss, send, settle } = eventCalls(hit);
 
 afterEach(() => {
@@ -45,7 +45,8 @@ const rosterOf = async (code: string, cookie: string) =>
 async function casualEvent() {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { decklists: 'open', sanctioned: false });
+  unsanction(code);
+  await settle(code, owner, { decklists: 'open' });
   return { owner, code };
 }
 

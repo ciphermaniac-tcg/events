@@ -120,18 +120,15 @@ const listing = (kind: Listing['kind'], time = '11:00'): Listing => ({
   time
 });
 
-test('a Cup or Challenge listing fills a sanctioned event of its kind; others carry the ID unsanctioned', () => {
+test('a listing fills an event of its kind, with its sanction ID', () => {
   assert.deepEqual(listingFill(listing('cup')), {
     name: 'Combat Power League Cup',
     startsAt: '2026-10-11T11:00',
     sanctionId: '26-10-007710',
-    sanctioned: true,
     eventType: 'cup'
   });
   assert.equal(listingFill(listing('challenge')).eventType, 'challenge');
-  assert.equal(listingFill(listing('prerelease')).sanctioned, false);
   assert.equal(listingFill(listing('prerelease')).eventType, 'prerelease');
-  assert.equal(listingFill(listing('local')).sanctioned, false);
   assert.equal(listingFill(listing('local')).eventType, 'local');
   assert.equal(listingFill(listing('cup', '')).startsAt, '');
 });

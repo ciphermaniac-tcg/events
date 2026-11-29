@@ -129,10 +129,10 @@ test('Run again takes an event’s answers but never its date, times or sanction
   };
   const fields = runAgainFields({ tournament, settings, store: 'store-1' });
   assert.deepEqual(
-    [fields.name, fields.runAs, fields.sanctioned, fields.format, fields.roundTime, fields.eventType],
-    ['Friday League', 'store-1', true, 'Expanded', '35', 'local']
+    [fields.name, fields.runAs, fields.format, fields.roundTime, fields.eventType],
+    ['Friday League', 'store-1', 'Expanded', '35', 'local']
   );
-  for (const key of ['startsAt', 'checkInAt', 'sanctionId', 'listing']) {
+  for (const key of ['startsAt', 'checkInAt', 'sanctionId', 'listing', 'sanctioned']) {
     assert.equal(key in fields, false, key);
   }
   const key = setupDraftKey('account', 'swiss');

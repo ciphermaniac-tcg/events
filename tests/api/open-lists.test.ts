@@ -15,7 +15,7 @@ import { apiSuite, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { sqliteD1 } from '../__utils__/sqliteD1.ts';
 
-const { env, hit, signIn } = apiSuite();
+const { env, hit, signIn, unsanction } = apiSuite();
 const { newSwiss, send, addPlayers, settle } = eventCalls(hit);
 
 const NIA = { popId: '4242', firstName: 'Nia', lastName: 'Okafor', birthDate: '02/27/2001' };
@@ -162,9 +162,9 @@ test('a list whose cards went as the event ended reads as none', async () => {
   assert.deepEqual((await read(code, await keyOf(code, 'Nia'))).json, { list: null });
 });
 
-test('a list sent before staff turned sanctioning off still reads', async () => {
+test('a list sent before its event was left unsanctioned still reads', async () => {
   const { owner, code } = await eventWithLists(true);
   await pair(code, owner);
-  assert.equal((await settle(code, owner, { sanctioned: false })).status, 200);
+  unsanction(code);
   assert.deepEqual((await read(code, await keyOf(code, 'Nia'))).json.list, { mode: 'digital', deck: DECK });
 });

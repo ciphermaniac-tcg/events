@@ -4,8 +4,9 @@
  * opening its lists to everyone, is the organizer's call alone: a staff
  * member could otherwise reveal every player's deck mid-event and hide them
  * again. Only the event of a store with a league becomes sanctioned, and a
- * Community organizer's event moved to another date takes that date only
- * while they hold no other event on it.
+ * store's event, once sanctioned, stays so. A Community organizer's event
+ * moved to another date takes that date only while they hold no other event
+ * on it.
  */
 
 import {
@@ -57,24 +58,39 @@ async function maySanction(db: D1Like, row: TournamentRow, change: unknown): Pro
   return Boolean(store?.league_id);
 }
 
-/** The settings `change` makes of the row's, or why it cannot make them. */
-function changedSettings(change: unknown, row: TournamentRow, sanctionable: boolean): TournamentSettings | string {
-  const next = readSettings(change, row.settings);
-  if (!next) {
-    return msg('Not a settings change');
+/** Why `next` cannot change whether the row's event is sanctioned; null when it can, or leaves it as it is. */
+function sanctioningRefusal(row: TournamentRow, next: TournamentSettings, sanctionable: boolean): string | null {
+  if (next.sanctioned === row.settings.sanctioned) {
+    return null;
+  }
+  if (!next.sanctioned) {
+    return row.storeId === null ? null : msg('A store runs sanctioned events only');
   }
   // Once play starts, players can't be asked for what a sanctioned event seats them by.
-  const unseated = next.sanctioned && !row.settings.sanctioned ? unsanctionedPlayer(row.tournament) : undefined;
+  const unseated = unsanctionedPlayer(row.tournament);
   if (unseated) {
     return msgf(
       'Once round 1 is paired, an event is sanctioned only when every player has a Player ID and birth year. {name} is missing one.',
       { name: playerName(unseated) }
     );
   }
-  if (next.sanctioned && !row.settings.sanctioned && !sanctionable) {
-    return row.storeId === null
-      ? msg('Only a store runs sanctioned events')
-      : msg('An unsanctioned store runs unsanctioned events only');
+  if (sanctionable) {
+    return null;
+  }
+  return row.storeId === null
+    ? msg('Only a store runs sanctioned events')
+    : msg('An unsanctioned store runs unsanctioned events only');
+}
+
+/** The settings `change` makes of the row's, or why it cannot make them. */
+function changedSettings(change: unknown, row: TournamentRow, sanctionable: boolean): TournamentSettings | string {
+  const next = readSettings(change, row.settings);
+  if (!next) {
+    return msg('Not a settings change');
+  }
+  const refused = sanctioningRefusal(row, next, sanctionable);
+  if (refused) {
+    return refused;
   }
   const invalid =
     row.mode === 'swiss' ? sanctionedSettingsError(change as object, row.settings, next, row.tournament.info) : null;

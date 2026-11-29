@@ -807,7 +807,7 @@ test('the sign-in page sends someone already signed in on to where they came fro
   await expect(page).toHaveURL(/:\d+\/$/);
 });
 
-test('sanctioned setup requires Play! Tools confirmation; local setup skips it @mobile', async ({ page }) => {
+test('a store’s setup, a Local’s too, requires Play! Tools confirmation @mobile', async ({ page }) => {
   const submissions = await mockOrganizer(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Start an event' }).click();
@@ -821,11 +821,9 @@ test('sanctioned setup requires Play! Tools confirmation; local setup skips it @
   // A store that sanctions starts at a League Cup, which always is sanctioned.
   await expect(page.getByRole('combobox', { name: 'Event type', exact: true })).toHaveValue('cup');
   await expect(confirmation).not.toBeChecked();
+  // A store's event is always sanctioned: a Local asks for Play! Tools too, and nothing asks about sanctioning.
   await page.getByRole('combobox', { name: 'Event type', exact: true }).selectOption('local');
-  await expect(create).toBeEnabled();
-  await expect(confirmation).toHaveCount(0);
-  const sanctioned = page.getByRole('checkbox', { name: 'Sanctioned', exact: true });
-  await sanctioned.check();
+  await expect(page.getByRole('checkbox', { name: 'Sanctioned', exact: true })).toHaveCount(0);
   await expect(confirmation).not.toBeChecked();
   // Pressed unconfirmed, the browser points at the box.
   await create.click();
@@ -848,12 +846,7 @@ test('sanctioned setup requires Play! Tools confirmation; local setup skips it @
   await expect(reason).toHaveCount(0);
   await confirmation.uncheck();
   await expect(reason).toBeVisible();
-  await sanctioned.uncheck();
-  await expect(confirmation).toHaveCount(0);
-  await expect(create).toBeEnabled();
-  // A League Cup is always sanctioned, so it is not asked.
   await page.getByRole('combobox', { name: 'Event type', exact: true }).selectOption('cup');
-  await expect(sanctioned).toHaveCount(0);
   await confirmation.check();
   await create.click();
   await expect(page.locator('.tm-error')).toHaveText('Fixture submission');
@@ -881,6 +874,7 @@ for (const [eventType, label] of [
     const kinds = page.getByRole('combobox', { name: 'Event type', exact: true });
     await kinds.selectOption({ label });
     await expect(kinds).toHaveValue(eventType);
+    await page.getByRole('checkbox', { name: 'I’ve created this event in Play! Tools' }).check();
     await page.getByRole('button', { name: 'Create event' }).click();
     await expect(page.locator('.tm-error')).toHaveText('Fixture submission');
     // Brought into view, a field lands clear of the sticky head bar.
@@ -949,8 +943,9 @@ test('a sanctioned setup asks who pairs: TOM goes on from its file, and Cipherma
     'aria-checked',
     'true'
   );
+  // A store's Local is sanctioned too, so it still asks who pairs.
   await page.getByRole('combobox', { name: 'Event type', exact: true }).selectOption('local');
-  await expect(pairing).toHaveCount(0);
+  await expect(pairing).toBeVisible();
 });
 
 test('a sanctioned setup narrowed past where TOM runs goes back to pairing here', async ({ page }) => {
@@ -2063,6 +2058,7 @@ test('setup recovers after cancel and reload @mobile', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Event name' })).toHaveValue('Recovered setup');
   await expect(page.locator('#setup-starts')).toHaveValue('2026-10-18T12:00');
   await expect(page.locator('#setup-fee')).toHaveValue('12.5');
+  await page.getByRole('checkbox', { name: 'I’ve created this event in Play! Tools' }).check();
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page.locator('.tm-error')).toHaveText('Fixture submission');
   expect(submissions).toEqual([
@@ -2083,6 +2079,7 @@ test('setup offers each set’s Prerelease as a format', async ({ page }) => {
   const format = page.locator('#setup-format');
   await expect(format.locator('optgroup[label="Prerelease"] option').first()).toHaveText('Delta Reign Prerelease');
   await format.selectOption('Delta Reign Prerelease');
+  await page.getByRole('checkbox', { name: 'I’ve created this event in Play! Tools' }).check();
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page.locator('.tm-error')).toHaveText('Fixture submission');
   expect(submissions).toMatchObject([{ settings: { format: 'Delta Reign Prerelease' } }]);
@@ -2140,6 +2137,7 @@ test('successful creation clears the setup draft', async ({ page }) => {
   await page.getByRole('button', { name: 'Start an event' }).click();
   await page.getByRole('textbox', { name: 'Event name' }).fill('Created event');
   await page.getByRole('combobox', { name: 'Event type', exact: true }).selectOption('local');
+  await page.getByRole('checkbox', { name: 'I’ve created this event in Play! Tools' }).check();
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page).toHaveURL(new RegExp(`/host/${CODE}`));
   await page.goto('/');

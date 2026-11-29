@@ -1535,6 +1535,14 @@ test('a save made after leaving Settings and coming back waits for the one still
   await expect.poll(() => sent.saved).toEqual([{ details: 'Doors at nine' }, { playerReporting: true }]);
 });
 
+test('a store’s sanctioned Local offers no Sanctioned box to turn off', async ({ page }) => {
+  const local = runCommands(event(4, 0, false), { type: 'updateInfo', info: { eventType: 'local' } });
+  await mockConsole(page, local, settingsOf({ sanctioned: true }), [], true);
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('combobox', { name: 'Event type', exact: true })).toHaveValue('local');
+  await expect(page.getByRole('checkbox', { name: 'Sanctioned', exact: true })).toHaveCount(0);
+});
+
 test('an unsanctioned store event offers a League Cup once it is sanctioned, and picking one changes its kind alone', async ({
   page
 }) => {
@@ -1543,8 +1551,10 @@ test('an unsanctioned store event offers a League Cup once it is sanctioned, and
   await page.getByRole('tab', { name: 'Settings' }).click();
   const kinds = page.getByRole('combobox', { name: 'Event type', exact: true });
   await expect(kinds.locator('option')).toHaveText(['Local', 'Prerelease']);
-  await page.getByRole('checkbox', { name: 'Sanctioned', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Sanctioned', exact: true }).click();
   await expect.poll(() => sent.saved).toEqual([{ sanctioned: true }]);
+  // Sanctioned now, a store's event cannot be turned back, so the box goes.
+  await expect(page.getByRole('checkbox', { name: 'Sanctioned', exact: true })).toHaveCount(0);
   await expect(kinds.locator('option')).toHaveText(['League Cup', 'League Challenge', 'Local', 'Prerelease']);
   await kinds.selectOption('cup');
   await expect.poll(() => sent.at(-1)).toEqual({ type: 'updateInfo', info: { eventType: 'cup' } });
@@ -2106,12 +2116,12 @@ test('a round clock too wide for a phone puts its actions under the time, every 
 
 test('a 320px phone keeps a store event’s type and Sanctioned inside the Rules box @mobileOnly', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}), [], true);
+  // Left unsanctioned before stores ran sanctioned events alone, so it can still be turned on.
+  const local = runCommands(partlyPlayed(8, 0, 2), { type: 'updateInfo', info: { eventType: 'local' } });
+  await mockConsole(page, local, settingsOf({ sanctioned: false }), [], true);
   await page.getByRole('tablist', { name: 'Event sections' }).getByRole('tab', { name: 'Settings' }).click();
   const kinds = page.getByRole('combobox', { name: 'Event type', exact: true });
-  await expect(kinds.locator('option')).toHaveCount(4);
-  // A Cup is always sanctioned; a Local asks.
-  await kinds.selectOption('local');
+  await expect(kinds.locator('option')).toHaveCount(2);
   await expect(page.getByRole('checkbox', { name: 'Sanctioned', exact: true })).toBeVisible();
   const row = await kinds.evaluate(select => select.closest('.tm-set-row')!.getBoundingClientRect().right);
   const rights = await page

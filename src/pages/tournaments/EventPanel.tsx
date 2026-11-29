@@ -426,15 +426,16 @@ function RegistrationBox(props: { form: SettingsForm; manage: Manage }) {
 
 /**
  * The kind of event and whether it is sanctioned, asked only of a Swiss
- * event: only a store's is sanctioned, though one sanctioned before stores
- * existed can still be turned off. A League Cup or Challenge always is, so
- * they are offered once the event is sanctioned, which the server checks
- * (the store's league, round lengths, players' IDs); picking one then
- * changes the kind alone. One that is a Cup or Challenge already keeps every
- * kind to move to.
+ * event: only a store's is sanctioned, and a store's stays so, so the box
+ * shows for a store's event made unsanctioned before that rule (to turn it
+ * on) and one sanctioned before stores existed (to turn it off). A League
+ * Cup or Challenge always is, so they are offered once the event is
+ * sanctioned, which the server checks (the store's league, round lengths,
+ * players' IDs); picking one then changes the kind alone. One that is a Cup
+ * or Challenge already keeps every kind to move to.
  */
 function EventTypeRow(props: { form: SettingsForm; manage: Manage }) {
-  const asked = () => props.manage.store !== null || props.manage.settings.sanctioned;
+  const asked = () => (props.manage.store === null) === props.manage.settings.sanctioned;
   const types = () =>
     isSanctioned(props.manage) || ALWAYS_SANCTIONED.includes(eventTypeOf(props.manage.tournament))
       ? undefined

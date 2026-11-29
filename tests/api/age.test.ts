@@ -31,7 +31,7 @@ import { migrate } from '../__utils__/migrations.ts';
 import { resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
 
 let env: TournamentEnv;
-const { hit, signIn } = apiCalls(() => env);
+const { hit, signIn, unsanction } = apiCalls(() => env);
 const { newSwiss, send, settle, playerSays } = eventCalls(hit);
 
 beforeEach(() => {
@@ -446,7 +446,8 @@ test('as an event ends, a list goes by the roster’s corrected birth year too, 
 test('an unsanctioned event knows no birth years, so its lists stay as it ends', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false, decklists: 'open' });
+  unsanction(code);
+  await settle(code, owner, { decklists: 'open' });
   const sent = await hit(decklists.onRequestPut as Handler, '/decklists', at(code), {
     method: 'PUT',
     body: {

@@ -1112,15 +1112,23 @@ test('Not listed here keeps what was typed and sends no sanction ID', async ({ p
   const picker = page.getByRole('group', { name: 'On pokemon.com' });
   await picker.getByRole('radio', { name: /Combat Power Locals/ }).check();
   await expect(page.locator('.tm-set-row', { hasText: 'Sanction ID' })).toContainText('Local');
+  // Listed on pokemon.com, a Local is in Play! Tools as a Cup is.
+  await expect(page.getByRole('checkbox', { name: /created this event in Play! Tools/ })).toBeChecked();
   await picker.getByRole('radio', { name: 'Not listed here' }).check();
   await expect(page.locator('.tm-set-row', { hasText: 'Sanction ID' })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: 'Sanctioned', exact: true })).toBeVisible();
+  // A store's event is always sanctioned, so that is not asked either.
+  await expect(page.getByRole('checkbox', { name: 'Sanctioned', exact: true })).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Event type', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Event name' })).toHaveValue('Combat Power Locals');
+  // Not listed, it is the organizer's to confirm.
+  const confirmed = page.getByRole('checkbox', { name: /created this event in Play! Tools/ });
+  await expect(confirmed).not.toBeChecked();
+  await confirmed.check();
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page).toHaveURL(/\/host\/NEW001/);
   const [sent] = sentTo(asks, 'POST', '/api/tournaments') as Record<string, unknown>[];
   expect(sent?.sanctionId).toBeUndefined();
+  expect(sent).toMatchObject({ settings: { sanctioned: true } });
 });
 
 test('an event run under the account’s own name offers no listings', async ({ page }) => {

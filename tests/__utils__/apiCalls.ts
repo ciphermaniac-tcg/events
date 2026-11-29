@@ -115,7 +115,19 @@ export function apiCalls(envOf: () => TournamentEnv) {
       { method: 'PUT', cookie, body: { popId, firstName: 'Pat', lastName: 'Player', birthDate: '02/27/2001' } }
     );
 
-  return { hit, signIn, userOf, saveProfile };
+  /**
+   * Leaves the event at `code` unsanctioned, as only a store's event made
+   * before stores ran sanctioned events alone still is: the functions no
+   * longer make one.
+   */
+  function unsanction(code: string) {
+    const { raw } = envOf().TOURNAMENT_DB as ReturnType<typeof sqliteD1>;
+    raw
+      .prepare("UPDATE tournaments SET settings = json_set(settings, '$.sanctioned', json('false')) WHERE code = ?")
+      .run(code);
+  }
+
+  return { hit, signIn, userOf, saveProfile, unsanction };
 }
 
 /**

@@ -22,7 +22,7 @@ import { apiSuite, type Handler, ORIGIN, request } from '../__utils__/apiCalls.t
 import { eventCalls } from '../__utils__/eventCalls.ts';
 import { racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
 
-const { env, hit, saveProfile, signIn } = apiSuite();
+const { env, hit, saveProfile, signIn, unsanction } = apiSuite();
 const { newEvent, newSwiss, addPlayers, settle, playerSays, send, joinStaff } = eventCalls(hit);
 
 /** Ash and Gary at an unsanctioned event, as staff add them by name. */
@@ -219,11 +219,13 @@ test('wiping event history hides the ended events and unlinks the account there,
   const player = await signIn('Player');
   const { owner, code } = await playedEvent(player);
   await settle(code, owner, { finished: true });
-  const casual = await newEvent(owner, { settings: { sanctioned: false } });
+  const casual = await newEvent(owner);
+  unsanction(casual);
   await addNamed(casual, owner);
   await claim(casual, 'Ketchum', player);
   await settle(casual, owner, { finished: true });
-  const running = await newEvent(owner, { settings: { sanctioned: false } });
+  const running = await newEvent(owner);
+  unsanction(running);
   await addNamed(running, owner);
   await claim(running, 'Oak', player);
   // Made before the wipe, played after it.
@@ -259,7 +261,6 @@ test('wiping organizer history waits for running events, then takes the organize
   const owner = await signIn('Casual', 'community');
   await saveProfile(owner, '7777');
   const code = await newEvent(owner, { name: 'Community Night' });
-  await settle(code, owner, { sanctioned: false });
   await addNamed(code, owner);
   await claim(code, 'Ketchum', player);
   const refused = await wipe(owner, ['organizer']);
@@ -358,7 +359,6 @@ test('deleting removes everything under the account, keeps its finished events f
   const id = await idOf(owner);
   await rename(owner, 'casual.host');
   const code = await newEvent(owner, { name: 'Community Night' });
-  await settle(code, owner, { sanctioned: false });
   await addNamed(code, owner);
   await claim(code, 'Oak', owner);
   await claim(code, 'Ketchum', player);

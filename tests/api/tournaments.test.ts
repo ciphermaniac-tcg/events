@@ -85,7 +85,7 @@ function jsonValues(value: unknown): unknown[] {
   return [value];
 }
 
-const { env, hit, signIn } = apiSuite();
+const { env, hit, signIn, unsanction } = apiSuite();
 const { newEvent, newSwiss, send, addPlayers, settle, playerSays, view, storeOf } = eventCalls(hit);
 
 // No test reaches the real main site for the event locator's league files.
@@ -370,8 +370,9 @@ test('starting an event pairs every pod and the event list counts its rounds', a
 });
 
 test('V27 mode time ranges are accepted at their boundaries and refused outside them', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  const store = await storeOf(owner);
+  // Unsanctioned, so run under an Admin's own name, which holds no daily limit.
+  const owner = await signIn('Admin', 'admin');
+  const store = null;
   const make = (eventType: string, roundTime: number) =>
     hit(
       tournaments.onRequestPost as Handler,
@@ -1034,7 +1035,7 @@ test('every change publishes the public view to R2, and deleting the event remov
     body: { deckVisibility: 'always' }
   });
   assert.deepEqual(bodyOf(objects.get(key)).decks, {}, 'decks shown during the event wait for round 1');
-  await settle(code, owner, { sanctioned: false });
+  unsanction(code);
   assert.equal((await send(code, owner, { type: 'pairRound', pod: 'masters' })).status, 200);
   assert.deepEqual(Object.values(bodyOf(objects.get(key)).decks), ['Gardevoir']);
   await hit(event.onRequestDelete as Handler, '/', at(code), { method: 'DELETE', cookie: owner });
@@ -1171,7 +1172,7 @@ test('a device recovers a reporting seat after its identify response is lost', a
 });
 
 test('an event starts with the settings its setup chose', async () => {
-  const owner = await signIn('Organizer', 'organizer');
+  const owner = await signIn('Admin', 'admin');
   const created = await hit(
     tournaments.onRequestPost as Handler,
     '/api/tournaments',
@@ -1182,7 +1183,7 @@ test('an event starts with the settings its setup chose', async () => {
       body: {
         mode: 'swiss',
         name: 'Friday Locals',
-        store: await storeOf(owner),
+        store: null,
         roundTime: 25,
         settings: {
           sanctioned: false,
@@ -1227,7 +1228,8 @@ test('an event starts with the settings its setup chose', async () => {
 test('an unsanctioned event takes decklists by name and leaves the account’s Player ID alone', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false, decklists: 'open' });
+  unsanction(code);
+  await settle(code, owner, { decklists: 'open' });
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Pat', lastName: 'Player' } });
   const player = await signIn('Player');
   const profile = { popId: '1234567', firstName: 'Pat', lastName: 'Player', birthDate: '02/27/2001' };
@@ -1594,12 +1596,12 @@ test('a sanctioned event admits a player only with a Player ID and birth year, a
 test('an unsanctioned event admits a player by name alone', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false });
+  unsanction(code);
   const added = await send(code, owner, { type: 'addPlayer', player: { firstName: 'Casual', lastName: 'Player' } });
   assert.equal(added.status, 200);
 });
 
-test('a sanctioned event cannot start with rounds under 30 minutes', async () => {
+test('a store’s event starts sanctioned, and never with rounds under 30 minutes', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const store = await storeOf(owner);
   const create = (settings: Record<string, unknown>) =>
@@ -1612,7 +1614,8 @@ test('a sanctioned event cannot start with rounds under 30 minutes', async () =>
   const refused = await create({ sanctioned: true });
   assert.equal(refused.status, 400);
   assert.match(refused.json.error, /at least 30 minutes/);
-  assert.equal((await create({ sanctioned: false })).status, 201);
+  const casual = await create({ sanctioned: false });
+  assert.deepEqual([casual.status, casual.json.error], [403, 'A store runs sanctioned events only']);
 });
 
 test('a sanctioned event cannot cap its Swiss rounds under three, and says why', async () => {
@@ -1652,7 +1655,8 @@ test('a report for the match a stale page showed does not land on the next round
 test('an unsanctioned event finds players by last name, asking for a first name when two share it', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false, playerReporting: true });
+  unsanction(code);
+  await settle(code, owner, { playerReporting: true });
   for (const [firstName, lastName] of [
     ['Gary', 'Oak'],
     ['Daisy', 'Oak'],
@@ -1684,10 +1688,11 @@ test('at a TOM event an agreed report stays a report for staff to enter in TOM',
     {
       method: 'POST',
       cookie: owner,
-      body: { mode: 'tom', tournament: tdf, settings: { sanctioned: false }, store: await storeOf(owner) }
+      body: { mode: 'tom', tournament: tdf, store: await storeOf(owner) }
     }
   );
   const { code } = created.json;
+  unsanction(code);
   await settle(code, owner, { playerReporting: true });
   await playerSays(code, { popId: '7200001', birthYear: '1995', result: 'tie' });
   const both = await playerSays(code, { popId: '7200004', birthYear: '1988', result: 'tie' });
@@ -1884,7 +1889,8 @@ test('a submitter is only added to an open Swiss event, and an unsanctioned one 
   assert.deepEqual([closed.status, closed.json.registration], [200, 'not-added'], 'a closed event takes nobody new');
 
   const casual = await newSwiss(owner);
-  await settle(casual, owner, { decklists: 'open', sanctioned: false });
+  unsanction(casual);
+  await settle(casual, owner, { decklists: 'open' });
   const byName = await submitAs(casual, { firstName: 'Grace', lastName: 'Hopper' });
   assert.equal(byName.json.registration, 'added');
   const again = await submitAs(casual, { firstName: 'grace', lastName: 'HOPPER' }, { token: byName.json.token });
@@ -1924,7 +1930,8 @@ test('a signed-in player’s profile reads no list without the device token', as
 test('names split differently are different players’ lists', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { decklists: 'open', sanctioned: false });
+  unsanction(code);
+  await settle(code, owner, { decklists: 'open' });
   await submitAs(code, { firstName: 'Mary Ann', lastName: 'Smith' });
   await submitAs(code, { firstName: 'Mary', lastName: 'Ann Smith' });
   const staffLists = await hit(decklists.onRequestGet as Handler, '/decklists', at(code), { cookie: owner });
@@ -1934,7 +1941,8 @@ test('names split differently are different players’ lists', async () => {
 test('at an unsanctioned event staff unlock a list for a player on a new device, who then takes it over', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { decklists: 'open', sanctioned: false });
+  unsanction(code);
+  await settle(code, owner, { decklists: 'open' });
   const profile = { firstName: 'Ren', lastName: 'Aoki' };
   await submitAs(code, profile);
   assert.equal((await submitAs(code, profile)).status, 409);
@@ -2536,7 +2544,8 @@ test('an idle console poll answers 204 to staff only, and a change or a due repo
 test('a field sending lists from one venue address is not turned away', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { decklists: 'open', sanctioned: false });
+  unsanction(code);
+  await settle(code, owner, { decklists: 'open' });
   for (let i = 0; i < 40; i += 1) {
     const sent = await submitAs(code, { firstName: 'Player', lastName: `Number ${i}` });
     assert.equal(sent.status, 200, `player ${i + 1} of 40`);
@@ -3135,7 +3144,8 @@ async function accountsFlow(owner: string, player: string) {
   });
   await view(tom, player);
   const casual = await newSwiss(owner);
-  await settle(casual, owner, { sanctioned: false, decklists: 'open' });
+  unsanction(casual);
+  await settle(casual, owner, { decklists: 'open' });
   await send(casual, owner, { type: 'addPlayer', player: { firstName: 'Ash', lastName: 'Ketchum' } });
   await send(casual, owner, { type: 'addPlayer', player: { firstName: 'Gary', lastName: 'Oak' } });
   const gary = await playerSays(casual, { lastName: 'Oak', device: 'gary' });
@@ -3479,7 +3489,7 @@ test('nothing the functions ask of the database scans a table', async () => {
   // The history index: a player in and out of a sanctioned event, and the event out of the index and back.
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Gone', lastName: 'Soon', id: '960' } });
   await send(code, owner, { type: 'removePlayer', id: '960' });
-  await settle(code, owner, { sanctioned: false });
+  unsanction(code);
   await settle(code, owner, { sanctioned: true });
   await send(code, owner, { type: 'pairRound', pod: 'masters' });
   await playerSays(code, { popId: '900', result: 'win' });
@@ -3715,7 +3725,7 @@ function defaultPassthrough() {
 test('a refused opening pairing persists the started event without a new round', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false });
+  unsanction(code);
   const event = generatedEvent(4, context(1));
   event.players = event.players.map(p => ({ ...p, byes: 1 }));
   const db = env.TOURNAMENT_DB as ReturnType<typeof sqliteD1>;

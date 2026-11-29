@@ -1,17 +1,17 @@
 /**
  * Setting up a new event on one screen: a heading and the name, then one box
- * of what players need first: its kind and whether it is sanctioned, the
- * format, the start, where it is played and the entry fee. Everything else
- * starts at its default and is changed in the console's Settings, whose
- * controls these are, so a setting looks the same in both places. An event
- * followed from TOM asks only what its .tdf does not say (the name,
- * sanctioning, divisions and round length all come from the file). An account that may run
- * events more than one way picks who runs this one first: one of its stores,
- * or itself, whose events are never sanctioned and so ask nothing about it.
- * A store's Swiss event can start from one of its pokemon.com listings (see
- * ListingPicker), which fills in the name, start, kind and sanction ID, so
- * whether it is sanctioned and its kind are not asked. A store's event is
- * played at the store, whose name and address the server gives it.
+ * of what players need first: its kind, the format, the start, where it is
+ * played and the entry fee. Everything else starts at its default and is
+ * changed in the console's Settings, whose controls these are, so a setting
+ * looks the same in both places. An event followed from TOM asks only what
+ * its .tdf does not say (the name, sanctioning, divisions and round length
+ * all come from the file). An account that may run events more than one way
+ * picks who runs this one first: one of its stores, whose events are always
+ * sanctioned, or itself, whose events never are. A store's Swiss event can
+ * start from one of its pokemon.com listings (see ListingPicker), which fills
+ * in the name, start, kind and sanction ID, so its kind is not asked. A
+ * store's event is played at the store, whose name and address the server
+ * gives it.
  */
 
 import { createSignal, For, type JSX, Show, untrack } from 'solid-js';
@@ -29,7 +29,7 @@ import { ErrorLine } from './Field';
 import { FormatSelect } from './FormatSelect';
 import { ListingPicker } from './ListingPicker';
 import { browserZone, FeeField, PlaceRows } from './LogisticsRows';
-import { ALWAYS_SANCTIONED, EventTypeSelect } from './SettingChoices';
+import { EventTypeSelect } from './SettingChoices';
 import { SettingRow, Toggle } from './SettingControls';
 import { SETTING_INFO, SettingInfo } from './SettingInfo';
 
@@ -113,7 +113,6 @@ export function EventSetup(props: {
 }) {
   const field = untrack(() => setupDraft(props.draftKey));
   const [name, setName] = field('name', '', isString);
-  const [sanctionedChoice, setSanctioned] = field('sanctioned', false, isBoolean);
   const [playToolsConfirmed, setPlayToolsConfirmed] = field('playToolsConfirmed', false, isBoolean);
   const [format, setFormat] = field('format', 'Standard', isString);
   const [startsAt, setStartsAt] = field('startsAt', '', isString);
@@ -142,8 +141,7 @@ export function EventSetup(props: {
   const [listing, setListing] = field<Listing | null>('listing', null, isListing);
   untrack(() => {
     if (props.initialRunAs && props.initialRunAs !== savedRunAs()) {
-      setRunAs(initial);
-      setListing(null);
+      chooseRunAs(initial);
     }
   });
   const swiss = () => props.mode === 'swiss';
@@ -156,8 +154,8 @@ export function EventSetup(props: {
   /** Run under the account's own name or an unsanctioned store's: never sanctioned. */
   const own = () => !props.runAs.find(option => option.id === runAs())?.sanctions;
   const selectedEventType = () => (own() && !['local', 'prerelease'].includes(eventType()) ? 'local' : eventType());
-  /** A League Cup or Challenge always is; a Local or Prerelease when the organizer says. */
-  const sanctioned = () => !own() && (ALWAYS_SANCTIONED.includes(selectedEventType()) || sanctionedChoice());
+  /** A store's event always is; the account's own never is. */
+  const sanctioned = () => !own();
   /** A sanctioned event TOM pairs: it starts from TOM's file, which answers the rest. */
   const tomOffered = () => swiss() && sanctioned() && props.tdfLink !== undefined && !notTomDesktop();
   const tomPairs = () => tomOffered() && tomChosen();
@@ -172,7 +170,7 @@ export function EventSetup(props: {
       props.onPairHere?.();
     }
   }
-  /** The listing it starts from, which says whether it is sanctioned and its kind; none run as the account's own. */
+  /** The listing it starts from, which says its kind; none run as the account's own. */
   const listed = () => (own() ? null : listing());
   const needsName = () => swiss() && !name().trim();
   const needsPlayTools = () => (swiss() ? sanctioned() : props.tdfSanctioned);
@@ -184,9 +182,14 @@ export function EventSetup(props: {
   // A name or the Play! Tools box left empty is the browser's to point at, so Create waits only on the rest.
   const held = () => props.busy || dayTaken();
 
-  /** A listing fills what it says; Not listed here leaves what was typed and drops only the sanction ID. */
+  /**
+   * A listing fills what it says, and is in Play! Tools, as being listed on
+   * pokemon.com means; Not listed here leaves what was typed and drops the
+   * sanction ID and that confirmation.
+   */
   function pick(next: Listing | null) {
     setListing(next);
+    setPlayToolsConfirmed(next !== null);
     if (!next) {
       return;
     }
@@ -194,13 +197,10 @@ export function EventSetup(props: {
     setName(fill.name);
     setStartsAt(fill.startsAt);
     setEventType(fill.eventType);
-    setSanctioned(fill.sanctioned);
-    // Listed on pokemon.com is what being created in Play! Tools leads to.
-    setPlayToolsConfirmed(fill.sanctioned);
   }
   function chooseRunAs(id: string | null) {
     setRunAs(id);
-    setListing(null);
+    pick(null);
   }
   /** Where it is played and the zone its times are in: a store's event is at the store, in its zone. */
   const logistics = () => ({
@@ -269,9 +269,7 @@ export function EventSetup(props: {
             <EventTypeSelect
               value={selectedEventType()}
               types={own() ? ['local', 'prerelease'] : undefined}
-              sanctioned={own() ? undefined : sanctionedChoice()}
               onChange={setEventType}
-              onSanctioned={setSanctioned}
             />
           </SettingRow>
         </Show>

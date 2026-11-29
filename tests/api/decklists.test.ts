@@ -23,7 +23,7 @@ import { resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
 
 let env: TournamentEnv;
 let db: ReturnType<typeof sqliteD1>;
-const { hit, signIn } = apiCalls(() => env);
+const { hit, signIn, unsanction } = apiCalls(() => env);
 const { newSwiss, send, addPlayers, settle, joinStaff } = eventCalls(hit);
 
 beforeEach(() => {
@@ -402,7 +402,7 @@ test('empty and absent Player IDs in real client queries do not consume sanction
 
 test('unsanctioned name lookups do not consume a sanctioned allowance even with a Player ID', async () => {
   const { code, owner } = await eventWithList();
-  assert.equal((await settle(code, owner, { sanctioned: false })).status, 200);
+  unsanction(code);
   for (let index = 0; index < 301; index++) {
     for (const query of [clientQuery(), clientQuery('4242')]) {
       assert.equal((await lookup(code, query)).status, 200);
@@ -417,7 +417,7 @@ test('unsanctioned name lookups allow 1200 per event/address, signed in or not, 
   const { code, owner } = await eventWithList();
   const other = await newSwiss(owner);
   for (const event of [code, other]) {
-    assert.equal((await settle(event, owner, { sanctioned: false })).status, 200);
+    unsanction(event);
   }
   const player = await signIn('Player');
   mock.timers.enable({ apis: ['Date'], now: Date.now() });

@@ -235,18 +235,14 @@ export interface ListingFill {
   /** As a datetime-local input takes it; '' when the listing has no time. */
   startsAt: string;
   sanctionId: string;
-  /** Cups and Challenges are run sanctioned here; Prereleases and locals carry their ID but run as they are. */
-  sanctioned: boolean;
   eventType: EventType;
 }
 
 export function listingFill(listing: Listing): ListingFill {
-  const sanctioned = listing.kind === 'cup' || listing.kind === 'challenge';
   return {
     name: listing.name,
     startsAt: listing.time ? `${listing.date}T${listing.time}` : '',
     sanctionId: listing.sanctionId,
-    sanctioned,
     eventType: listing.kind
   };
 }

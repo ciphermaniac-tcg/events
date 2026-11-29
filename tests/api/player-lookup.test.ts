@@ -15,7 +15,7 @@ import { resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
 
 let db: ReturnType<typeof sqliteD1>;
 let env: TournamentEnv;
-const { hit, signIn } = apiCalls(() => env);
+const { hit, signIn, unsanction } = apiCalls(() => env);
 const { newSwiss, send, settle, playerSays, addPlayers } = eventCalls(hit);
 beforeEach(() => {
   db = sqliteD1('tournaments.sql');
@@ -29,7 +29,9 @@ afterEach(() => mock.timers.reset());
   test(`fuzzy surname lookup is read-only with reporting off and on (sanctioned=${sanctioned})`, async () => {
     const owner = await signIn('Organizer', 'organizer');
     const code = await newSwiss(owner);
-    await settle(code, owner, { sanctioned });
+    if (!sanctioned) {
+      unsanction(code);
+    }
     await send(code, owner, {
       type: 'addPlayer',
       player: {
@@ -83,7 +85,8 @@ afterEach(() => mock.timers.reset());
     const owner = await signIn('Organizer', 'organizer');
     const code = await newSwiss(owner);
     await addPlayers(code, owner, 2);
-    await settle(code, owner, { sanctioned: false, playerReporting: true, agreedReportsSettle: false });
+    unsanction(code);
+    await settle(code, owner, { playerReporting: true, agreedReportsSettle: false });
     const paired = await send(code, owner, { type: 'pairRound', pod: 'masters' });
     const match = paired.json.tournament.pods[0].rounds[0].matches[0];
     const claims = [match.p1, match.p2].map((id: string) => ({
@@ -164,7 +167,8 @@ test('a replaced seat cannot rewrite the claimant evidence of an authorized fili
   const { user } = (await hit(me.onRequestGet as Handler, '/me', {}, { cookie: player })).json;
   const code = await newSwiss(owner);
   await addPlayers(code, owner, 4);
-  await settle(code, owner, { sanctioned: false, playerReporting: true });
+  unsanction(code);
+  await settle(code, owner, { playerReporting: true });
   await send(code, owner, { type: 'pairRound', pod: 'masters' });
   const claimed = await playerSays(code, { lastName: '0', device: 'original' }, { cookie: player });
   assert.equal(claimed.status, 200);
@@ -194,7 +198,8 @@ test('report history exports the account’s filings and anonymizes its link on 
   const { user } = (await hit(me.onRequestGet as Handler, '/me', {}, { cookie: player })).json;
   const code = await newSwiss(owner);
   await addPlayers(code, owner, 4);
-  await settle(code, owner, { sanctioned: false, playerReporting: true });
+  unsanction(code);
+  await settle(code, owner, { playerReporting: true });
   await send(code, owner, { type: 'pairRound', pod: 'masters' });
   assert.equal(
     (await playerSays(code, { lastName: '0', device: 'original', result: 'win' }, { cookie: player })).status,
@@ -243,7 +248,10 @@ test('the history migration retains original filings without attributing them to
     const player = await signIn('Player');
     const { user } = (await hit(me.onRequestGet as Handler, '/me', {}, { cookie: player })).json;
     const code = await newSwiss(owner);
-    await settle(code, owner, { sanctioned, playerReporting: true });
+    if (!sanctioned) {
+      unsanction(code);
+    }
+    await settle(code, owner, { playerReporting: true });
     const peter = { id: '1234567', firstName: 'Peter', lastName: 'Parker', birthDate: '01/01/1990' };
     const other = { id: '7654321', firstName: 'Peter', lastName: 'Perker', birthDate: '01/01/1991' };
     for (const added of [peter, other]) {

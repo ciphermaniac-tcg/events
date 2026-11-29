@@ -30,7 +30,7 @@ import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { countingTrips, racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
 import { resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
 
-const { env, hit, saveProfile, signIn } = apiSuite();
+const { env, hit, saveProfile, signIn, unsanction } = apiSuite();
 const { newEvent, newSwiss, send, addPlayers, settle, playerSays } = eventCalls(hit);
 
 const db = () => env.TOURNAMENT_DB as ReturnType<typeof sqliteD1>;
@@ -102,12 +102,13 @@ test('a player added by decklist and a late arrival after round 1 are indexed', 
   assert.deepEqual(indexed(code).sort(), ['4242', '900', '901', '902', '903', '999']);
 });
 
-test('turning sanctioned off takes an event’s players out of the index, and on again puts them back', async () => {
+test('a store’s event stays sanctioned, and one left unsanctioned indexes nobody until it is turned on', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
+  const refused = await settle(code, owner, { sanctioned: false });
+  assert.deepEqual([refused.status, refused.json.error], [400, 'A store runs sanctioned events only']);
+  unsanction(code);
   await addPlayers(code, owner, 2);
-  assert.equal((await settle(code, owner, { sanctioned: false })).status, 200);
-  assert.deepEqual(indexed(code), []);
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Casual', lastName: 'Player' } });
   assert.deepEqual(indexed(code), [], 'an unsanctioned event indexes nobody it adds');
   await settle(code, owner, { sanctioned: true });
@@ -120,8 +121,8 @@ test('turning sanctioned off takes an event’s players out of the index, and on
 test('once round 1 is paired, an event becomes sanctioned only with every Player ID and birth year', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
+  unsanction(code);
   await addPlayers(code, owner, 4);
-  await settle(code, owner, { sanctioned: false });
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Casual', lastName: 'Player' } });
   await send(code, owner, { type: 'pairRound', pod: 'masters' });
   const refused = await settle(code, owner, { sanctioned: true });
@@ -137,8 +138,8 @@ test('once round 1 is paired, an event becomes sanctioned only with every Player
 test('a player who has dropped does not keep an event from becoming sanctioned', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
+  unsanction(code);
   await addPlayers(code, owner, 4);
-  await settle(code, owner, { sanctioned: false });
   const added = await send(code, owner, { type: 'addPlayer', player: { firstName: 'Casual', lastName: 'Player' } });
   const casual = (added.json.tournament as Tournament).players.find(p => p.lastName === 'Player');
   await send(code, owner, { type: 'pairRound', pod: 'masters' });
@@ -179,8 +180,9 @@ test('a TOM event indexes every player in its file, and each sync adds, removes 
   // TOM changed one Player ID, dropped another player and took a new one.
   await syncFile(code, owner, ['7200001', '7200009', '7200004']);
   assert.deepEqual(indexed(code), ['7200001', '7200004', '7200009']);
-  await settle(code, owner, { sanctioned: false });
-  assert.equal(indexed(code).length, 3, 'a TOM event is sanctioned whatever its settings say');
+  unsanction(code);
+  await syncFile(code, owner, ['7200001', '7200009', '7200004', '7200005']);
+  assert.equal(indexed(code).length, 4, 'a TOM event is sanctioned whatever its settings say');
 });
 
 test('a big file goes into the index in runs D1 takes', async () => {
@@ -344,7 +346,7 @@ test('a change that loses the race to the row writes nothing to the index, and o
 test('a player taken off the list is no one there any more, at either kind of event', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false });
+  unsanction(code);
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Ash', lastName: 'Ketchum' } });
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Gary', lastName: 'Oak' } });
   const ash = await playerSays(code, { lastName: 'Ketchum', device: 'ash' });
@@ -395,10 +397,8 @@ test('an account’s History lists the sanctioned events its POP ID plays in, as
   const [finished] = (await historyOf(player)).json.entries as HistoryEntry[];
   assert.equal(finished?.status, 'finished');
   assert.ok((finished?.version ?? 0) > (entry?.version ?? 0), 'each change moves the version on');
-  await settle(code, owner, { sanctioned: false });
-  assert.deepEqual(await codesOf(player), [], 'an event no longer sanctioned leaves History');
-  await settle(code, owner, { sanctioned: true });
-  assert.deepEqual(await codesOf(player), [code], 'and comes back with it');
+  assert.equal((await settle(code, owner, { sanctioned: false })).status, 400, 'a store’s event stays sanctioned');
+  assert.deepEqual(await codesOf(player), [code]);
   await hit(event.onRequestDelete as Handler, '/', at(code), { method: 'DELETE', cookie: owner });
   assert.deepEqual(await codesOf(player), [], 'a deleted event is gone');
 });
@@ -468,7 +468,7 @@ test('History follows the player list: removed, added late, by decklist, or by a
 test('History lists an unsanctioned event through the account’s Claim, until it undoes it', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false });
+  unsanction(code);
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Ash', lastName: 'Ketchum' } });
   const ash = await signIn('Ash');
   const said = await playerSays(code, { lastName: 'Ketchum', device: 'ash-phone' }, { cookie: ash });
@@ -618,7 +618,8 @@ test('a profile is one wait on the database, and an address that asks too often 
 test('an event that becomes sanctioned ends its Claims, and its devices keep reporting', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false, playerReporting: true });
+  unsanction(code);
+  await settle(code, owner, { playerReporting: true });
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Ash', lastName: 'Ketchum' } });
   await send(code, owner, { type: 'addPlayer', player: { firstName: 'Gary', lastName: 'Oak' } });
   const ash = await signIn('Ash');
