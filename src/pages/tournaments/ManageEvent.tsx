@@ -714,9 +714,11 @@ export function ManageEvent(props: { code: string }) {
   const [joinError, setJoinError] = createSignal<string | null>(null);
   const user = () => latestValue(session)?.user;
   const navigate = useNavigate();
-  // Signed in, off the staff and without an invite, the event's own page is the one there is to see.
+  // The account as first known here: someone who arrived signed in and then leaves goes home, not to the event's page.
+  const arrived = createMemo(first => (first === undefined ? user() : first));
+  // Without an invite, someone who arrived signed out, or is off the staff, is sent to the event's own page.
   createEffect(() => {
-    if (user() && state.loadError()?.status === 403 && !params.invite) {
+    if (!params.invite && (arrived() === null || (user() && state.loadError()?.status === 403))) {
       navigate(`/t/${props.code}`, { replace: true });
     }
   });

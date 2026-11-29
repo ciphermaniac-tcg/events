@@ -3140,17 +3140,53 @@ test('a tab whose code fails with the Wi-Fi down costs that tab, not the console
   await expect(page.getByRole('tabpanel', { name: 'Standings' }).locator('table')).toBeVisible();
 });
 
-test('a signed-out visitor to a console is offered sign-in, back to the console', async ({ page }) => {
+test('a signed-out visitor to a console lands on the event page, and one with an invite is offered sign-in', async ({
+  page
+}) => {
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
     return url.pathname === '/api/me'
       ? route.fulfill({ json: { user: null, providers: ['google'] } })
       : route.fulfill({ status: 401, json: { error: 'Sign in to run this event' } });
   });
+  await page.goto('/');
   await page.goto(`/host/${CODE}`);
+  await expect(page).toHaveURL(`/t/${CODE}`);
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goto(`/host/${CODE}?invite=staff-token`);
   const google = page.locator('.tm-sso-google');
   await expect(google).toBeVisible();
-  expect(decodeURIComponent((await google.getAttribute('href')) ?? '')).toContain(`/host/${CODE}`);
+  expect(decodeURIComponent((await google.getAttribute('href')) ?? '')).toContain(`/host/${CODE}?invite=staff-token`);
+});
+
+test('signing out of an open console goes home', async ({ page }) => {
+  await mockConsole(page, event(8, 0, true), settingsOf({}));
+  await expect(page.getByRole('button', { name: 'Report Player' }).first()).toBeVisible();
+  await page.route('**/api/auth/logout', route => route.fulfill({ status: 204 }));
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.locator('.tm-home')).toBeVisible();
+  await expect(page).toHaveURL('/');
+});
+
+test('signing out of a console that refused a lapsed session goes home', async ({ page }) => {
+  await page.route('**/api/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/me') {
+      return route.fulfill({ json: organizerMe() });
+    }
+    if (url.pathname === '/api/auth/logout') {
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ status: 401, json: { error: 'Sign in first' } });
+  });
+  await page.goto(`/host/${CODE}`);
+  await expect(page.getByText('Sign in first')).toBeVisible();
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.locator('.tm-home')).toBeVisible();
+  await expect(page).toHaveURL('/');
 });
 
 test('an invite link joins the staff before the console reads the event', async ({ page }) => {

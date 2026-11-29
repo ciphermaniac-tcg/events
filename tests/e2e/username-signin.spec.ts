@@ -167,7 +167,7 @@ test('in a sign-in box the form waits under the provider buttons, opens focused,
   page
 }) => {
   await mockSite(page, ['google', 'discord', 'clerk']);
-  await page.goto('/host/ABCD');
+  await page.goto('/host/ABCD?invite=k3y');
   await expect(page.locator('.tm-sso-google')).toBeVisible();
   await expect(form(page)).toHaveCount(0);
   const buttons = await page.locator('.tm-signin').boundingBox();
@@ -184,7 +184,7 @@ test('in a sign-in box the form waits under the provider buttons, opens focused,
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await mockSite(page, ['google', 'discord']);
-  await page.goto('/host/ABCD');
+  await page.goto('/host/ABCD?invite=k3y');
   await expect(page.locator('.tm-sso-google')).toBeVisible();
   await expect(other(page)).toHaveCount(0);
 });
@@ -321,7 +321,7 @@ test('when Clerk refuses, the form says why, marks the fields, and can be sent a
 
 test('on a phone, the ways out under the submit button are finger-sized @mobileOnly', async ({ page }) => {
   await mockSite(page, ['google', 'clerk']);
-  await page.goto('/host/ABCD');
+  await page.goto('/host/ABCD?invite=k3y');
   await openForm(page);
   for (const name of ['Create an account', 'Forgot password?', 'Back']) {
     const box = await page.getByRole('button', { name, exact: true }).boundingBox();
@@ -402,7 +402,7 @@ test('an account made before email was asked for adds one by code, then goes whe
   await page.addInitScript(() => {
     (window as any).clerkFake = { email: null };
   });
-  await page.goto('/host/ABCD');
+  await page.goto('/host/ABCD?invite=k3y');
   await openForm(page);
   await fill(page, 'old_timer', 'correct horse battery staple');
   await form(page).getByRole('button', { name: 'Sign in' }).click();
@@ -418,12 +418,12 @@ test('an account made before email was asked for adds one by code, then goes whe
   await code.fill('123456');
   await form(page).getByRole('button', { name: 'Verify' }).click();
   await expect(page.getByText('posted')).toBeVisible();
-  expect(posted).toEqual([{ token: 'token-sess_1', next: '/host/ABCD', link: null }]);
+  expect(posted).toEqual([{ token: 'token-sess_1', next: '/host/ABCD?invite=k3y', link: null }]);
 });
 
 test('a forgotten password is reset by the emailed code, and the console it was for opens', async ({ page }) => {
   const posted = await mockSite(page, ['google', 'clerk']);
-  await page.goto('/host/ABCD');
+  await page.goto('/host/ABCD?invite=k3y');
   await openForm(page);
   await fill(page, 'pat_plays', 'the forgotten one');
   await form(page).getByRole('button', { name: 'Forgot password?' }).click();
@@ -452,7 +452,7 @@ test('a forgotten password is reset by the emailed code, and the console it was 
     ['/api/auth/reset/complete', { code: '000000', password: 'a brand new passphrase' }],
     ['/api/auth/reset/complete', { code: '123456', password: 'a brand new passphrase' }]
   ]);
-  expect(posted).toEqual([{ token: 'token-sess_1', next: '/host/ABCD', link: null }]);
+  expect(posted).toEqual([{ token: 'token-sess_1', next: '/host/ABCD?invite=k3y', link: null }]);
 });
 
 test('a reset never asks Clerk who a name is, and the way back is there', async ({ page }) => {
