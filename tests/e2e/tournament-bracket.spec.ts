@@ -22,7 +22,7 @@ import {
 } from '../../shared/tournament/view';
 import { manageOf, organizerMe, runCommands } from './console-fixture';
 import { pendingResults } from '../__utils__/commands';
-import { singleElimination } from '../__utils__/singleElimination';
+import { FOUR_PLAYER_ROUNDS, singleElimination } from '../__utils__/singleElimination';
 
 const CODE = 'BRACKT';
 
@@ -219,6 +219,48 @@ test('a single-elimination player’s staff sheet has every round they played, a
   await expect(page.locator('.tm-standings th')).toHaveText(['Finish', 'Player']);
 });
 
+/** The three-player bracket with its final still to play: 1000003 is out, 1000001 and 1000002 are in it. */
+function finalPlaying(): Tournament {
+  const t = threePlayerBracket();
+  t.pods[0]!.rounds[1]!.matches[0]!.outcome = 'pending';
+  return t;
+}
+
+test('a player knocked out finds themselves out in the round they lost, not waiting to be paired @mobile', async ({
+  page
+}) => {
+  const { keys, view } = await mockPublic(page, finalPlaying());
+  await page.route(`**/api/tournaments/${CODE}/report`, route =>
+    route.fulfill({ json: { candidates: [{ key: keys['1000003'], firstName: 'Fake', lastName: '1000003' }], view } })
+  );
+  await page.goto(`/t/${CODE}`);
+  await page.getByLabel('Last name', { exact: true }).fill('1000003');
+  await page.getByRole('button', { name: 'Find my match' }).click();
+  await expect(page.locator('.tm-identify')).toContainText('Out in Semifinals');
+  await page.getByRole('button', { name: 'Show table' }).click();
+  const strip = page.getByRole('region', { name: 'Your match' });
+  await expect(strip.locator('.tm-you-big')).toHaveText('Out inSemifinals');
+  await expect(strip).not.toContainText('Not paired');
+});
+
+test('the console keeps a knocked-out player out of Active, flagged Out, with Out on their sheet', async ({ page }) => {
+  await mockConsole(page, finalPlaying());
+  await page.route(`**/api/tournaments/${CODE}/penalty-notes`, route =>
+    route.fulfill({ json: { entries: [], judges: [] } })
+  );
+  await page.goto(`/host/${CODE}`);
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  const row = page.getByRole('row', { name: /1000003, Fake/ });
+  await expect(row.locator('.tm-flag')).toHaveText('Out');
+  await expect(row.locator('.tm-sq')).toHaveCount(1);
+  await page.getByRole('radio', { name: 'Active' }).click();
+  await expect(page.getByRole('button', { name: /^1000003, Fake/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^1000001, Fake/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'All' }).click();
+  await page.getByRole('button', { name: '1000003, Fake' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Out · Semifinals');
+});
+
 test('after a single-elimination event, a player sees their Finish, and the big screen ranks everyone by Finish', async ({
   page
 }) => {
@@ -246,4 +288,40 @@ test('a player never seated in a single-elimination event ended early sees a bla
   const strip = page.getByRole('region', { name: 'Your match' });
   await expect(strip.locator('.tm-you-big')).toHaveText('Finish—');
   await expect(strip).not.toContainText(/Place|0-0-0/);
+});
+
+test('a player who has just lost their match is offered no drop request, while one still in is', async ({ page }) => {
+  const semifinals = singleElimination(4, FOUR_PLAYER_ROUNDS.slice(0, 1));
+  semifinals.pods[0]!.rounds[0]!.matches[1]!.outcome = 'pending';
+  const { keys, view } = await mockPublic(page, semifinals, { ...SETTINGS, playerReporting: true });
+  const as = async (id: string) => {
+    view.viewer = { role: null, me: keys[id] ?? null, via: 'claim', claim: { popId: id }, signedIn: true };
+    await page.goto(`/t/${CODE}`);
+    await expect(page.getByRole('region', { name: 'Your match' })).toBeVisible();
+  };
+  await as('1000001');
+  await expect(page.getByRole('button', { name: 'Request drop' })).toBeVisible();
+  await as('1000004');
+  await expect(page.getByRole('region', { name: 'Your match' })).toContainText('Fake 1000001');
+  await expect(page.getByRole('button', { name: 'Request drop' })).toHaveCount(0);
+});
+
+test('a knocked-out player who also dropped carries the one flag, Dropped', async ({ page }) => {
+  const t = finalPlaying();
+  t.players.find(p => p.id === '1000003')!.droppedAfter = 1;
+  await mockConsole(page, t);
+  await page.goto(`/host/${CODE}`);
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  await expect(page.getByRole('row', { name: /1000003, Fake/ }).locator('.tm-flag')).toHaveText(['Dropped']);
+});
+
+test('the lookup says who is out in one sentence a translation can shape', async ({ page }) => {
+  const { keys, view } = await mockPublic(page, finalPlaying());
+  await page.route(`**/api/tournaments/${CODE}/report`, route =>
+    route.fulfill({ json: { candidates: [{ key: keys['1000003'], firstName: 'Fake', lastName: '1000003' }], view } })
+  );
+  await page.goto(`/t/${CODE}?lang=de`);
+  await page.getByLabel('Nachname', { exact: true }).fill('1000003');
+  await page.getByRole('button', { name: 'Mein Match finden' }).click();
+  await expect(page.locator('.tm-identify')).toContainText('Ausgeschieden: Halbfinale');
 });

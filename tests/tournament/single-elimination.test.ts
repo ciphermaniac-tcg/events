@@ -16,9 +16,12 @@ import { DEFAULT_SETTINGS, type PublishedView } from '../../shared/tournament/vi
 import { buildBracket, cutSeeds } from '../../src/lib/tournament/bracket.ts';
 import { tdfText } from '../../src/lib/tournament/exportTdf.ts';
 import { playerResult } from '../../src/lib/tournament/history.ts';
-import { eventStatus, finalResults, podStandings, recordsSoFar } from '../../src/lib/tournament/present.ts';
+import { eventStatus, finalResults, outIn, podStandings, recordsSoFar } from '../../src/lib/tournament/present.ts';
+import { playerNow } from '../../src/lib/tournament/playerNow.ts';
 import { endGaps } from '../../src/lib/tournament/staff.ts';
+import { rosterFacts } from '../../src/pages/tournaments/rosterFacts.ts';
 import { sheetPlace } from '../../src/pages/tournaments/sheetPlace.ts';
+import { inRoster } from '../../src/pages/tournaments/rosterFilter.ts';
 import { commandRunner, freshContext } from '../__utils__/commands.ts';
 import { FOUR_PLAYER_ROUNDS, singleElimination } from '../__utils__/singleElimination.ts';
 
@@ -246,6 +249,7 @@ test('a round its byes leave short keeps the name of its depth in the bracket TO
     ['1000003', '1000002'].map(id => table!.finish?.get(id)),
     ['Quarterfinals', 'Top 16']
   );
+  assert.equal(outIn(short, '1000003'), 'Quarterfinals');
 });
 
 test('a final entered on the site counts in the Finish as TOM will have it', () => {
@@ -270,4 +274,45 @@ test('a player never seated reaches no stage, and keeps the single-elimination l
   const result = playerResult(view as unknown as PublishedView, '1000003');
   assert.deepEqual([result?.finish, result?.place, result?.record], ['', null, null]);
   assert.equal(sheetPlace(view as unknown as PublishedView, '1000003', 'Masters'), 'Masters');
+});
+
+test('a knocked-out player is out at the round they lost, on every surface that asks', () => {
+  const live = singleElimination(8, [
+    [
+      ['1000001', '1000002'],
+      ['1000003', '1000004'],
+      ['1000005', '1000006'],
+      ['1000007', '1000008']
+    ],
+    [
+      ['1000001', '1000003'],
+      ['1000005', '1000007']
+    ]
+  ]);
+  live.pods[0]!.rounds[1]!.matches[1]!.outcome = 'pending';
+  assert.deepEqual(
+    ['1000002', '1000003', '1000005'].map(id => outIn(live, id)),
+    ['Quarterfinals', 'Semifinals', null]
+  );
+  assert.equal(playerNow(live, '1000002').kind, 'knocked');
+  const facts = rosterFacts(live);
+  assert.deepEqual([facts.get('1000002')?.out, facts.get('1000005')?.out], [true, false]);
+  const event = { tournament: live, settings: DEFAULT_SETTINGS, mode: 'tom' } as Parameters<typeof inRoster>[0];
+  assert.deepEqual(
+    inRoster(event, live.players, 'active', '').map(p => p.id),
+    ['1000001', '1000005', '1000007']
+  );
+});
+
+test('a loss entered on the site puts its player out everywhere the event says who is out', () => {
+  const open = structuredClone(semifinals);
+  const [match] = open.pods[0]!.rounds[0]!.matches;
+  match!.outcome = 'pending';
+  const pending = [{ pod: 'mixed' as const, round: 1, ...match!, outcome: 'p1' as const, at: 0 }];
+  assert.deepEqual([outIn(open, '1000004'), outIn(open, '1000004', pending)], [null, 'Semifinals']);
+  assert.equal(rosterFacts(open, pending).get('1000004')?.out, true);
+  const event = { tournament: open, pending, settings: DEFAULT_SETTINGS, mode: 'tom' } as Parameters<
+    typeof inRoster
+  >[0];
+  assert.ok(!inRoster(event, open.players, 'active', '').some(p => p.id === '1000004'));
 });

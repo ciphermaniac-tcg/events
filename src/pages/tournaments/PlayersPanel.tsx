@@ -196,6 +196,17 @@ interface RowProps {
 const droppedLine = (disqualified: boolean | undefined, round: number) =>
   disqualified ? t('disqualified after round {round}', { round }) : t('dropped after round {round}', { round });
 
+/** A row's rounds; out of a single-elimination event, a player has none left to draw as still to play. */
+function RowSquares(props: { facts: RosterFacts | undefined }) {
+  const out = () => props.facts?.out === true;
+  return (
+    <Squares
+      marks={(props.facts?.marks ?? []).filter(mark => !out() || mark)}
+      rounds={out() ? 0 : (props.facts?.pod.rounds.length ?? 0)}
+    />
+  );
+}
+
 function PlayerRow(props: RowProps) {
   const swiss = () => props.manage.mode === 'swiss';
   const sanctioned = () => isSanctioned(props.manage);
@@ -224,6 +235,9 @@ function PlayerRow(props: RowProps) {
           <Show when={props.player.droppedAfter !== null}>
             <span class='tm-flag'>{props.player.disqualified ? t('Disqualified') : t('Dropped')}</span>
           </Show>
+          <Show when={props.player.droppedAfter === null && props.facts?.out}>
+            <span class='tm-flag'>{t('Out')}</span>
+          </Show>
         </span>
         <Show when={sub()}>
           <span class='tm-who-sub tm-num'>{sub()}</span>
@@ -231,7 +245,7 @@ function PlayerRow(props: RowProps) {
       </td>
       <Show when={props.showRounds}>
         <td class='tm-rounds-cell'>
-          <Squares marks={props.facts?.marks ?? []} rounds={props.facts?.pod.rounds.length ?? 0} />
+          <RowSquares facts={props.facts} />
         </td>
       </Show>
       <Show when={decksEnabled(props.manage.settings)}>
@@ -322,7 +336,7 @@ export function PlayersPanel(props: { state: ManageState; manage: Manage; onPlay
     inRoster(props.manage, props.manage.tournament.players, filter(), query()).sort(byLastName)
   );
   // A row's pod, marks and late entry read from one pass over the event, not one pass per row.
-  const facts = createMemo(() => rosterFacts(props.manage.tournament));
+  const facts = createMemo(() => rosterFacts(props.manage.tournament, props.manage.pending));
   // At a TOM event before round 1, whoever registered on the site and is not in TOM's file yet.
   const siteRegistrants = createSiteRegistrants(() => props.manage);
   const registrants = () => inRoster(props.manage, siteRegistrants(), filter(), query());

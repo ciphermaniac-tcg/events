@@ -46,6 +46,7 @@ import {
   divisionHeading,
   firstRoundTime,
   namesById,
+  outIn,
   playerDivision,
   podStandings,
   recordsSoFar,
@@ -588,6 +589,10 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
       ? null
       : (props.view.tournament.players.find(player => player.id === props.me)?.droppedAfter ?? null);
   const started = () => hasStarted(props.view.tournament);
+  /** The round the viewer went out of a single-elimination event in; the strip says so once they have no match left. */
+  const knocked = () =>
+    props.view.settings.finished ? null : outIn(props.view.tournament, props.me, props.view.pending);
+  const out = () => (found() ? null : knocked());
   const panel = () => {
     const state = report.state();
     return props.reports && state && !state.final && !dropped() && (open() || state.disputed) ? state : null;
@@ -654,6 +659,17 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
               </>
             )}
           </Match>
+          <Match when={out()}>
+            {round => (
+              <>
+                <span class='tm-you-big'>
+                  <small>{t('Out in')}</small>
+                  <span>{round()}</span>
+                </span>
+                <span class='tm-you-mid' />
+              </>
+            )}
+          </Match>
           <Match when={found()}>
             {/* A dispute opens the panel on its own, so Report result goes whenever the panel shows. */}
             {f => (
@@ -691,7 +707,7 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
       <Show when={panel() && found()}>
         {f => <ReportPanel report={report} found={f()} settles={settles(props.view)} />}
       </Show>
-      <Show when={!props.view.settings.finished && !dropped() && props.askAs}>
+      <Show when={!props.view.settings.finished && !dropped() && !knocked() && props.askAs}>
         {claim => (
           <PlayerRequests
             view={props.view}

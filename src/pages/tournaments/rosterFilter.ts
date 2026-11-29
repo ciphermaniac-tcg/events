@@ -9,6 +9,8 @@
 
 import { type CheckIns, notCheckedIn } from '../../../shared/tournament/checkins';
 import { type Player, type Pod, type Tournament } from '../../../shared/tournament/types';
+import type { PendingResult } from '../../../shared/tournament/view';
+import { outPlayers } from './rosterFacts';
 import { findPlayers } from './playerSearch';
 
 const ROSTER_FILTERS = ['all', 'active', 'dropped', 'late', 'unchecked'] as const;
@@ -16,11 +18,14 @@ export type RosterFilter = (typeof ROSTER_FILTERS)[number];
 
 export const isRosterFilter = (value: unknown): value is RosterFilter => ROSTER_FILTERS.includes(value as RosterFilter);
 
-type Event = Parameters<typeof notCheckedIn>[0] & { tournament: Tournament; checkins?: CheckIns };
+type Event = Parameters<typeof notCheckedIn>[0] & {
+  tournament: Tournament;
+  checkins?: CheckIns;
+  pending?: readonly PendingResult[];
+};
 
-const STATUS: Record<Exclude<RosterFilter, 'late'>, (event: Event, player: Player) => boolean> = {
+const STATUS: Record<Exclude<RosterFilter, 'late' | 'active'>, (event: Event, player: Player) => boolean> = {
   all: () => true,
-  active: (_, player) => player.droppedAfter === null,
   dropped: (_, player) => player.droppedAfter !== null,
   unchecked: (event, player) => notCheckedIn(event, [player], event.checkins ?? {}).length > 0
 };
@@ -43,6 +48,11 @@ export function inRoster(event: Event, players: readonly Player[], filter: Roste
     // Asking each player's own pod costs every round of it, for every player: one pass covers the roster.
     const late = lateJoiners(event.tournament);
     return found.filter(player => player.late === true || late.has(player.id));
+  }
+  if (filter === 'active') {
+    // Still in: neither dropped nor knocked out of a single-elimination event.
+    const out = outPlayers(event.tournament, event.pending);
+    return found.filter(player => player.droppedAfter === null && !out.has(player.id));
   }
   return found.filter(player => STATUS[filter](event, player));
 }

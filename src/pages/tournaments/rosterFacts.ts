@@ -1,11 +1,13 @@
 /**
  * What every roster row reads of the event: the pod a player is in, their
- * round marks and whether they joined late. The roster draws a row per player,
+ * round marks, whether they joined late and whether a single-elimination
+ * event has knocked them out. The roster draws a row per player,
  * so each is worked out once for the pod, not once for every row reading it.
  */
 
-import { playerPod } from '../../../shared/tournament/rounds';
+import { knockedOut, playerPod, singleElim } from '../../../shared/tournament/rounds';
 import type { Match, Pod, Tournament } from '../../../shared/tournament/types';
+import { applyPending, type PendingResult } from '../../../shared/tournament/view';
 import { seatMark } from '../../lib/tournament/present';
 
 export interface RosterFacts {
@@ -14,9 +16,11 @@ export interface RosterFacts {
   marks: string[];
   /** Whether they joined after a round was paired (see joinedLate). */
   joinedLate: boolean;
+  /** Whether they are out of a single-elimination event (see knockedOut): no rounds left to play. */
+  out: boolean;
 }
 
-type Row = Omit<RosterFacts, 'pod'>;
+type Row = Omit<RosterFacts, 'pod' | 'out'>;
 
 const byPod = new WeakMap<Pod, Map<string, Row>>();
 
@@ -53,14 +57,21 @@ function factsOfPod(pod: Pod): Map<string, Row> {
   return rows;
 }
 
+/** Who is out of a single-elimination event (see knockedOut), results entered on the site counted. */
+export function outPlayers(tournament: Tournament, pending: readonly PendingResult[] = []): Set<string> {
+  const pods = applyPending(tournament, pending).pods.filter(singleElim);
+  return new Set(pods.flatMap(pod => [...knockedOut(pod).keys()]));
+}
+
 /** Every player's roster facts, on the pod the console lists them in (see playerPod). */
-export function rosterFacts(tournament: Tournament): Map<string, RosterFacts> {
+export function rosterFacts(tournament: Tournament, pending: readonly PendingResult[] = []): Map<string, RosterFacts> {
   const facts = new Map<string, RosterFacts>();
+  const out = outPlayers(tournament, pending);
   for (const player of tournament.players) {
     const pod = playerPod(tournament, player.id);
     const row = pod ? factsOfPod(pod).get(player.id) : undefined;
     if (pod && row) {
-      facts.set(player.id, { pod, ...row });
+      facts.set(player.id, { pod, ...row, out: out.has(player.id) });
     }
   }
   return facts;

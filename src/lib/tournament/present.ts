@@ -33,6 +33,7 @@ import {
   knockedOut,
   latestRound,
   livePods,
+  podOf,
   regularRounds,
   repairable,
   roundComplete,
@@ -616,6 +617,15 @@ export function matchHistory(pod: Pod, playerId: string): HistoryRow[] {
       }
     ];
   });
+}
+
+/** The round a player went out of a single-elimination event in, by name; null while they are in it, or elsewhere. */
+export function outIn(results: Tournament, id: string, pending: readonly PendingResult[] = []): string | null {
+  // Results entered on the site count, as they do in the Finish.
+  const tournament = applyPending(results, pending);
+  const pod = podOf(tournament, id);
+  const round = pod && singleElim(pod) ? knockedOut(pod).get(id) : undefined;
+  return pod && round ? roundLabel(round, pod) : null;
 }
 
 /** The pod and match a player is in this round, if any. */

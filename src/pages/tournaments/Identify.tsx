@@ -10,7 +10,7 @@ import { createSignal, For, Show } from 'solid-js';
 import type { PlayerClaim } from '../../../shared/tournament/identify';
 import { isSanctioned, type PublishedView, type TournamentView } from '../../../shared/tournament/view';
 import { ApiError, errorText, identifyPlayer, type LookupCandidate, lookupPlayer } from '../../lib/tournament/api';
-import { currentMatchOf, playerDivision } from '../../lib/tournament/present';
+import { currentMatchOf, outIn, playerDivision } from '../../lib/tournament/present';
 import { ErrorLine, Field } from './Field';
 import { BirthYearInput, PlayerIdInput } from './ProfileFields';
 import { t, tn } from '../../lib/i18n';
@@ -192,7 +192,8 @@ function LookupForm(props: IdentifyProps) {
     }
     const match = currentMatchOf(found.view.tournament, key);
     if (!match) {
-      return t('Not paired');
+      const out = outIn(found.view.tournament, key, found.view.pending);
+      return out ? t('Out in {round}', { round: out }) : t('Not paired');
     }
     return match.match.p2 === null ? t('Bye') : t('Table {n}', { n: match.match.table });
   };

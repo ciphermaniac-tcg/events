@@ -105,7 +105,10 @@ const nowOf = <K extends PlayerNow['kind']>(now: PlayerNow, ...kinds: K[]) =>
 
 /** Where the player is this round: a table, a bye, a missed round, out, or not paired. */
 function NowLine(props: { seen: Seen }) {
-  const now = createMemo(() => playerNow(props.seen.props.manage.tournament, props.seen.props.player.id));
+  const now = createMemo(() => {
+    const { manage, player } = props.seen.props;
+    return playerNow(manage.tournament, player.id, manage.pending);
+  });
   return (
     <Switch fallback={<p class='muted'>{t('Not paired yet')}</p>}>
       <Match when={nowOf(now(), 'table')}>
@@ -128,6 +131,13 @@ function NowLine(props: { seen: Seen }) {
           <p>
             <strong>{seat().kind === 'bye' ? t('Bye') : t('Missed round')}</strong> ·{' '}
             {roundLabel(seat().round, seat().pod)}
+          </p>
+        )}
+      </Match>
+      <Match when={nowOf(now(), 'knocked')}>
+        {out => (
+          <p>
+            <strong>{t('Out')}</strong> · {out().round}
           </p>
         )}
       </Match>
