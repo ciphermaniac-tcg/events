@@ -28,7 +28,7 @@
  * (TomStatus) and the TOM file row on the Settings tab (TomFileRow).
  */
 
-import { createSignal, onCleanup, onMount, Show, untrack } from 'solid-js';
+import { createSignal, type JSX, onCleanup, onMount, Show, untrack } from 'solid-js';
 import { olderThan, revisionOf } from '../../../shared/tournament/revision';
 import type { Tournament } from '../../../shared/tournament/types';
 import type { PendingResult } from '../../../shared/tournament/view';
@@ -651,14 +651,16 @@ function Reconnect(props: { link: TomLink }) {
 }
 
 /**
- * The console's head for a TOM event: the results TOM does not have yet,
- * then when TOM last saved. A lost file makes following it again the one
+ * The console's head for a TOM event: any step the head leads with
+ * (`children`, End event once TOM has finished the event), the results TOM
+ * does not have yet, then when TOM last saved. A lost file makes following it again the one
  * thing to do; a browser with no file linked offers linking or uploading one.
  */
-export function TomStatus(props: { link: TomLink }) {
+export function TomStatus(props: { link: TomLink; children?: JSX.Element }) {
   const link = () => props.link;
   return (
     <span class='tm-next-acts tm-tom-status'>
+      {props.children}
       <Show when={link().pending() > 0 && link().state() !== 'reconnect'}>
         <WriteResults link={link()} />
       </Show>

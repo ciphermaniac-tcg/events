@@ -20,6 +20,7 @@ import {
   publicTournament,
   type TournamentView
 } from '../../shared/tournament/view';
+import type { Manage } from '../../src/lib/tournament/api';
 import { manageOf, organizerMe, runCommands } from './console-fixture';
 import { pendingResults } from '../__utils__/commands';
 import { FOUR_PLAYER_ROUNDS, singleElimination } from '../__utils__/singleElimination';
@@ -165,8 +166,8 @@ test('the big screen switches to the bracket with B, and remembers it', async ({
   await expect(page.getByRole('radio', { name: 'Bracket' })).toHaveAttribute('aria-checked', 'true');
 });
 
-async function mockConsole(page: Page, t: Tournament) {
-  const manage = manageOf(CODE, t, { settings: SETTINGS });
+async function mockConsole(page: Page, t: Tournament, extra: Partial<Manage> = {}) {
+  const manage = manageOf(CODE, t, { settings: SETTINGS, ...extra });
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/me') {
@@ -261,6 +262,25 @@ test('the console keeps a knocked-out player out of Active, flagged Out, with Ou
   await expect(page.getByRole('dialog')).toContainText('Out · Semifinals');
 });
 
+test('once TOM has played out a single-elimination event, the console leads with End event, before the file controls', async ({
+  page
+}) => {
+  await mockConsole(page, threePlayerBracket(), { mode: 'tom' });
+  await page.goto(`/host/${CODE}`);
+  const head = page.locator('.tm-tom-status');
+  await expect(head.getByRole('button').first()).toHaveText('End event');
+  await expect(head.getByRole('button', { name: 'Link .tdf file' })).toBeVisible();
+  await head.getByRole('button', { name: 'End event' }).click();
+  await expect(page.getByRole('dialog', { name: 'End the event?' })).toBeVisible();
+});
+
+test('while TOM is still playing the final, the console offers no End event in its head', async ({ page }) => {
+  await mockConsole(page, finalPlaying(), { mode: 'tom' });
+  await page.goto(`/host/${CODE}`);
+  await expect(page.locator('.tm-tom-status').getByRole('button', { name: 'Upload .tdf' })).toBeVisible();
+  await expect(page.locator('.tm-tom-status').getByRole('button', { name: 'End event' })).toHaveCount(0);
+});
+
 test('after a single-elimination event, a player sees their Finish, and the big screen ranks everyone by Finish', async ({
   page
 }) => {
@@ -313,6 +333,18 @@ test('a knocked-out player who also dropped carries the one flag, Dropped', asyn
   await page.goto(`/host/${CODE}`);
   await page.getByRole('tab', { name: 'Players', exact: true }).click();
   await expect(page.getByRole('row', { name: /1000003, Fake/ }).locator('.tm-flag')).toHaveText(['Dropped']);
+});
+
+test('with the match for third still playing beside a decided final, the console offers no End event in its head', async ({
+  page
+}) => {
+  const t = singleElimination(4, FOUR_PLAYER_ROUNDS);
+  t.pods[0]!.playoff3rd4th = true;
+  t.pods[0]!.rounds[1]!.matches.push({ table: 2, p1: '1000004', p2: '1000002', outcome: 'pending', timestamp: '' });
+  await mockConsole(page, t, { mode: 'tom' });
+  await page.goto(`/host/${CODE}`);
+  await expect(page.locator('.tm-tom-status').getByRole('button', { name: 'Link .tdf file' })).toBeVisible();
+  await expect(page.locator('.tm-tom-status').getByRole('button', { name: 'End event' })).toHaveCount(0);
 });
 
 test('the lookup says who is out in one sentence a translation can shape', async ({ page }) => {

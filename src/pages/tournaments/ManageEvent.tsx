@@ -22,9 +22,12 @@ import {
   activeIds,
   cutPodsOf,
   hasStarted as eventStarted,
+  finalUndecided,
   latestRound,
   livePods,
-  roundComplete
+  roundComplete,
+  singleElim,
+  wasFinalized
 } from '../../../shared/tournament/rounds';
 
 import type { Pod, Round } from '../../../shared/tournament/types';
@@ -312,9 +315,27 @@ function Hero(props: {
   };
   // The open tables need no saying twice: the lead already counts them.
   const openTablesOnly = () => reason() === tn(progress().open, '{n} table open', '{n} tables open');
+  /**
+   * TOM has finished a single-elimination event, with nothing of the site's left to write: End event leads. A
+   * decided final waits for the match for third beside it; a file TOM finalized waits for nothing.
+   */
+  const tomDone = () => {
+    const { pod, manage } = props;
+    const played = () => !finalUndecided(manage.tournament, pod!) && progress().open === 0;
+    const done = pod && singleElim(pod) && (wasFinalized(manage.tournament) || played());
+    return Boolean(done) && !finished() && manage.pending.length === 0;
+  };
   const action = (
     <Switch>
-      <Match when={props.tom}>{tom => <TomStatus link={tom()} />}</Match>
+      <Match when={props.tom}>
+        {tom => (
+          <TomStatus link={tom()}>
+            <Show when={tomDone()}>
+              <EndEventStep state={props.state} manage={props.manage} />
+            </Show>
+          </TomStatus>
+        )}
+      </Match>
       <Match when={props.pod && roundEnd()}>
         {s => (
           <Show when={s().ready} fallback={<WaitingStep label={t(WAITING_WORDS[s().end] ?? s().label)} />}>
