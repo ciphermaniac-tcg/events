@@ -480,7 +480,9 @@ test('against a plan, the status counts the Swiss rounds, and names a round past
   assert.equal(statusParts(open, false, null, 3)[0], 'Round 2 of 3');
   assert.equal(statusParts(open, false, null, 1)[0], 'Round 2', 'a round past the plan');
   const quarter: Round = { ...round2, kind: 'elimination', matches: round2.matches.slice(0, 4) };
-  assert.equal(statusParts(podProgress({ ...pod, rounds: [quarter] }, []), false, null, 3)[0], 'Quarterfinals');
+  // After its Swiss rounds: a pod of elimination rounds alone is single elimination, named by its own depth.
+  const cut = { ...pod, rounds: [...pod.rounds, { ...quarter, number: 3 }] };
+  assert.equal(statusParts(podProgress(cut, []), false, null, 3)[0], 'Quarterfinals');
 });
 
 test('the console leads with where the round stands: in progress, complete, or before and after the rounds', () => {
@@ -498,7 +500,8 @@ test('against a plan, the lead counts the Swiss rounds, and names a round past t
   assert.equal(roundStatus(open, false, 3), 'Round 2 of 3 in progress');
   assert.equal(roundStatus(open, false, 1), 'Round 2 in progress', 'a round past the plan');
   const quarter: Round = { ...round2, kind: 'elimination', matches: round2.matches.slice(0, 4) };
-  assert.equal(roundStatus(podProgress({ ...pod, rounds: [quarter] }, []), false, 3), 'Quarterfinals in progress');
+  const cut = { ...pod, rounds: [...pod.rounds, { ...quarter, number: 3 }] };
+  assert.equal(roundStatus(podProgress(cut, []), false, 3), 'Quarterfinals in progress');
 });
 
 /** A pod of `n` players, for the plan: only its size counts. */

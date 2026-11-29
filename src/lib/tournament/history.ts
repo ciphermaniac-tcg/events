@@ -44,8 +44,10 @@ export interface PlayerFinish {
   division: Division | null;
   /** Where they stand in their division, its top cut counted; null until their pod has played a round. */
   place: number | null;
-  /** Their Swiss record, as the standings show it; null with their place. */
+  /** Their Swiss record, as the standings show it; null with their place, and at a single-elimination event. */
   record: MatchRecord | null;
+  /** At a single-elimination event, how far they went, as the standings say it (Winner, Semifinals); else null. */
+  finish: string | null;
   /** Their archetype, while the public may see it. */
   deck: string | null;
   dropped: boolean;
@@ -53,12 +55,13 @@ export interface PlayerFinish {
   rounds: (HistoryRow & { label: string })[];
 }
 
-/** A player's row in the standings of the pod they played in, top cut included (see playerPod). */
-function finishOf(view: PublishedView, pod: Pod, key: string): Standing | undefined {
+/** A player's row in the standings of the pod they played in, top cut included (see playerPod), with any Finish. */
+function finishOf(view: PublishedView, pod: Pod, key: string): { row?: Standing; finish: string | null } {
   const divisionOf = (id: string) => view.divisions[id] ?? 'masters';
-  return podStandings(view.tournament, pod, divisionOf)
-    .flatMap(group => group.rows)
-    .find(row => row.playerId === key);
+  const group = podStandings(view.tournament, pod, divisionOf, view.pending).find(g =>
+    g.rows.some(row => row.playerId === key)
+  );
+  return { row: group?.rows.find(row => row.playerId === key), finish: group?.finish?.get(key) ?? null };
 }
 
 /** What the copy says of a player beside their results: their division where it names one, and a deck the public may see. */
@@ -90,7 +93,8 @@ function namedRounds(pod: Pod, key: string): PlayerFinish['rounds'] {
  * every round, from the same standings the event page draws, so a History
  * entry and the page it links to always agree. Results entered on the site
  * and not yet in TOM's file count here as they do in the page's standings:
- * not until TOM has them. Null when the copy has no player by that key.
+ * not until TOM has them, but for a single-elimination event's Finish, which
+ * counts them as TOM will. Null when the copy has no player by that key.
  */
 export function playerResult(view: PublishedView, key: string): PlayerFinish | null {
   const player = view.tournament.players.find(p => p.id === key);
@@ -98,11 +102,13 @@ export function playerResult(view: PublishedView, key: string): PlayerFinish | n
     return null;
   }
   const pod = playerPod(view.tournament, key);
-  const row = pod?.rounds.length ? finishOf(view, pod, key) : undefined;
+  const { row, finish } = pod?.rounds.length ? finishOf(view, pod, key) : { finish: null };
   return {
     ...shownOf(view, key),
-    place: row?.place ?? null,
-    record: row?.record ?? null,
+    // A single-elimination Finish, even a blank one, takes the place and record's place.
+    place: finish === null ? (row?.place ?? null) : null,
+    record: finish === null ? (row?.record ?? null) : null,
+    finish,
     dropped: player.droppedAfter !== null,
     rounds: pod ? namedRounds(pod, key) : []
   };

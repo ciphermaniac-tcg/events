@@ -14,15 +14,18 @@
 import { createMemo, Index, type JSX, Show } from 'solid-js';
 import { percentLabel, recordLabel, type Standing } from '../../../shared/tournament/standings';
 import type { Division, Pod, Tournament } from '../../../shared/tournament/types';
+import type { PendingResult } from '../../../shared/tournament/view';
 import { divisionHeading, podLabel, podStandings } from '../../lib/tournament/present';
 import { cutSplit } from '../../lib/tournament/staff';
 import { DeckIcons } from './DeckIcons';
 import { Tiebreaker } from './Tiebreaker';
 import { Icon } from '@ciphermaniac/design/components/Icon';
-import { t } from '../../lib/i18n';
+import { t, tc } from '../../lib/i18n';
 
 interface TableProps {
   tournament: Tournament;
+  /** Results entered on the site, which a single-elimination table counts as TOM will have them. */
+  pending?: readonly PendingResult[];
   pod: Pod;
   names: Map<string, string>;
   decks: Record<string, string>;
@@ -49,7 +52,7 @@ interface TableProps {
 }
 
 export function StandingsTable(props: TableProps) {
-  const groups = createMemo(() => podStandings(props.tournament, props.pod, props.divisionOf));
+  const groups = createMemo(() => podStandings(props.tournament, props.pod, props.divisionOf, props.pending));
   const hasDecks = createMemo(() => Object.keys(props.decks).length > 0);
   const matches = (id: string) =>
     !props.query?.trim() || (props.names.get(id) ?? '').toLowerCase().includes(props.query.trim().toLowerCase());
@@ -70,6 +73,10 @@ export function StandingsTable(props: TableProps) {
           const cutStarted = () => group().cutStarted;
           const hidden = (row: Standing) => Boolean(props.hideCutDecks) && cutStarted() && row.place <= cut();
           const split = () => (props.tiebreakers && !cutStarted() ? cutSplit(group().rows, cut()) : null);
+          // A single-elimination table: how far each player went, with no Swiss columns (see podStandings).
+          const finish = () => group().finish;
+          const swiss = () => !finish();
+          const tiebreakers = () => props.tiebreakers && swiss();
           return (
             <section class='tm-standings' classList={{ 'has-decks': hasDecks() }}>
               <Show when={group().division}>
@@ -93,17 +100,28 @@ export function StandingsTable(props: TableProps) {
                     </caption>
                     <thead>
                       <tr>
-                        <th scope='col' class='num tm-table-col'>
-                          #
-                        </th>
+                        <Show
+                          when={finish()}
+                          fallback={
+                            <th scope='col' class='num tm-table-col'>
+                              #
+                            </th>
+                          }
+                        >
+                          <th scope='col' class='tm-share-col'>
+                            {tc('standings', 'Finish')}
+                          </th>
+                        </Show>
                         <th scope='col'>{t('Player')}</th>
-                        <th scope='col' class='num'>
-                          {t('Record')}
-                        </th>
-                        <th scope='col' class='num'>
-                          {t('Pts')}
-                        </th>
-                        <Show when={props.tiebreakers}>
+                        <Show when={swiss()}>
+                          <th scope='col' class='num'>
+                            {t('Record')}
+                          </th>
+                          <th scope='col' class='num'>
+                            {t('Pts')}
+                          </th>
+                        </Show>
+                        <Show when={tiebreakers()}>
                           <th scope='col' class='num tm-wide-col'>
                             <Tiebreaker name='OWP' />
                           </th>
@@ -116,10 +134,10 @@ export function StandingsTable(props: TableProps) {
                     <tbody>
                       <Show when={index === 0 && nobody()}>
                         <tr class='tm-empty-row'>
-                          <td class='muted-cell' colSpan={4}>
+                          <td class='muted-cell' colSpan={swiss() ? 4 : 2}>
                             {props.miss ?? t('No players match.')}
                           </td>
-                          <Show when={props.tiebreakers}>
+                          <Show when={tiebreakers()}>
                             <td class='tm-wide-col' colSpan={2} />
                           </Show>
                         </tr>
@@ -128,7 +146,9 @@ export function StandingsTable(props: TableProps) {
                         {row => (
                           <>
                             <tr classList={{ 'is-me': row().playerId === props.me, 'is-in': row().place <= cut() }}>
-                              <td class='num tm-table-col tm-place'>{row().place}</td>
+                              <Show when={finish()} fallback={<td class='num tm-table-col tm-place'>{row().place}</td>}>
+                                {finish => <td>{finish().get(row().playerId)}</td>}
+                              </Show>
                               <td>
                                 <button
                                   type='button'
@@ -158,9 +178,11 @@ export function StandingsTable(props: TableProps) {
                                   </span>
                                 </button>
                               </td>
-                              <td class='num'>{recordLabel(row().record)}</td>
-                              <td class='num tm-points'>{row().points}</td>
-                              <Show when={props.tiebreakers}>
+                              <Show when={swiss()}>
+                                <td class='num'>{recordLabel(row().record)}</td>
+                                <td class='num tm-points'>{row().points}</td>
+                              </Show>
+                              <Show when={tiebreakers()}>
                                 <td class='num muted-cell tm-wide-col'>{percentLabel(row().owp)}</td>
                                 <td class='num muted-cell tm-wide-col'>{percentLabel(row().oowp)}</td>
                               </Show>

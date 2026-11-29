@@ -11,6 +11,7 @@
 
 import { createEffect, createSignal, on, Show } from 'solid-js';
 import { percentLabel, recordLabel, type Standing } from '../../../shared/tournament/standings';
+import { singleElim } from '../../../shared/tournament/rounds';
 import type { Pod } from '../../../shared/tournament/types';
 import { decklistOpenFor } from '../../../shared/tournament/lateLists';
 import { decklistsLocked, type TournamentView } from '../../../shared/tournament/view';
@@ -103,6 +104,9 @@ export function PlayerSheet(props: {
   onPlayer: (id: string) => void;
 }) {
   const [proving, setProving] = createSignal(false);
+  // A single-elimination player has no Swiss record, nor do their opponents.
+  const swiss = () => !singleElim(props.pod);
+  const records = () => (swiss() ? props.records : new Map<string, string>());
   // Opening another player's sheet starts over rather than asking for them.
   createEffect(
     on(
@@ -146,7 +150,7 @@ export function PlayerSheet(props: {
                   standing: standing(),
                   place: props.place,
                   names: props.names,
-                  records: props.records,
+                  records: records(),
                   decks: props.decks,
                   sprites: deckSprites
                 })}
@@ -188,7 +192,7 @@ export function PlayerSheet(props: {
       >
         <OpenList code={props.view.code} player={props.playerId} locked={decklistsLocked(props.view)} />
       </Show>
-      <Show when={props.standing}>
+      <Show when={swiss() && props.standing}>
         {row => (
           <dl class='tm-sheet-stats'>
             <div>
@@ -218,7 +222,7 @@ export function PlayerSheet(props: {
         pod={props.pod}
         playerId={props.playerId}
         names={props.names}
-        records={props.records}
+        records={records()}
         decks={props.decks}
         onPlayer={props.onPlayer}
       />

@@ -63,7 +63,7 @@ import { extraTimeCaption, leadDivision } from './clockOrder';
 import { createClockNow, StaleSince } from './Clock';
 import { DeckIcons } from './DeckIcons';
 import { QrCode } from './QrCode';
-import { msg, t } from '../../lib/i18n';
+import { msg, t, tc } from '../../lib/i18n';
 import '../../styles/pages/tournament-screen.css';
 
 const STEP_MS = 40;
@@ -342,9 +342,10 @@ function Standings(props: { view: TournamentView; pods: Pod[] }) {
   const groups = createMemo(() =>
     props.pods
       .flatMap(pod =>
-        podStandings(props.view.tournament, pod, divisionOf).map(group => ({
+        podStandings(props.view.tournament, pod, divisionOf, props.view.pending).map(group => ({
           heading: group.division ? divisionHeading(group.division) : podLabel(pod),
           rows: group.rows,
+          finish: group.finish,
           // Not on an ended event's standings: a cut it never played advances nobody.
           cut: group.cutStarted || props.view.settings.finished || group.rows.length <= group.cut ? 0 : group.cut
         }))
@@ -361,12 +362,15 @@ function Standings(props: { view: TournamentView; pods: Pod[] }) {
           </Show>
           <table class='tm-screen-standings num'>
             <thead>
+              {/* A single-elimination event: how far each player went, with no Swiss columns (see podStandings). */}
               <tr>
-                <th>#</th>
+                <th>{group.finish ? tc('standings', 'Finish') : '#'}</th>
                 <th>{t('Player')}</th>
-                <th>{t('Record')}</th>
-                <th>{t('Points')}</th>
-                <th>{t('Opp. win')}</th>
+                <Show when={!group.finish}>
+                  <th>{t('Record')}</th>
+                  <th>{t('Points')}</th>
+                  <th>{t('Opp. win')}</th>
+                </Show>
               </tr>
             </thead>
             <tbody>
@@ -374,7 +378,7 @@ function Standings(props: { view: TournamentView; pods: Pod[] }) {
                 {row => (
                   <>
                     <tr>
-                      <td class='tm-screen-place'>{row.place}</td>
+                      <td class='tm-screen-place'>{group.finish?.get(row.playerId) ?? row.place}</td>
                       <td class='tm-screen-player'>
                         {names().get(row.playerId) ?? row.playerId}
                         <Show when={props.view.decks[row.playerId]}>
@@ -386,9 +390,11 @@ function Standings(props: { view: TournamentView; pods: Pod[] }) {
                           )}
                         </Show>
                       </td>
-                      <td>{recordLabel(row.record)}</td>
-                      <td class='tm-screen-points'>{row.points}</td>
-                      <td>{percentLabel(row.owp)}</td>
+                      <Show when={!group.finish}>
+                        <td>{recordLabel(row.record)}</td>
+                        <td class='tm-screen-points'>{row.points}</td>
+                        <td>{percentLabel(row.owp)}</td>
+                      </Show>
                     </tr>
                     <Show when={row.place === group.cut}>
                       <tr class='tm-screen-cut'>

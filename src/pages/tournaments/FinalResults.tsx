@@ -40,7 +40,9 @@ export function FinalResults(props: { view: TournamentView; divisionOf: (id: str
                 </span>
               </span>
               <span class='tm-final-field num'>
-                {recordLabel(result.winner.record)} · {tn(result.winner.points, '{n} pt', '{n} pts')}
+                <Show when={result.record}>
+                  {recordLabel(result.winner.record)} · {tn(result.winner.points, '{n} pt', '{n} pts')}
+                </Show>
                 <small class='muted'>
                   {result.cut
                     ? t('{players} · Top {n}', {

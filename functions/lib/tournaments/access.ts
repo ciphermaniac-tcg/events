@@ -21,7 +21,8 @@ import { isAdmin } from '../../../shared/accounts/roles.js';
 import { birthYear } from '../../../shared/tournament/divisions.js';
 import { birthYearFits, fullNameKey } from '../../../shared/tournament/identify.js';
 import { lookupPlayers } from '../../../shared/tournament/lookup.js';
-import type { Player } from '../../../shared/tournament/types.js';
+import { savedOrder } from '../../../shared/tournament/tdf.js';
+import type { Player, Tournament } from '../../../shared/tournament/types.js';
 import { publicReports } from '../../../shared/tournament/reports.js';
 import { publicRequests } from '../../../shared/tournament/requests.js';
 import { jsonError, jsonResponse, noContent, PRIVATE } from '../api/responses.js';
@@ -32,6 +33,7 @@ import type { D1Like, D1Statement } from '../types.js';
 import { type Asker, askerStands } from './roles.js';
 import { stillAdmin } from '../auth/admin.js';
 import { shownDecks } from './decks.js';
+import { creditedWinner } from './winWrites.js';
 import { isCode } from '../../../shared/tournament/eventCode.js';
 import {
   type Change,
@@ -271,6 +273,20 @@ export async function staffWrites(access: StaffAccess, writes: (guard: Guard) =>
 export const changeEvent = (access: StaffAccess, change: Change): Promise<Mutation> =>
   mutate(access.db, access.row, change, askerOf(access));
 
+/**
+ * What the views the browser reads carry of a single-elimination event's finish, by the IDs the view uses:
+ * TOM's saved order (see savedOrder), and once decided, the winner the winners index credits (see
+ * creditedWinner), so the page names the same one.
+ */
+function settled(row: TournamentRow, keys: Record<string, string>): Pick<Tournament, 'savedPlaces' | 'winner'> {
+  const order = savedOrder(row.tournament);
+  const winner = creditedWinner(row.tournament, row.pending);
+  return {
+    ...(order ? { savedPlaces: order.map(id => keys[id] ?? id) } : {}),
+    ...(winner ? { winner: keys[winner] ?? winner } : {})
+  };
+}
+
 // Each row's view, built once: a change both publishes it and answers with it.
 const views = new WeakMap<TournamentRow, PublishedView>();
 
@@ -287,7 +303,7 @@ function buildView(row: TournamentRow): PublishedView {
     mode: row.mode,
     version: row.version,
     updatedAt: row.updatedAt,
-    tournament: publicTournament(row.tournament, row.keys, !isSanctioned(row)),
+    tournament: { ...publicTournament(row.tournament, row.keys, !isSanctioned(row)), ...settled(row, row.keys) },
     pending: publicPending(row.pending, row.keys),
     reports: publicReports(row.reports, row.keys),
     requests: publicRequests(row.requests, row.keys),
@@ -388,7 +404,7 @@ export function manageView(access: Pick<StaffAccess, 'row' | 'role' | 'watching'
     mode: row.mode,
     version: row.version,
     updatedAt: row.updatedAt,
-    tournament: row.tournament,
+    tournament: { ...row.tournament, ...settled(row, {}) },
     pending: row.pending,
     reports: row.reports,
     requests: row.requests,

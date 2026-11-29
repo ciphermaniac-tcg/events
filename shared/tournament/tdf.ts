@@ -918,6 +918,20 @@ function finalStandings(t: Tournament, divisionOf: (id: string) => Division): st
   return saved?.state === standingsState(t) ? saved.xml.split('\n') : writeStandings(t, divisionOf);
 }
 
+/** A player row in a pod TOM wrote as finished, in its order. */
+const FINISHED_PLACE = /<player\b[^>]*\bid="([^"]*)"[^>]*\bplace="/g;
+
+/**
+ * TOM's finished order for a single-elimination event, from the standings it saved, while they still describe
+ * the event as it stands: what the site's own ranking cannot always repeat (drops, returns and disqualifications).
+ */
+export function savedOrder(t: Tournament): string[] | undefined {
+  const saved = t.passthrough?.standings;
+  return saved && rootValue(t, 'type') === '1' && saved.state === standingsState(t)
+    ? [...saved.xml.matchAll(FINISHED_PLACE)].map(match => match[1]!)
+    : undefined;
+}
+
 /** A player row TOM wrote in first place. */
 const FIRST_PLACE = /<player\b(?=[^>]*\bplace="1")[^>]*\bid="([^"]*)"/g;
 

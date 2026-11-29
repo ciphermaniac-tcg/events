@@ -236,6 +236,13 @@ export interface TournamentSettings {
 }
 
 export interface Tournament {
+  /**
+   * TOM's finished order, by player, from the standings it saved, while they still describe the results:
+   * served with a single-elimination event's views (see savedOrder), never stored.
+   */
+  savedPlaces?: string[];
+  /** The winner the winners index credits a decided single-elimination event: served like savedPlaces, never stored. */
+  winner?: string;
   /** Recorded equal-win elimination groups with indeterminate third-place comparisons. */
   eliminationTieOrder?: { category: PodCategory; playerIds: string[] }[];
   /** V24-5 / V25-2: a save's recorded order for indeterminate third-place or repaired-opponent groups. */

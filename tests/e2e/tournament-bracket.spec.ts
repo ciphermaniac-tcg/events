@@ -66,6 +66,7 @@ async function mockPublic(page: Page, t: Tournament, settings = SETTINGS) {
     }
     return url.searchParams.has('since') ? route.fulfill({ status: 204 }) : route.fulfill({ json: view });
   });
+  return { keys, view };
 }
 
 test('the public page shows the top cut as a table, or as a bracket kept in its address @mobile', async ({ page }) => {
@@ -117,11 +118,16 @@ test('a single-elimination event reads as one bracket: its bye, no Swiss records
   await page.getByRole('radio', { name: 'Table', exact: true }).click();
   await expect(page.locator('.tm-matches tbody tr')).toHaveCount(1);
   await expect(page.locator('.tm-matches')).not.toContainText('0-0-0');
-  // The Junior who went out in round 1 placed third of the whole field, not first among Juniors.
+  // One table over the whole field, each player at how far they went; the winner's line has no Swiss record.
   await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(page.locator('.tm-standings th')).toHaveText(['Finish', 'Player']);
+  await expect(page.locator('.tm-standings tbody td:first-child')).toHaveText(['Winner', 'Final', 'Semifinals']);
+  await expect(page.locator('.tm-final')).not.toContainText('0-0-0');
+  // The Junior who went out in round 1 reads the round, not first among Juniors, and no Swiss figures.
   await page.getByRole('button', { name: 'Fake 1000003' }).first().click();
-  await expect(page.getByRole('dialog')).toContainText('3rd');
-  await expect(page.getByRole('dialog')).not.toContainText('in Juniors');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('Semifinals');
+  await expect(sheet).not.toContainText(/in Juniors|Record|0-0-0/);
 });
 
 test('a Swiss round offers no bracket', async ({ page }) => {
@@ -195,7 +201,9 @@ test('on a phone the console’s Table and Bracket switch spans the box as the t
   expect(await width('Show matches as')).toBe(await width('Show'));
 });
 
-test('a single-elimination player’s staff sheet has every round they played, and no Swiss record', async ({ page }) => {
+test('a single-elimination player’s staff sheet has every round they played, and the console standings each Finish', async ({
+  page
+}) => {
   await mockConsole(page, threePlayerBracket());
   await page.route(`**/api/tournaments/${CODE}/penalty-notes`, route =>
     route.fulfill({ json: { entries: [], judges: [] } })
@@ -206,4 +214,36 @@ test('a single-elimination player’s staff sheet has every round they played, a
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('row')).toHaveCount(3);
   await expect(sheet).not.toContainText('0-0-0');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Standings', exact: true }).click();
+  await expect(page.locator('.tm-standings th')).toHaveText(['Finish', 'Player']);
+});
+
+test('after a single-elimination event, a player sees their Finish, and the big screen ranks everyone by Finish', async ({
+  page
+}) => {
+  const { keys, view } = await mockPublic(page, threePlayerBracket(), { ...SETTINGS, finished: true });
+  view.viewer = { role: null, me: keys['1000003'] ?? null, via: 'claim', signedIn: false };
+  await page.goto(`/t/${CODE}`);
+  const strip = page.getByRole('region', { name: 'Your match' });
+  await expect(strip.locator('.tm-you-big')).toHaveText('FinishSemifinals');
+  await expect(strip).not.toContainText(/0-0-0|pts/);
+  await page.goto(`/t/${CODE}?screen=1`);
+  const table = page.locator('.tm-screen-standings');
+  await expect(table.locator('th')).toHaveText(['Finish', 'Player']);
+  await expect(table.locator('td.tm-screen-place')).toHaveText(['Winner', 'Final', 'Semifinals']);
+});
+
+test('a player never seated in a single-elimination event ended early sees a blank Finish, not a Swiss place', async ({
+  page
+}) => {
+  const { keys, view } = await mockPublic(page, singleElimination(4, [[['1000001', '1000002']]]), {
+    ...SETTINGS,
+    finished: true
+  });
+  view.viewer = { role: null, me: keys['1000003'] ?? null, via: 'claim', signedIn: false };
+  await page.goto(`/t/${CODE}`);
+  const strip = page.getByRole('region', { name: 'Your match' });
+  await expect(strip.locator('.tm-you-big')).toHaveText('Finish—');
+  await expect(strip).not.toContainText(/Place|0-0-0/);
 });

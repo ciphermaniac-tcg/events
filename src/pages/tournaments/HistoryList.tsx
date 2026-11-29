@@ -193,7 +193,7 @@ function EntryRow(props: { entry: HistoryEntry; watch: Watch }) {
           </Show>
         </td>
         <td class='num tm-hist-place'>
-          <Figure value={figure(f => (f.place ? ordinal(f.place) : null))} loading={read.loading} />
+          <Figure value={figure(f => f.finish ?? (f.place ? ordinal(f.place) : null))} loading={read.loading} />
         </td>
         <td class='num tm-hist-record'>
           <Figure value={figure(f => (f.record ? recordLabel(f.record) : null))} loading={read.loading} />

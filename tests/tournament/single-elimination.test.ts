@@ -12,11 +12,13 @@ import type { Command } from '../../shared/tournament/commands.ts';
 import { emptyTournament } from '../../shared/tournament/create.ts';
 import { playerPod } from '../../shared/tournament/rounds.ts';
 import { firstPlaces } from '../../shared/tournament/tdf.ts';
-import { DEFAULT_SETTINGS } from '../../shared/tournament/view.ts';
+import { DEFAULT_SETTINGS, type PublishedView } from '../../shared/tournament/view.ts';
 import { buildBracket, cutSeeds } from '../../src/lib/tournament/bracket.ts';
 import { tdfText } from '../../src/lib/tournament/exportTdf.ts';
+import { playerResult } from '../../src/lib/tournament/history.ts';
 import { eventStatus, finalResults, podStandings, recordsSoFar } from '../../src/lib/tournament/present.ts';
 import { endGaps } from '../../src/lib/tournament/staff.ts';
+import { sheetPlace } from '../../src/pages/tournaments/sheetPlace.ts';
 import { commandRunner, freshContext } from '../__utils__/commands.ts';
 import { FOUR_PLAYER_ROUNDS, singleElimination } from '../__utils__/singleElimination.ts';
 
@@ -152,4 +154,120 @@ test('the bracket keeps TOM’s match order, so a round not paired yet pairs nei
       ['1000005', '1000007']
     ]
   );
+});
+
+test('each player’s Finish is how far they went, and the winner’s line shows no Swiss record', () => {
+  const [table] = podStandings(final, final.pods[0]!, masters);
+  assert.deepEqual(
+    table!.rows.map(row => [row.playerId, table!.finish?.get(row.playerId)]),
+    [
+      ['1000001', 'Winner'],
+      ['1000003', 'Final'],
+      ['1000002', 'Semifinals'],
+      ['1000004', 'Semifinals']
+    ]
+  );
+  assert.equal(finalResults(final, masters)[0]?.record, false);
+});
+
+test('while the bracket is live, the players still in lead, each at the round they are in', () => {
+  const live = singleElimination(8, [
+    [
+      ['1000001', '1000002'],
+      ['1000003', '1000004'],
+      ['1000005', '1000006'],
+      ['1000007', '1000008']
+    ],
+    [
+      ['1000001', '1000003'],
+      ['1000005', '1000007']
+    ]
+  ]);
+  live.pods[0]!.rounds[1]!.matches[1]!.outcome = 'pending';
+  const [table] = podStandings(live, live.pods[0]!, masters);
+  const rows = table!.rows.map(row => [row.playerId, table!.finish?.get(row.playerId)]);
+  assert.deepEqual(new Set(rows.slice(0, 3).map(([id]) => id)), new Set(['1000001', '1000005', '1000007']));
+  assert.deepEqual(
+    rows.slice(0, 4).map(([, finish]) => finish),
+    ['Semifinals', 'Semifinals', 'Semifinals', 'Semifinals']
+  );
+  assert.deepEqual(rows.at(-1)?.[1], 'Quarterfinals');
+});
+
+test('History and the sheet read the Finish, and an early end crowns no one there', () => {
+  const view = (tournament: typeof final) =>
+    ({ tournament, pending: [], divisions: {}, decks: {}, settings: DEFAULT_SETTINGS }) as unknown as PublishedView;
+  const won = playerResult(view(final), '1000001');
+  assert.deepEqual([won?.finish, won?.record], ['Winner', null]);
+  assert.equal(sheetPlace(view(final), '1000003', 'Masters'), 'Final');
+  // Ended after the semifinals: their winners read the final they reached, and nobody is Winner.
+  assert.equal(sheetPlace(view(semifinals), '1000001', 'Masters'), 'Final');
+  assert.equal(sheetPlace(view(semifinals), '1000004', 'Masters'), 'Semifinals');
+});
+
+test('once a round is over, the players through read the stage they go into, apart from those it knocked out', () => {
+  const between = singleElimination(8, [
+    [
+      ['1000001', '1000002'],
+      ['1000003', '1000004'],
+      ['1000005', '1000006'],
+      ['1000007', '1000008']
+    ],
+    [
+      ['1000001', '1000003'],
+      ['1000005', '1000007']
+    ]
+  ]);
+  const [table] = podStandings(between, between.pods[0]!, masters);
+  assert.deepEqual(
+    table!.rows.map(row => table!.finish?.get(row.playerId)),
+    ['Final', 'Final', 'Semifinals', 'Semifinals', 'Quarterfinals', 'Quarterfinals', 'Quarterfinals', 'Quarterfinals']
+  );
+});
+
+test('a round its byes leave short keeps the name of its depth in the bracket TOM schedules', () => {
+  // Nine players schedule four rounds: a bye beside two matches is still the quarterfinals, not a top 6.
+  const short = singleElimination(9, [
+    [
+      ['1000009', null],
+      ['1000001', '1000002'],
+      ['1000003', '1000004'],
+      ['1000005', '1000006'],
+      ['1000007', '1000008']
+    ],
+    [
+      ['1000009', null],
+      ['1000001', '1000003'],
+      ['1000005', '1000007']
+    ]
+  ]);
+  const [table] = podStandings(short, short.pods[0]!, masters);
+  assert.deepEqual(
+    ['1000003', '1000002'].map(id => table!.finish?.get(id)),
+    ['Quarterfinals', 'Top 16']
+  );
+});
+
+test('a final entered on the site counts in the Finish as TOM will have it', () => {
+  const open = structuredClone(final);
+  const [match] = open.pods[0]!.rounds[1]!.matches;
+  match!.outcome = 'pending';
+  const entered = { pod: 'mixed' as const, round: 2, ...match!, outcome: 'p1' as const, at: 0 };
+  const finishOf = (pending: (typeof entered)[]) =>
+    podStandings(open, open.pods[0]!, masters, pending)[0]!.finish?.get('1000001');
+  assert.deepEqual([finishOf([]), finishOf([entered])], ['Final', 'Winner']);
+});
+
+test('a player never seated reaches no stage, and keeps the single-elimination layout with a blank Finish', () => {
+  // Four registered, one semifinal played: the two never seated are not through to the final.
+  const unseated = singleElimination(4, [[['1000001', '1000002']]]);
+  const [table] = podStandings(unseated, unseated.pods[0]!, masters);
+  assert.deepEqual(
+    ['1000001', '1000003'].map(id => table!.finish?.get(id)),
+    ['Final', '']
+  );
+  const view = { tournament: unseated, pending: [], divisions: {}, decks: {}, settings: DEFAULT_SETTINGS };
+  const result = playerResult(view as unknown as PublishedView, '1000003');
+  assert.deepEqual([result?.finish, result?.place, result?.record], ['', null, null]);
+  assert.equal(sheetPlace(view as unknown as PublishedView, '1000003', 'Masters'), 'Masters');
 });

@@ -30,10 +30,13 @@ import {
   cutPodOf,
   divisionBrackets,
   finalUndecided,
+  knockedOut,
   latestRound,
   livePods,
   regularRounds,
   repairable,
+  roundComplete,
+  finalWinner as scheduledWinner,
   singleElim,
   swissAttendance
 } from '../../../shared/tournament/rounds';
@@ -96,8 +99,15 @@ export function roundLabel(round: Round, pod: Pod): string {
   if (round.kind === 'swiss') {
     return t('Round {n}', { n: round.number });
   }
-  return cutStageLabel(bracketSize(pod, round) * 2);
+  return singleElim(pod) ? stageLabel(pod, round.number) : cutStageLabel(bracketSize(pod, round) * 2);
 }
+
+/**
+ * A single-elimination round's stage by its depth in the bracket TOM schedules, ceil(log2(players)) rounds,
+ * so a round its byes or a forced loss leave short keeps its name: the last is the Final.
+ */
+const stageLabel = (pod: Pod, number: number) =>
+  cutStageLabel(2 ** Math.max(Math.ceil(Math.log2(pod.playerIds.length)) - number + 1, 1));
 
 /** The most matches a top cut round has in any one division's bracket. */
 export function bracketSize(pod: Pod, round: Round): number {
@@ -421,6 +431,8 @@ export interface DivisionStandings {
   cut: number;
   /** Whether its top cut has started. */
   cutStarted: boolean;
+  /** A single-elimination table's Finish for each player, in place of places and records (see bracketStandings). */
+  finish?: Map<string, string>;
 }
 
 /** The cut a division's attendance calls for, while enough are still in to fill it (see divisionCuts). */
@@ -441,6 +453,61 @@ function standingsOf(tournament: Tournament, pod: Pod, only?: ReadonlySet<string
 }
 
 /**
+ * A single-elimination pod as one table, with results entered on the site
+ * counted as TOM will have them: no Swiss records and no Swiss ranking, which
+ * TOM's third-place comparison can refuse. The deepest finish leads; within a
+ * finish, TOM's saved order (see Tournament.savedPlaces), else the players
+ * still in first; then the roster's.
+ */
+function bracketStandings(results: Tournament, category: Pod['category'], pending: readonly PendingResult[]) {
+  const tournament = applyPending(results, pending);
+  const pod = tournament.pods.find(p => p.category === category)!;
+  const depth = finishDepths(tournament, pod);
+  const lost = knockedOut(pod, false);
+  const saved = tournament.savedPlaces ?? [];
+  const at = (id: string) => {
+    const place = saved.indexOf(id);
+    return place < 0 ? saved.length : place;
+  };
+  // With no order of TOM's, the players still in lead, then those who left without a loss.
+  const live = (row: Standing) => (saved.length ? 0 : Number(lost.has(row.playerId) || row.dropped));
+  const order = (a: Standing, b: Standing) =>
+    (depth.get(b.playerId) ?? 0) - (depth.get(a.playerId) ?? 0) || at(a.playerId) - at(b.playerId) || live(a) - live(b);
+  const rows = swissStandings(pod, tournament.players)
+    .sort(order)
+    .map((row, i) => ({ ...row, place: i + 1 }));
+  const scheduled = Math.ceil(Math.log2(pod.playerIds.length));
+  const label = (d: number) => (d > scheduled ? t('Winner') : d > 0 ? stageLabel(pod, d) : '');
+  return { rows, cut: 0, cutStarted: false, finish: new Map([...depth].map(([id, d]) => [id, label(d)])) };
+}
+
+/**
+ * How deep each player of a single-elimination pod went, by the stage TOM schedules (see stageLabel): past the
+ * final for the winner; the round of the bracket match they lost; for one still in, the round they are in, or
+ * the next once it is over; for one who left without a loss, the last round they played (0 for none, and for
+ * one never seated).
+ */
+function finishDepths(tournament: Tournament, pod: Pod): Map<string, number> {
+  const scheduled = Math.ceil(Math.log2(pod.playerIds.length));
+  const last = latestRound(pod);
+  const live = finalUndecided(tournament, pod);
+  // The winner the server credits, as the winners index does; a document it did not serve reads its own.
+  const winner = live
+    ? undefined
+    : (tournament.winner ?? tournament.savedPlaces?.[0] ?? scheduledWinner(tournament, pod));
+  const lost = knockedOut(pod, false);
+  const left = new Set(tournament.players.filter(p => p.droppedAfter !== null).map(p => p.id));
+  const reached = live && last ? Math.min(last.number + Number(roundComplete(last)), scheduled) : 0;
+  const played = new Map(
+    pod.rounds.flatMap(round => round.matches.flatMap(m => [m.p1, m.p2].map(id => [id, round.number] as const)))
+  );
+  // Still in: the stage reached; a player never seated reaches none.
+  const depthOf = (id: string, at = played.get(id) ?? 0) =>
+    id === winner ? scheduled + 1 : (lost.get(id)?.number ?? (live && at && !left.has(id) ? reached : at));
+  return new Map(pod.playerIds.map(id => [id, depthOf(id)]));
+}
+
+/**
  * A pod's standings. A pod of one division is one table; a pod of several is
  * ranked per division, since each division keeps its own standings and top
  * cut (Tournament Rules Handbook §5.2.1), and each takes its final places
@@ -450,14 +517,18 @@ function standingsOf(tournament: Tournament, pod: Pod, only?: ReadonlySet<string
 export function podStandings(
   tournament: Tournament,
   pod: Pod,
-  divisionOf: (id: string) => Division
+  divisionOf: (id: string) => Division,
+  pending: readonly PendingResult[] = []
 ): DivisionStandings[] {
   const swiss = pod.cutOf && tournament.pods.find(p => p.category === pod.cutOf);
   if (swiss) {
     return podStandings(tournament, swiss, divisionOf).filter(group => group.division === pod.category);
   }
   // TOM ranks a single-elimination event as one field (SPEC 3.8, category 10).
-  if (isDivision(pod.category) || singleElim(pod)) {
+  if (singleElim(pod)) {
+    return [{ division: null, ...bracketStandings(tournament, pod.category, pending) }];
+  }
+  if (isDivision(pod.category)) {
     return [{ division: null, ...standingsOf(tournament, pod) }];
   }
   const groups = DIVISIONS.flatMap(division => {
@@ -477,6 +548,8 @@ interface FinalResult {
   players: number;
   /** The top cut played, or 0 where none was. */
   cut: number;
+  /** Whether the winner has a Swiss record to show: a single-elimination event has none. */
+  record: boolean;
 }
 
 /**
@@ -500,7 +573,9 @@ export function finalResults(
         return [];
       }
       const label = group.division ? divisionHeading(group.division) : pods.length > 1 ? podLabel(pod) : '';
-      return [{ label, winner, players: group.rows.length, cut: group.cutStarted ? group.cut : 0 }];
+      return [
+        { label, winner, players: group.rows.length, cut: group.cutStarted ? group.cut : 0, record: !group.finish }
+      ];
     })
   );
 }

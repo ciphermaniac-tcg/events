@@ -51,7 +51,6 @@ import {
   leaveEvent,
   type Session
 } from '../../lib/tournament/api';
-import { ordinal } from '../../lib/format';
 import { latestValue } from '../../lib/resource';
 import { onChange } from '../../lib/tournament/changes';
 import { shared } from '../../lib/tournament/share';
@@ -67,7 +66,8 @@ import {
   SCREEN_POLL_MS,
   seesMoreThanPublished
 } from '../../lib/tournament/viewPoll';
-import { dayLabel, playerResult } from '../../lib/tournament/history';
+import { dayLabel } from '../../lib/tournament/history';
+import { sheetPlace } from './sheetPlace';
 import {
   eventStatus,
   firstRoundTime,
@@ -572,17 +572,8 @@ function OpenPlayer(props: {
     return p ? swissStandings(p, tournament.players, { regularRounds: regularRounds(tournament, p) }) : [];
   });
   const records = createMemo(() => new Map(standings().map(row => [row.playerId, recordLabel(row.record)])));
-  // The place History gives the same player (see playerResult).
-  const place = createMemo(() => {
-    const at = playerResult(props.view, props.id)?.place;
-    if (at) {
-      // A single-elimination place is the whole event's.
-      return division() && pod()?.rounds[0]?.kind !== 'elimination'
-        ? t('{place} in {division}', { place: ordinal(at), division: division() })
-        : ordinal(at);
-    }
-    return [division(), t('Registered')].filter(Boolean).join(' · ');
-  });
+  // The place History gives the same player.
+  const place = createMemo(() => sheetPlace(props.view, props.id, division()));
   return (
     <Show when={pod()}>
       {p => (
@@ -841,6 +832,7 @@ function EventBody(props: {
           >
             <StandingsTable
               tournament={props.view.tournament}
+              pending={props.view.pending}
               pod={pod()!}
               names={names()}
               decks={props.view.decks}

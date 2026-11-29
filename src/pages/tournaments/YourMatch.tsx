@@ -16,7 +16,7 @@
  */
 
 import { ordinal } from '../../lib/format';
-import { msg, t, tn } from '../../lib/i18n';
+import { msg, t, tc, tn } from '../../lib/i18n';
 import {
   createEffect,
   createMemo,
@@ -550,15 +550,18 @@ function PinnedMatch(props: Props & { me: string; found: Found; report: Report; 
   );
 }
 
-/** Where the viewer finished: their place in their division, record and points. */
+/** Where the viewer finished: their place in their division, record and points; at single elimination, their Finish. */
 function placeOf(view: TournamentView, me: string) {
   const pod = podOf(view.tournament, me);
   if (!pod || pod.rounds.length === 0) {
     return null;
   }
   const divisionOf = (id: string) => view.divisions[id] ?? 'masters';
-  const rows = podStandings(view.tournament, pod, divisionOf).flatMap(group => group.rows);
-  return rows.find(row => row.playerId === me) ?? null;
+  const group = podStandings(view.tournament, pod, divisionOf, view.pending).find(g =>
+    g.rows.some(row => row.playerId === me)
+  );
+  const row = group?.rows.find(r => r.playerId === me);
+  return row ? { row, finish: group?.finish?.get(me) } : null;
 }
 
 function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
@@ -623,7 +626,14 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
             </>
           }
         >
-          <Match when={placed()}>
+          <Match when={placed()?.finish !== undefined}>
+            <span class='tm-you-big'>
+              <small>{tc('standings', 'Finish')}</small>
+              <span>{placed()?.finish || '—'}</span>
+            </span>
+            <span class='tm-you-mid' />
+          </Match>
+          <Match when={placed()?.row}>
             {row => (
               <>
                 <span class='tm-you-big'>

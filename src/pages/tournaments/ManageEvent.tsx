@@ -632,6 +632,7 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
               return (
                 <StandingsTable
                   tournament={props.manage.tournament}
+                  pending={props.manage.pending}
                   pod={p()}
                   names={names()}
                   decks={shownDecks(props.manage)}

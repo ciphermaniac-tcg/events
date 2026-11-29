@@ -56,6 +56,19 @@ export function winWrites(db: D1Like, row: EventRow, next: EventRow): D1Statemen
 }
 
 /**
+ * The winner the index credits a decided single-elimination event (see winnersOf), results entered on the site
+ * counted; none while its bracket is still undecided, or for any other event.
+ */
+export function creditedWinner(tournament: Tournament, pending: readonly PendingResult[]): string | undefined {
+  if (!tournament.pods.some(singleElim)) {
+    return undefined;
+  }
+  const ended = applyPending(tournament, pending);
+  const pods = ended.pods.filter(singleElim);
+  return pods.length && !pods.some(pod => finalUndecided(ended, pod)) ? winnersOf(ended)[0] : undefined;
+}
+
+/**
  * The event's first places (see firstPlaces); where TOM's ranking refuses a third-place comparison, a
  * single-elimination event's final winner, which needs no lower place.
  */

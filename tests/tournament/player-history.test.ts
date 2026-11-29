@@ -197,6 +197,7 @@ describe('one player’s event, read from the public copy as History reads it', 
       division: 'masters',
       place: null,
       record: null,
+      finish: null,
       deck: null,
       dropped: false,
       rounds: []

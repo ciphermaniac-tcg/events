@@ -195,9 +195,10 @@ const losersOf = (match: Match): (string | null | undefined)[] =>
     : [match.outcome === 'loss' ? match.p1 : eliminationResult(match)?.loser];
 
 /**
- * A single-elimination pod's final: in the latest round from ceil(log2(players)) on (SPEC 3.9), its two-player
- * bracket matches between players with no earlier loss, a bye or a departed finalist's seat beside them aside;
- * where none is left, its byes. A round that only repeats the match for third holds none.
+ * A single-elimination pod's final: in the latest round from ceil(log2(players)) on (SPEC 3.9), its open
+ * two-player bracket matches and its decided ones between players with no earlier loss, a bye or a departed
+ * finalist's seat beside them aside; where none is left, its byes. A round that only repeats a decided match
+ * for third holds none.
  */
 export function scheduledFinal(tournament: Tournament, pod: Pod): { round: Round; matches: Match[] } | undefined {
   const scheduled = Math.ceil(Math.log2(tournament.players.length));
@@ -205,7 +206,9 @@ export function scheduledFinal(tournament: Tournament, pod: Pod): { round: Round
   let final: { round: Round; matches: Match[] } | undefined;
   for (const round of pod.rounds) {
     const bracket = bracketMatches(pod, round);
-    const live = bracket.filter(match => match.p2 !== null && !lost.has(match.p1) && !lost.has(match.p2));
+    const live = bracket.filter(
+      match => match.p2 !== null && (match.outcome === 'pending' || (!lost.has(match.p1) && !lost.has(match.p2)))
+    );
     const matches = live.length ? live : bracket.filter(match => match.p2 === null);
     final = round.number >= scheduled && matches.length ? { round, matches } : final;
     bracket.flatMap(losersOf).forEach(id => lost.add(id));
@@ -221,20 +224,22 @@ export function finalWinner(tournament: Tournament, pod: Pod): string | undefine
 
 /**
  * A single-elimination pod still short of a winner in its scheduled final (see finalWinner). One declared in
- * the file counts before its first round too; one TOM finalized is decided, whatever its last round holds.
+ * the file counts before its first round too; one TOM finalized, whose places TOM saved, or whose winner the
+ * server credits, is decided, whatever its last round holds.
  */
 export function finalUndecided(tournament: Tournament, pod: Pod): boolean {
   if (!singleElim(pod) && !declaredSingleElim(tournament)) {
     return false;
   }
-  return !wasFinalized(tournament) && !finalWinner(tournament, pod);
+  return !wasFinalized(tournament) && !tournament.savedPlaces && !tournament.winner && !finalWinner(tournament, pod);
 }
 
 /**
  * The round each player went out of a single-elimination pod in: the first bracket match they lost. A
- * semifinal loser still to play for third is out only once that match has a result.
+ * semifinal loser still to play for third is out only once that match has a result, unless `waitForThird` is
+ * false (the round they lost in, whatever follows).
  */
-export function knockedOut(pod: Pod): Map<string, Round> {
+export function knockedOut(pod: Pod, waitForThird = true): Map<string, Round> {
   const out = new Map<string, Round>();
   pod.rounds.forEach((round, i) => {
     const bracket = bracketMatches(pod, round);
@@ -244,6 +249,7 @@ export function knockedOut(pod: Pod): Map<string, Round> {
     // of the scheduled semifinals' two matches may, a bye beside them aside.
     const semifinals = round.number === Math.ceil(Math.log2(pod.playerIds.length)) - 1;
     const playsOn = (id: string) =>
+      waitForThird &&
       pod.playoff3rd4th &&
       (next
         ? third?.outcome === 'pending' && (third.p1 === id || third.p2 === id)
