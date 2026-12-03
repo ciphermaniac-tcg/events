@@ -76,6 +76,8 @@ include-exclude/
 !/static/img/
 # security.txt, served from the root as RFC 9116 asks.
 !/static/.well-known/
+# A missing bundle 404s instead of falling back to the app shell.
+!/static/assets/
 .lighthouseci/
 .scratch/
 .venv/

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
@@ -68,6 +68,11 @@ test('bundles and fonts retain an unambiguous year-long policy', () => {
   for (const path of ['/assets/app-hash.js', '/fonts/inter.woff2']) {
     assert.equal(cacheControl(path), 'public, max-age=31536000, immutable', path);
   }
+});
+
+test('a missing bundle is a 404, not the app shell under a year-long policy', () => {
+  assert.ok(existsSync(new URL('../../static/assets/404.html', import.meta.url)));
+  assert.ok(!existsSync(new URL('../../static/404.html', import.meta.url)));
 });
 
 test('matching Pages rules merge values unless explicitly detached', () => {
