@@ -42,6 +42,8 @@ export default defineConfig({
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[hash].js',
         assetFileNames: 'assets/[hash][extname]',
+        // Base36 renamed every file once, so no browser keeps the app shell cached under an old chunk URL.
+        hashCharacters: 'base36',
         codeSplitting: {
           groups: [
             {
