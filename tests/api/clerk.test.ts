@@ -428,17 +428,26 @@ function clerkAccount(sub: string) {
     .get(sub) as { handle: string; email: string | null };
 }
 
+/** A sign-in first asks for a chosen username, a name or a Player ID missing (lib/accounts/setup.ts), so these accounts have them. */
+const completeAccounts = () =>
+  raw().exec(
+    "UPDATE users SET handle = CASE WHEN handle GLOB 'player-*' THEN 'pat' || rowid ELSE handle END, first_name = 'Pat', last_name = 'Lee', pop_id = COALESCE(pop_id, 4320 + rowid) " +
+      "WHERE handle GLOB 'player-*' OR first_name IS NULL OR last_name IS NULL OR pop_id IS NULL"
+  );
+
 /** A username account made before email was asked for: no email, here or at Clerk. */
 function oldAccount(sub: string) {
   raw().exec(
     'INSERT INTO users (id, handle, email, birth_date, age_checked_at, age_birth_year, created_at) ' +
       "VALUES ('old', 'old', NULL, '02/27/1980', 1, 1980, 1)"
   );
+  completeAccounts();
   raw().exec(`INSERT INTO identities (provider, subject, user_id) VALUES ('clerk', '${sub}', 'old')`);
 }
 
 test('a known username account signs straight in', async () => {
   await signUp('user_back');
+  completeAccounts();
   const { result } = await asClerk(proven('user_back'), async () =>
     post({ token: await sign(claimsFor('user_back')), next: '/history' })
   );
@@ -715,6 +724,7 @@ test('an account with no email may not apply to organize', async () => {
 
 test('Clerk sign-in cannot return to dot-segment network paths', async () => {
   await signUp('user_redirect');
+  completeAccounts();
   for (const next of ['/..//evil.test', '/x/..//evil.test', '/%2e%2e//evil.test']) {
     const { result } = await asClerk(proven('user_redirect'), async () =>
       post({ token: await sign(claimsFor('user_redirect')), next })

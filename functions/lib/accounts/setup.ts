@@ -1,6 +1,6 @@
 /**
  * An account's username and name, as the age check asks a new account for
- * them and /api/me/setup asks once of an account made before. Every part may
+ * them and /api/me/setup asks at sign-in of an account missing them. Every part may
  * be left out: nothing makes anyone finish their account.
  */
 
@@ -45,11 +45,15 @@ export async function handleFree(db: D1Like, handle: string, self: string | null
   return row?.free === 1;
 }
 
-/** Whether to offer the account its username and name: it still has the random one, and was never offered. */
+/**
+ * Whether a sign-in asks the account for what it's missing: a username past
+ * the random one, a name or a Player ID. "Not now" skips it until the next
+ * sign-in.
+ */
 export async function offerSetup(db: D1Like, userId: string): Promise<boolean> {
   const row = await db
-    .prepare('SELECT handle FROM users WHERE id = ? AND setup_offered_at IS NULL')
+    .prepare('SELECT handle, first_name AS firstName, last_name AS lastName, pop_id AS popId FROM users WHERE id = ?')
     .bind(userId)
-    .first<{ handle: string }>();
-  return RANDOM_HANDLE.test(row?.handle ?? '');
+    .first<{ handle: string; firstName: string | null; lastName: string | null; popId: string | null }>();
+  return row !== null && (RANDOM_HANDLE.test(row.handle) || !row.firstName || !row.lastName || !row.popId);
 }

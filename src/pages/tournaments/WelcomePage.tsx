@@ -3,10 +3,10 @@
  * (functions/api/auth/age.ts), with the username and name it may start with.
  * The birth date goes to the server, which keeps the year alone and only for
  * someone 16 or older; anyone younger is told so and nothing about them is
- * kept. Signed in, it is instead the one offer of a username and name to an
- * account made before the age check asked for them (functions/api/me/setup.ts),
- * which "Not now" turns down. Nothing but the birth date is required. Once
- * through, the page goes where sign-in started.
+ * kept. Signed in, it is instead a sign-in's ask for the username, name or
+ * Player ID the account is missing (functions/api/me/setup.ts), which "Not
+ * now" skips until the next sign-in. Nothing but the birth date is required.
+ * Once through, the page goes where sign-in started.
  */
 
 import { A, useLocation } from '@solidjs/router';
@@ -191,10 +191,10 @@ function NewAccount() {
   );
 }
 
-/** An older account's one offer of a username and name; "Not now" turns it down for good. */
+/** A sign-in's ask for the username, name or Player ID the account is missing; "Not now" skips it until the next. */
 function ExistingAccount(props: { user: Me; next: string }) {
   // eslint-disable-next-line solid/reactivity -- the form edits a copy of the account it opened with
-  const { handle, firstName, lastName } = props.user;
+  const { handle, firstName, lastName, popId } = props.user;
   const [setup, setSetup] = createSignal<AccountSetup>({
     handle,
     firstName: firstName ?? '',
@@ -225,6 +225,18 @@ function ExistingAccount(props: { user: Me; next: string }) {
         }}
       >
         <SetupFields setup={setup()} onSetup={setSetup} />
+        {/* Only an empty one: changing a Player ID is the profile's, which lets go of the old one's players. */}
+        <Show when={!popId}>
+          <Field id='welcome-pop' label={t('Player ID')}>
+            <input
+              id='welcome-pop'
+              class='tm-input'
+              inputmode='numeric'
+              value={setup().popId ?? ''}
+              onInput={event => setSetup({ ...setup(), popId: event.currentTarget.value })}
+            />
+          </Field>
+        </Show>
         <div class='tm-welcome-actions'>
           <button type='submit' class='btn btn-primary' disabled={sending()}>
             {t('Save')}

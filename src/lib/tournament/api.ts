@@ -165,14 +165,15 @@ export const fetchSession = () => call<Session>('/api/me');
 export const saveProfile = (profile: PlayerProfile) => call<{ user: Me }>('/api/me', json('PUT', profile));
 export const saveHandle = (handle: string) => call<{ user: Me }>('/api/me', json('PATCH', { handle }));
 
-/** A username and name, each left empty to skip it (functions/lib/accounts/setup.ts). */
+/** A username and name, each left empty to skip it (functions/lib/accounts/setup.ts), and at sign-in a Player ID. */
 export interface AccountSetup {
   handle: string;
   firstName: string;
   lastName: string;
+  popId?: string;
 }
 
-/** Saves the username and name offered once to an older account; nothing given is "Not now". */
+/** Saves what a sign-in asked of an account missing it; nothing given is "Not now". */
 export const setUpAccount = (setup: AccountSetup | Record<string, never>) =>
   call<{ user: Me }>('/api/me/setup', json('POST', setup));
 

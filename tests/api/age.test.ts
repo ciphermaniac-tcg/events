@@ -139,11 +139,12 @@ test('the age check keeps the username and name given; a username someone holds 
   assert.deepEqual({ ...made }, { handle: 'gato.club', firstName: 'Thiago', lastName: 'Oliveira', offered: 1 });
 });
 
-test('an account still on its random username is offered a username and name once, which Not now turns down', async () => {
+test('a sign-in asks an account for the username, name or Player ID it is missing, until it has them', async () => {
   raw().exec(
     'INSERT INTO users (id, handle, email, birth_date, age_checked_at, created_at) ' +
       "VALUES ('old', 'player-ab12cd34', 'old@example.com', '02/27/1980', 1, 1);" +
-      "INSERT INTO identities (provider, subject, user_id) VALUES ('google', 'old-sub', 'old')"
+      "INSERT INTO identities (provider, subject, user_id) VALUES ('google', 'old-sub', 'old');" +
+      "INSERT INTO users (id, handle, pop_id, birth_date, age_checked_at, created_at) VALUES ('held', 'held', '777', '02/27/1980', 1, 1)"
   );
   const first = await asGoogle('old-sub', 'old@example.com', googleCallback);
   assert.equal(first.headers.get('location'), '/welcome?next=%2Fhost');
@@ -154,11 +155,25 @@ test('an account still on its random username is offered a username and name onc
       {},
       { method: 'POST', cookie: cookieOf(first, 'cm_session'), body }
     );
+  // Not now skips it for this sign-in only.
   assert.equal((await offer({})).status, 200);
   const again = await asGoogle('old-sub', 'old@example.com', googleCallback);
-  assert.equal(again.headers.get('location'), '/host', 'offered once');
+  assert.equal(again.headers.get('location'), '/welcome?next=%2Fhost');
   const saved = await offer({ handle: 'old.timer', firstName: 'Olga' });
   assert.deepEqual([saved.status, saved.json.user.handle, saved.json.user.name], [200, 'old.timer', 'Olga']);
+  // A last name and a Player ID still missing: still asked.
+  const named = await asGoogle('old-sub', 'old@example.com', googleCallback);
+  assert.equal(named.headers.get('location'), '/welcome?next=%2Fhost');
+  assert.equal((await offer({ popId: 'POP-1' })).status, 400);
+  const taken = await offer({ lastName: 'Ortiz', popId: '777' });
+  assert.deepEqual([taken.status, taken.json.popIdTaken], [409, true]);
+  const done = await offer({ lastName: 'Ortiz', popId: '12345' });
+  assert.deepEqual([done.status, done.json.user.popId], [200, '12345']);
+  const complete = await asGoogle('old-sub', 'old@example.com', googleCallback);
+  assert.equal(complete.headers.get('location'), '/host', 'nothing left to ask');
+  // The prompt only fills an empty Player ID.
+  assert.equal((await offer({ popId: '999' })).json.user.popId, '12345');
+  assert.equal(raw().prepare("SELECT pop_id AS popId FROM users WHERE id = 'old'").get()?.popId, '12345');
 });
 
 test('a 16-year-old’s sign-up makes an account', async () => {
@@ -267,8 +282,8 @@ test('an account made before the age check holds no session, and passes the chec
 
 test('a provider sharing a verified email with an account that passed signs straight in', async () => {
   raw().exec(
-    'INSERT INTO users (id, handle, email, birth_date, age_checked_at, created_at) ' +
-      "VALUES ('kept', 'kept', 'pat@example.com', '02/27/1980', 1, 1)"
+    'INSERT INTO users (id, handle, email, pop_id, first_name, last_name, birth_date, age_checked_at, created_at) ' +
+      "VALUES ('kept', 'kept', 'pat@example.com', '4321', 'Pat', 'Lee', '02/27/1980', 1, 1)"
   );
   const signedIn = await asGoogle('g-pat', 'pat@example.com', googleCallback);
   assert.equal(signedIn.headers.get('location'), '/host');

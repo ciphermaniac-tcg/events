@@ -219,7 +219,11 @@ test('Google sign-in: state round-trips, the code is exchanged, the age check ma
       env,
       params: { provider: 'google' }
     } as never);
-    assert.equal(again.headers.get('location'), '/host', 'an account that passed signs straight in');
+    assert.equal(
+      again.headers.get('location'),
+      '/welcome?next=%2Fhost',
+      'an account that passed signs straight in, asked first for the name and Player ID it lacks'
+    );
   } finally {
     globalThis.fetch = realFetch;
   }

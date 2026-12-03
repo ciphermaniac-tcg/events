@@ -2,8 +2,8 @@
  * The age check a new sign-up waits on, against a mocked function: an adult
  * goes on to where sign-in started with the username and name given, a minor
  * is told accounts are for adults with no form left to try again, and a wait
- * that ran out, or none at all, offers sign-in. Signed in, the page is an older account's one
- * offer of a username and name, which Not now turns down.
+ * that ran out, or none at all, offers sign-in. Signed in, the page is a sign-in's
+ * ask for the username, name or Player ID the account is missing, which Not now skips.
  */
 
 import { expect, type Page } from '@playwright/test';
@@ -72,7 +72,7 @@ test('without a sign-up waiting, the page asks for sign-in before any form', asy
   await expect(page.getByLabel('Birth date')).toHaveCount(0);
 });
 
-test('an older account’s offer of a username and name can be turned down, and goes on', async ({ page }) => {
+test('a sign-in’s ask for what the account is missing can be skipped, and goes on', async ({ page }) => {
   const sent: unknown[] = [];
   const user = { id: 'old', name: 'player-ab12cd34', handle: 'player-ab12cd34', firstName: null, lastName: null };
   await page.route('**/api/**', async route => {
@@ -90,6 +90,7 @@ test('an older account’s offer of a username and name can be turned down, and 
   await page.goto('/welcome?next=%2Fhistory');
   await expect(page.getByLabel('Username')).toHaveValue('player-ab12cd34');
   await expect(page.getByLabel('Birth date')).toHaveCount(0);
+  await expect(page.getByLabel('Player ID')).toBeVisible();
   await page.getByRole('button', { name: 'Not now' }).click();
   await expect(page).toHaveURL(/\/history$/);
   expect(sent).toEqual([{}]);

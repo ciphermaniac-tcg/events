@@ -2,9 +2,9 @@
  * The end of every sign-in, once something has said who this is: a profile
  * from Google or Discord's callback, or from a Clerk token
  * (functions/api/auth/clerk.ts). A new sign-up waits for the age check; a
- * known account gets a session, and is offered its username and name once
- * if it was made before the age check asked for them; a link adds the
- * identity to the signed-in account.
+ * known account gets a session, and is asked for its username, name or
+ * Player ID while it's missing one; a link adds the identity to the
+ * signed-in account.
  */
 
 import { cookie, redirectWithCookies, SESSION_COOKIE, SIGNUP_COOKIE } from './cookies.js';
@@ -57,8 +57,8 @@ export async function finishSignIn(
 }
 
 /**
- * Where a sign-in lands: where it started, or first, once, the offer of a
- * username and name to an account made before the age check asked for them.
+ * Where a sign-in lands: where it started, or first the ask for a username,
+ * name or Player ID the account is missing.
  */
 async function landing(db: D1Like, userId: string, started: Started): Promise<string> {
   const offer = !started.linking && (await offerSetup(db, userId));
