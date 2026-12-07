@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { runSteps } from '../../scripts/quality/run-steps.mjs';
+import { runSteps, stopSteps } from '../../scripts/quality/run-steps.mjs';
 
 const node = (...code) => [process.execPath, ['-e', code.join(';')]];
 
@@ -46,4 +46,12 @@ test('fails with the output of the step that failed, and stops that step at its 
   assert.match(result.stdout, /passed quiet/);
   assert.doesNotMatch(result.stdout, /hidden|never/);
   assert.match(result.stderr, /failed loud[^\n]*\nbroken/);
+});
+
+test('stops the commands still running', async () => {
+  const started = Date.now();
+  const running = runSteps([{ label: 'sleeps', commands: [node('setTimeout(() => {}, 30000)')] }], {});
+  setTimeout(() => stopSteps('SIGTERM'), 200);
+  assert.notEqual(await running, 0);
+  assert.ok(Date.now() - started < 10000);
 });

@@ -1,11 +1,21 @@
 import { spawn } from 'node:child_process';
 
 const windows = process.platform === 'win32';
+// Each running command, with a promise of its exit status.
+const running = new Map();
 
-/** Run one command with its output collected into `output`; resolves to the exit status. */
+/**
+ * Run one command with its output collected into `output`; resolves to the exit
+ * status. It leads its own process group, so stopping it reaches what it started.
+ */
 function runCommand([command, args], options, output) {
-  return new Promise(resolve => {
-    const child = spawn(command, args, { ...options, shell: windows, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(command, args, {
+    ...options,
+    shell: windows,
+    detached: !windows,
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const exited = new Promise(resolve => {
     child.stdout.on('data', chunk => output.push(chunk));
     child.stderr.on('data', chunk => output.push(chunk));
     child.once('error', error => {
@@ -14,6 +24,8 @@ function runCommand([command, args], options, output) {
     });
     child.once('close', code => resolve(code ?? 1));
   });
+  running.set(child, exited);
+  return exited.finally(() => running.delete(child));
 }
 
 /** Run a step's commands in order, stopping at the first failure; print its output only if it failed. */
@@ -45,4 +57,17 @@ async function runStep({ label, commands }, options) {
 export async function runSteps(steps, options) {
   const statuses = await Promise.all(steps.map(step => runStep(step, options)));
   return statuses.find(status => status !== 0) ?? 0;
+}
+
+/** Send `signal` to every command still running and what it started; resolves once they have all exited. */
+export function stopSteps(signal) {
+  const exits = [...running].map(([child, exited]) => {
+    try {
+      process.kill(windows ? child.pid : -child.pid, signal);
+    } catch {
+      // It exited, or never started.
+    }
+    return exited;
+  });
+  return Promise.all(exits);
 }

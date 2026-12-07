@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inCoverageScope } from './quality/changed-coverage.mjs';
 import { commitPlan } from './quality/commit-plan.mjs';
 import { affectedFiles, importersOf, readSources } from './quality/import-graph.mjs';
 import { checkoutIndex } from './quality/index-snapshot.mjs';
-import { runSteps } from './quality/run-steps.mjs';
+import { runSteps, stopSteps } from './quality/run-steps.mjs';
 import { staticSteps } from './quality/static-checks.mjs';
 
 const windows = process.platform === 'win32';
@@ -73,6 +73,15 @@ function incrementalSteps(directory, changed) {
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ciphermaniac-commit-'));
+// An interrupted hook stops its checks and removes the staged tree, as a finished one does.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    void stopSteps(signal).then(() => {
+      rmSync(directory, { recursive: true, force: true });
+      process.exit(128 + constants.signals[signal]);
+    });
+  });
+}
 try {
   checkoutIndex(process.cwd(), directory);
   const changed = process.env.VERIFY_FULL === '1' ? null : stagedFiles();
