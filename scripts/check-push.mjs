@@ -67,7 +67,10 @@ async function checkTree(tree) {
     checkoutCommit(process.cwd(), directory, tree);
     const install = ['ci', '--prefer-offline', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'];
     return (
-      (await npmIn(directory, install)) || (await npmIn(directory, ['run', 'test:e2e:local', '--', '--forbid-only']))
+      // An install a signal cut short can still exit 0, so check before starting the browsers.
+      (await npmIn(directory, install)) ||
+      interrupted ||
+      (await npmIn(directory, ['run', 'test:e2e:local', '--', '--forbid-only']))
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });
