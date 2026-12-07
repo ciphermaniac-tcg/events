@@ -3,7 +3,13 @@ import { roots } from './import-graph.mjs';
 const everyRun = ['package.json', 'package-lock.json', /^tsconfig.*\.json$/];
 
 // Files that change what every node test runs against or how it is measured.
-const sharedByNodeTests = [...everyRun, '.c8rc.json', 'scripts/run-node-tests.mjs', /^config\//, /^tests\/fixtures\//];
+const sharedByNodeTests = [
+  ...everyRun,
+  '.c8rc.json',
+  'scripts/run-node-tests.mjs',
+  /^config\/(?!quality\/)/,
+  /^tests\/fixtures\//
+];
 
 const shippedToBrowser = [
   ...everyRun,

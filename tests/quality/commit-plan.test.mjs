@@ -57,7 +57,12 @@ test('shared files run every node test', () => {
     assert.deepEqual(plan([file]), { build: true, lint: 'all', tests: 'all', coverage: false });
   }
   assert.equal(plan(['tests/fixtures/e2e/reports/a.json']).tests, 'all');
-  assert.equal(plan(['config/quality/bundle-budgets.json']).build, true);
+  assert.equal(plan(['config/d1/tournaments.sql']).tests, 'all');
+});
+
+test('a quality limit builds and lints without running the node tests', () => {
+  const result = plan(['config/quality/bundle-budgets.json']);
+  assert.deepEqual([result.build, result.lint, result.tests], [true, 'all', []]);
 });
 
 test('docs-only changes run neither tests nor build', () => {
