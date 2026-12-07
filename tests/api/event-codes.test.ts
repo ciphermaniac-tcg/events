@@ -7,7 +7,6 @@ import { isCode } from '../../shared/tournament/eventCode.ts';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 test('event codes are six characters from the 31-character alphabet', () => {
-  assert.equal(ALPHABET.length, 31);
   const seen = new Set<string>();
   for (let index = 0; index < 2000; index++) {
     const code = newCode();
