@@ -66,3 +66,29 @@ test('forwards Node test options and propagates failures', () => {
     rmSync(file);
   }
 });
+
+test('runs named files with the conformance sweeps outside coverage, failing if either run fails', () => {
+  const sample = name =>
+    `import { test } from 'node:test'; test('${name} coverage=' + Boolean(process.env.NODE_V8_COVERAGE), () => {});`;
+  const measured = join(root, 'tests/unit/measured.test.mjs');
+  const sweep = join(root, 'tests/unit/conformance-properties.test.ts');
+  writeFileSync(measured, sample('measured'));
+  writeFileSync(sweep, sample('sweep'));
+  const coverage = join(root, 'v8-coverage');
+  try {
+    const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+    const result = spawnSync(process.execPath, [join(root, 'scripts/run-node-tests.mjs'), 'files', measured, sweep], {
+      env: { ...env, NODE_V8_COVERAGE: coverage },
+      encoding: 'utf8'
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /measured coverage=true/);
+    assert.match(result.stdout, /sweep coverage=false/);
+    assert.ok(!result.stdout.includes('unit/nested selected'));
+    writeFileSync(sweep, "throw new Error('sweep failure');");
+    assert.notEqual(run('files', measured, sweep).status, 0);
+  } finally {
+    rmSync(measured);
+    rmSync(sweep);
+  }
+});

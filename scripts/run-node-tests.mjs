@@ -1,13 +1,13 @@
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 const testsRoot = join(projectRoot, 'tests');
 const suite = process.argv[2] ?? 'node';
-if (!['unit', 'api', 'node'].includes(suite)) {
-  throw new Error(`Unknown test suite "${suite}". Expected unit, api, or node.`);
+if (!['unit', 'api', 'node', 'files'].includes(suite)) {
+  throw new Error(`Unknown test suite "${suite}". Expected unit, api, node, or files.`);
 }
 const excludedDirectories = new Set(['e2e', 'mobile', 'perf', ...(suite === 'unit' ? ['api'] : [])]);
 
@@ -28,22 +28,38 @@ async function collectTestFiles(directory) {
   return files;
 }
 
-const files = await collectTestFiles(suite === 'api' ? join(testsRoot, 'api') : testsRoot);
+// `files` runs the test files named after it, as the commit hook selects them.
+const named = suite === 'files';
+const files = named
+  ? process.argv.slice(3).map(file => resolve(file))
+  : await collectTestFiles(suite === 'api' ? join(testsRoot, 'api') : testsRoot);
+const options = named ? [] : process.argv.slice(3);
 if (files.length === 0) {
   throw new Error(`No Node test files found for suite "${suite}".`);
 }
 
-const child = spawn(process.execPath, ['--test', '--import', 'tsx', ...process.argv.slice(3), ...files], {
-  cwd: projectRoot,
-  stdio: 'inherit'
-});
+// CPU-bound sweeps that c8 slows several-fold while adding almost no lines the
+// other tests miss. They run beside the measured run, outside coverage. Node
+// copies NODE_V8_COVERAGE into a child's env unless the env names it, so the
+// plain run names it empty rather than leaving it out.
+const unmeasured = new Set(['conformance-properties.test.ts', 'conformance-round-trip.test.ts']);
+const runs = [
+  [files.filter(file => !unmeasured.has(basename(file))), process.env],
+  [files.filter(file => unmeasured.has(basename(file))), { ...process.env, NODE_V8_COVERAGE: '' }]
+].filter(([selected]) => selected.length > 0);
 
-child.once('error', error => {
-  throw error;
-});
-child.once('exit', (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal);
-  }
-  process.exit(code ?? 1);
-});
+/** Runs one `node --test` child and resolves to its exit status. */
+function runTests(selected, env) {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, ['--test', '--import', 'tsx', ...options, ...selected], {
+      cwd: projectRoot,
+      env,
+      stdio: 'inherit'
+    });
+    child.once('error', fail);
+    child.once('exit', code => done(code ?? 1));
+  });
+}
+
+const codes = await Promise.all(runs.map(([selected, env]) => runTests(selected, env)));
+process.exit(Math.max(...codes));
