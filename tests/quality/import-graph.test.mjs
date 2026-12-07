@@ -17,6 +17,7 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     "export * from '../b.js';",
     "import './styles/c.css';",
     "const d = import('~/lib/d');",
+    'const h = import(`./h.mjs`);',
     "@import url('./e.css');",
     "run('tests/tournament/f.browser.ts');",
     "const g = new URL('../../scripts/g.mjs', import.meta.url);"
@@ -26,6 +27,7 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     '../b.js',
     './a',
     './e.css',
+    './h.mjs',
     './styles/c.css',
     'tests/tournament/f.browser.ts',
     '~/lib/d'
