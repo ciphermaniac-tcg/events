@@ -18,6 +18,7 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     "import './styles/c.css';",
     "const d = import('~/lib/d');",
     'const h = import(`./h.mjs`);',
+    'const k = import(`./$k.mjs`);',
     "const i = import('./$i.mjs');",
     // A computed path names no file.
     // eslint-disable-next-line no-template-curly-in-string -- the source text under test
@@ -30,6 +31,7 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     '../../scripts/g.mjs',
     '../b.js',
     './$i.mjs',
+    './$k.mjs',
     './a',
     './e.css',
     './h.mjs',
