@@ -35,8 +35,8 @@ function fullSteps() {
   return [...staticSteps(), step('node tests with coverage', [npm, ['run', 'verify:tests']]), build];
 }
 
-/** The related node tests as `node` arguments. */
-const relatedTests = tests => ['--test', '--import', 'tsx', ...tests];
+/** The related node tests as `node` arguments, through the runner that keeps the sweeps outside c8. */
+const relatedTests = tests => ['scripts/run-node-tests.mjs', 'files', ...tests];
 
 function testSteps(plan) {
   if (plan.tests === 'all') {
