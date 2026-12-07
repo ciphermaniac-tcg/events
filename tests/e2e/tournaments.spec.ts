@@ -1721,16 +1721,21 @@ for (const suffix of ['', '?screen=1']) {
     await page.clock.fastForward(30_000);
     await expect(page.getByText('Connection unavailable', { exact: true })).toBeVisible();
     await expect(page.getByText('Last checked', { exact: false })).toBeVisible();
-    await page.route(`**/api/tournaments/${CODE}?since=*`, route => route.fulfill({ status: 204 }));
     if (suffix) {
       // The clock stops, and says where the room cannot miss it that it has.
       await expect(page.locator('.tm-screen-big-clock p')).toContainText('Not updated since');
       await expect(page.locator('.tm-screen-clock')).toHaveClass(/is-stale/);
       // The room sees no Retry; whoever is at the laptop finds it with the other controls.
       await expect(page.locator('.tm-live-data button')).toHaveCount(0);
-      await page.mouse.move(400, 400);
     }
-    await page.getByRole('button', { name: suffix ? 'Try again' : 'Retry', exact: true }).click();
+    await page.route(`**/api/tournaments/${CODE}?since=*`, route => route.fulfill({ status: 204 }));
+    const retry = page.getByRole('button', { name: suffix ? 'Try again' : 'Retry', exact: true });
+    // The screen hides its controls after a few idle seconds, so wake them again until the click lands.
+    await expect(async () => {
+      await page.mouse.move(400, 400);
+      await page.mouse.move(401, 401);
+      await retry.click({ timeout: 2_000 });
+    }).toPass();
     await expect(page.locator('.tm-live-data')).toHaveCount(0);
   });
 }
