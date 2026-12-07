@@ -3530,8 +3530,7 @@ test('an event made on a code already taken gets another, and the first is untou
   const first = await newSwiss(owner);
   // The second event's first code is the first event's.
   const draws = drawCode(first);
-  const second = await newSwiss(owner);
-  draws.mock.restore();
+  const second = await newSwiss(owner).finally(() => draws.mock.restore());
   assert.notEqual(second, first);
   await addPlayers(second, owner, 1);
   assert.equal((await view(first)).tournament.players.length, 0);
