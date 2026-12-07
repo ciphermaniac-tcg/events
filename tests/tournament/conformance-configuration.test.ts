@@ -208,3 +208,11 @@ test('registering after configuration clears the pods, so the event cannot start
   const registered = operated(configured(), { type: 'register', players: [player] }, ctx);
   assert.equal(refusal(registered, { type: 'start' }), 'Configure pods before starting the tournament');
 });
+
+test('a player registered after the start must come in as a late entry', () => {
+  const player = { id: '99', firstName: 'Late', lastName: 'Registrant', birthDate: '02/27/1995' };
+  assert.equal(
+    refusal(started(), { type: 'register', players: [player] }),
+    'Registration after start must use late entry'
+  );
+});

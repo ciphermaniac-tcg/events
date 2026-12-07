@@ -79,3 +79,26 @@ test('a repair is refused before any Swiss round is paired', () => {
   assert.equal(result.ok, false);
   assert.equal(result.error, 'Only a Swiss round can be repaired');
 });
+
+test('a recorded survivor table that holds no two-seat match refuses the repair unchanged', () => {
+  const ctx = context(91);
+  const late = operated(
+    operated(generatedEvent(12, ctx), { type: 'start' }, ctx),
+    {
+      type: 'late',
+      player: { id: 'late', firstName: 'Generated', lastName: 'Late', birthDate: '02/27/1995' },
+      markLate: false,
+      forcedLoss: false,
+      timestamp: ctx.localTime
+    },
+    ctx
+  );
+  const result = applyLifecycleOperation(
+    late,
+    { type: 'pair', repair: true },
+    { ...ctx, recorded: { retainedTables: [99] } }
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'A recorded survivor must retain an existing two-seat match');
+  assert.equal(result.tournament, late);
+});
