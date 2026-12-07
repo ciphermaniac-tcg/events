@@ -35,6 +35,7 @@
     "report:modules": "tsx scripts/module-report.ts",
     "verify": "npm run verify:static && npm run verify:tests && npm run verify:build && npm run test:e2e:local",
     "typecheck:domain": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/domain.tsbuildinfo --project tsconfig.domain.json",
+    "setup:tools": "python3 -m venv .venv && .venv/bin/pip install --quiet --require-hashes -r .github/scripts/requirements-quality.txt",
     "lint:workflows": "node scripts/quality/run-tool.mjs actionlint -ignore 'unexpected key \\\"queue\\\" for \\\"concurrency\\\" section' && node scripts/quality/run-tool.mjs shellcheck .husky/pre-commit .husky/commit-msg .husky/pre-push",
     "check:architecture": "depcruise src shared functions scripts .github/scripts demo --config .dependency-cruiser.cjs",
     "coverage:check:changed": "node scripts/check-changed-coverage.mjs",

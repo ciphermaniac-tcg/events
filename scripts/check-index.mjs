@@ -8,6 +8,7 @@ import { affectedFiles, importersOf, readSources } from './quality/import-graph.
 import { checkoutIndex } from './quality/index-snapshot.mjs';
 import { runSteps, stopOnInterrupt } from './quality/run-steps.mjs';
 import { staticSteps } from './quality/static-checks.mjs';
+import { toolsReady } from './quality/tools.mjs';
 
 const windows = process.platform === 'win32';
 const npx = windows ? 'npx.cmd' : 'npx';
@@ -100,7 +101,9 @@ try {
   );
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !localVariables.has(key)));
   const steps = changed ? incrementalSteps(directory, changed) : fullSteps();
-  process.exitCode = await runSteps(steps, { cwd: directory, env: { ...environment, QUALITY_BASE: 'HEAD' } });
+  process.exitCode = toolsReady(directory)
+    ? await runSteps(steps, { cwd: directory, env: { ...environment, QUALITY_BASE: 'HEAD' } })
+    : 1;
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
