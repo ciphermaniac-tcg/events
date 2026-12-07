@@ -156,8 +156,10 @@ for (const scenario of readdirSync(fixtures)) {
   const dir = new URL(`${scenario}/`, fixtures);
   for (const name of readdirSync(dir)) {
     test(`TOM harness round trip: ${scenario}/${name}`, () => {
-      const source = readFileSync(new URL(name, dir), 'utf8');
+      const bytes = readFileSync(new URL(name, dir));
+      const source = bytes.toString('utf8');
       const t = parseTdf(source);
+      assert.deepEqual(Buffer.from(writeTdf(t)), bytes);
       const checked = readTournament(JSON.parse(JSON.stringify(t)));
       assert.ok(checked);
       assert.equal(writeTdf(checked), source);
