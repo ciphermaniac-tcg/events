@@ -113,3 +113,25 @@ test('an elimination match cannot be reported as a tie', () => {
   assert.equal(result.ok, false);
   assert.equal(result.error, 'An elimination match cannot tie');
 });
+
+test('only a Prerelease event can play another optional round', () => {
+  const t = operated(generatedEvent(8, ctx), { type: 'start' }, ctx);
+  const result = applyLifecycleOperation(t, { type: 'playAnotherRound' }, ctx);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'Only Prerelease events can play another optional round');
+  assert.equal(result.tournament, t);
+});
+
+test('a cut with fewer than two qualifiers left is refused without a round or seeds', () => {
+  const swiss = lastSwiss('viewRecords');
+  const remaining = swiss.players[0]!.id;
+  const reduced = {
+    ...swiss,
+    players: swiss.players.map(p => (p.id === remaining ? p : { ...p, droppedAfter: 4 }))
+  };
+  const result = applyLifecycleOperation(reduced, { type: 'topCut' }, ctx);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'No eligible qualifiers can form another round');
+  assert.deepEqual(result.tournament.pods[0]!.rounds, swiss.pods[0]!.rounds);
+  assert.ok(result.tournament.players.every(p => p.seed === undefined));
+});

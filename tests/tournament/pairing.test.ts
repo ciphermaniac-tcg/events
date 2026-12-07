@@ -188,3 +188,17 @@ test('an empty flight cannot pair a round', () => {
     (error: unknown) => error instanceof PairingError && error.message === 'An empty flight cannot pair a round'
   );
 });
+
+test('an exhausted lower bracket pairs up across the brackets without taking apart a top-bracket match', () => {
+  // The four on 0 have all met each other, so each must pair into the four on 3.
+  const field = entrants([3, 3, 3, 3, 0, 0, 0, 0]);
+  const lower = ['p4', 'p5', 'p6', 'p7'];
+  const exhausted = lower.flatMap((a, i) => lower.slice(i + 1).map(b => [a, b] as [string, string]));
+  const met = history([...exhausted, ['p1', 'p4'], ['p2', 'p4'], ['p3', 'p5'], ['p3', 'p6']]);
+  for (const seed of [1, 20]) {
+    const pairs = pairSwiss(field, met, seededRandom(seed));
+    assert.equal(pairs.length, 4);
+    assert.ok(pairs.every(p => p.p2 !== null && !met.opponents.get(p.p1)?.has(p.p2)));
+    assert.ok(pairs.every(p => lower.includes(p.p1) !== lower.includes(p.p2!)));
+  }
+});

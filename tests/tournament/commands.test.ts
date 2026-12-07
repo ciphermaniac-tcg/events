@@ -16,6 +16,7 @@ import { joinedLate, playerPod, podOf, regularRounds, secondsLeft } from '../../
 import { bracketMatches, placeFinals, swissStandings, thirdPlaceMatch } from '../../shared/tournament/standings.ts';
 import type { Pod, Round, Tournament } from '../../shared/tournament/types.ts';
 import { commandRunner, pendingResults } from '../__utils__/commands.ts';
+import { context as conformanceContext, generatedEvent } from './conformance-generated.ts';
 
 function context(seed = 1, now = 1_000_000): CommandContext {
   return { now, localTime: '09/28/2026 10:00:00', season: 2027, random: seededRandom(seed) };
@@ -683,4 +684,16 @@ test('a name is corrected beside a birth year from a file that could not be ente
   assert.equal(run(old, edit('02/27/1850')).players[0]?.lastName, 'Renamed');
   assert.equal(attempt(old, edit('02/27/1851')), 'Birth year invalid');
   assert.equal(attempt(t, edit('02/27/2030')), 'Birth year invalid');
+});
+
+test('an elimination-only import without pods pairs every division in one mixed bracket', () => {
+  const ctx = conformanceContext(5);
+  const configured = generatedEvent(18, ctx, { type: 1, mixed: true });
+  const result = applyCommand({ ...configured, pods: [] }, { type: 'pairRound', pod: 'mixed' }, ctx);
+  assert.ok(result.ok, result.ok ? '' : result.error);
+  assert.deepEqual(
+    result.tournament.pods.map(p => [p.category, p.playerIds.length, p.cut]),
+    [['mixed', 18, 0]]
+  );
+  assert.equal(pod(result.tournament).rounds[0]!.kind, 'elimination');
 });
