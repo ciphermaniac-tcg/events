@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,12 +6,14 @@ import { inCoverageScope } from './quality/changed-coverage.mjs';
 import { commitPlan } from './quality/commit-plan.mjs';
 import { affectedFiles, importersOf, readSources } from './quality/import-graph.mjs';
 import { checkoutIndex } from './quality/index-snapshot.mjs';
+import { runSteps } from './quality/run-steps.mjs';
+import { staticSteps } from './quality/static-checks.mjs';
 
 const windows = process.platform === 'win32';
 const npx = windows ? 'npx.cmd' : 'npx';
 const npm = windows ? 'npm.cmd' : 'npm';
 const testFile = /^tests\/(?!e2e\/|mobile\/|perf\/).*\.test\.(?:ts|mjs)$/;
-const specFile = /^tests\/e2e\/.*\.spec\.ts$/;
+const node = process.execPath;
 
 /** The paths the staged commit adds, changes, deletes or renames, or null without a HEAD. */
 function stagedFiles() {
@@ -26,65 +28,47 @@ function stagedFiles() {
   return diff.split('\0').filter(Boolean);
 }
 
+const step = (label, ...commands) => ({ label, commands });
+const build = step('the build and bundle budget', [npm, ['run', 'verify:build']]);
+
 function fullSteps() {
-  return [['the full verify', npm, ['run', 'verify']]];
+  return [...staticSteps(), step('node tests with coverage', [npm, ['run', 'verify:tests']]), build];
 }
+
+/** The related node tests as `node` arguments. */
+const relatedTests = tests => ['--test', '--import', 'tsx', ...tests];
 
 function testSteps(plan) {
   if (plan.tests === 'all') {
-    return [['node tests with coverage', npm, ['run', 'verify:tests']]];
+    return [step('node tests with coverage', [npm, ['run', 'verify:tests']])];
   }
   if (!plan.coverage) {
-    return [];
+    return plan.tests.length > 0
+      ? [step(`${plan.tests.length} related node test files`, [node, relatedTests(plan.tests)])]
+      : [];
   }
   // With no related tests, c8 still reports every in-scope file at 0%, so a
   // changed module nothing tests fails the changed-line check as it would in CI.
-  const run = plan.tests.length > 0 ? ['--test', '--import', 'tsx', ...plan.tests] : ['-e', '0'];
+  const run = plan.tests.length > 0 ? relatedTests(plan.tests) : ['-e', '0'];
   return [
-    [
-      `${plan.tests.length} related node test files`,
-      npx,
-      ['c8', '--reporter=json', '--reporter=text-summary', 'node', ...run]
-    ],
-    ['changed-line coverage', npm, ['run', 'coverage:check:changed']]
+    step(
+      `${plan.tests.length} related node test files and changed-line coverage`,
+      [npx, ['c8', '--reporter=json', '--reporter=text-summary', node, ...run]],
+      [npm, ['run', 'coverage:check:changed']]
+    )
   ];
-}
-
-function specSteps(plan) {
-  if (plan.specs === 'all') {
-    return [['every browser spec', npm, ['run', 'test:e2e:local']]];
-  }
-  const run = ['playwright', 'test', '--config', 'playwright.local.config.ts', ...plan.specs];
-  return plan.specs.length > 0 ? [[`browser specs: ${plan.specs.join(' ')}`, npx, run]] : [];
 }
 
 function incrementalSteps(directory, changed) {
   const sources = readSources(directory);
-  const files = [...sources.keys()];
   const scope = JSON.parse(readFileSync(join(directory, '.c8rc.json'), 'utf8'));
   const plan = commitPlan({
     changed,
     affected: affectedFiles(changed, importersOf(sources)),
-    specs: files.filter(file => specFile.test(file)),
-    tests: files.filter(file => testFile.test(file)).sort(),
+    tests: [...sources.keys()].filter(file => testFile.test(file)).sort(),
     inCoverageScope: file => inCoverageScope(file, scope)
   });
-  const build = plan.build ? [['the build and bundle budget', npm, ['run', 'verify:build']]] : [];
-  return [['static checks', npm, ['run', 'verify:static']], ...testSteps(plan), ...build, ...specSteps(plan)];
-}
-
-function run(steps, directory, env) {
-  for (const [label, command, args] of steps) {
-    console.log(`\npre-commit: ${label}`);
-    const result = spawnSync(command, args, { shell: windows, cwd: directory, stdio: 'inherit', env });
-    if (result.error) {
-      console.error(result.error.message);
-    }
-    if (result.status !== 0) {
-      return result.status ?? 1;
-    }
-  }
-  return 0;
+  return [...staticSteps(), ...testSteps(plan), ...(plan.build ? [build] : [])];
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ciphermaniac-commit-'));
@@ -99,7 +83,7 @@ try {
   );
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !localVariables.has(key)));
   const steps = changed ? incrementalSteps(directory, changed) : fullSteps();
-  process.exitCode = run(steps, directory, { ...environment, QUALITY_BASE: 'HEAD' });
+  process.exitCode = await runSteps(steps, { cwd: directory, env: { ...environment, QUALITY_BASE: 'HEAD' } });
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

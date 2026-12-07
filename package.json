@@ -41,7 +41,7 @@
     "coverage:check:changed": "node scripts/check-changed-coverage.mjs",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "knip:production": "knip --production --include files,dependencies,unlisted,unresolved",
-    "verify:static": "npm run format:check && npm run validate && npm run knip && npm run knip:production && npm run check:architecture && npm run lint:workflows && npm run check:generated",
+    "verify:static": "node scripts/verify-static.mjs",
     "verify:tests": "npm run test:coverage && npm run coverage:check && npm run coverage:check:domain && npm run coverage:check:changed",
     "verify:build": "npm run build && npm run check:bundle",
     "format:check": "prettier --check package.json package-lock.json 'tsconfig*.json' '*.config.{ts,mjs}' .dependency-cruiser.cjs 'config/quality/*.json' '.github/workflows/*.yml'",
