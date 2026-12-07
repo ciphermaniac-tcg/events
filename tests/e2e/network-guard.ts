@@ -8,7 +8,12 @@
 import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 
-const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
+/**
+ * Any http(s) URL whose host is not 127.0.0.1 or localhost. A pattern, unlike a
+ * predicate, is matched in the browser, so requests to the local servers are
+ * not paused and sent to the test worker to be let through.
+ */
+const LEAVES_LOCAL_SERVERS = /^(?!https?:\/\/(?:127\.0\.0\.1|localhost)[:/])/;
 
 /** Where a sprite missing from the fixtures falls back to (components/ArchetypeIcon.tsx), drawn here with a local image. */
 const SPRITE_FALLBACK_HOST = 'r2.limitlesstcg.net';
@@ -18,17 +23,14 @@ export const test = base.extend<{ externalRequests: string[] }>({
   externalRequests: [
     async ({ context }, use) => {
       const refused: string[] = [];
-      await context.route(
-        url => !LOCAL_HOSTS.has(url.hostname),
-        route => {
-          const url = new URL(route.request().url());
-          if (url.hostname === SPRITE_FALLBACK_HOST) {
-            return route.fulfill({ contentType: 'image/png', body: SPRITE });
-          }
-          refused.push(url.href);
-          return route.abort('blockedbyclient');
+      await context.route(LEAVES_LOCAL_SERVERS, route => {
+        const url = new URL(route.request().url());
+        if (url.hostname === SPRITE_FALLBACK_HOST) {
+          return route.fulfill({ contentType: 'image/png', body: SPRITE });
         }
-      );
+        refused.push(url.href);
+        return route.abort('blockedbyclient');
+      });
       await use(refused);
       expect(refused, 'requests that left the preview and fixture servers').toEqual([]);
     },
