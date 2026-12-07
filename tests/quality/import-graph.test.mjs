@@ -40,6 +40,8 @@ test('resolves relative, aliased and .js-suffixed specifiers to repository files
   assert.equal(resolveSpecifier('src/pages/x.tsx', '~/d.css', files), 'src/d.css');
   assert.equal(resolveSpecifier('tests/x.test.ts', 'tests/e.ts', files), 'tests/e.ts');
   assert.equal(resolveSpecifier('scripts/x.ts', 'demo/f', files), 'demo/f.ts');
+  const github = new Set(['.github/scripts/g.ts']);
+  assert.equal(resolveSpecifier('tests/x.test.ts', '.github/scripts/g', github), '.github/scripts/g.ts');
   assert.equal(resolveSpecifier('src/x.ts', 'solid-js', files), null);
   assert.equal(resolveSpecifier('src/x.ts', './missing', files), null);
 });

@@ -6,7 +6,8 @@ export const roots = ['src', 'shared', 'functions', 'scripts', 'tests', '.github
 const sourcePattern = /\.(?:tsx?|mts|mjs|js|css)$/;
 const extensions = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '/index.ts', '/index.tsx'];
 // The roots a specifier may start from, as tsconfig's baseUrl resolves them.
-const rooted = '(?:src|shared|functions|scripts|tests|demo)\\/';
+const rooted = '(?:src|shared|functions|scripts|tests|demo|\\.github\\/scripts)\\/';
+const rootedSpecifier = new RegExp(`^${rooted}`);
 // Static, side-effect, re-export and dynamic imports, CSS @import, files a
 // module opens through new URL(..., import.meta.url), and repo-rooted path
 // literals such as a test's child-process entry file.
@@ -24,13 +25,13 @@ export function specifiers(text) {
 }
 
 function candidateBase(from, specifier) {
-  if (specifier.startsWith('.')) {
+  if (/^\.\.?\//.test(specifier)) {
     return posix.join(posix.dirname(from), specifier);
   }
   if (specifier.startsWith('~/')) {
     return `src/${specifier.slice(2)}`;
   }
-  return new RegExp(`^${rooted}`).test(specifier) ? specifier : null;
+  return rootedSpecifier.test(specifier) ? specifier : null;
 }
 
 /** The repository file a specifier names, or null for packages and unknown paths. */
