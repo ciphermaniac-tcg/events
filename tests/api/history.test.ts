@@ -9,7 +9,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { mock, test } from 'node:test';
+import { test } from 'node:test';
 
 import * as history from '../../functions/api/history.ts';
 import * as me from '../../functions/api/me.ts';
@@ -26,6 +26,7 @@ import { indexedIds } from '../../shared/tournament/history.ts';
 import { revisionOf } from '../../shared/tournament/revision.ts';
 import type { Player, Tournament } from '../../shared/tournament/types.ts';
 import { apiSuite, type Handler } from '../__utils__/apiCalls.ts';
+import { drawCode } from '../__utils__/codeDraws.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { countingTrips, racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
 import { resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
@@ -247,20 +248,15 @@ test('a delete that another delete beat to the event is done', async () => {
 
 test('an event made on a code already taken leaves the first event’s index alone', async () => {
   const owner = await signIn('Organizer', 'organizer');
-  const random = mock.method(Math, 'random', () => 0);
+  const first = await newTom(owner, ['7200001']);
+  const draws = drawCode(first);
   try {
-    const first = await newTom(owner, ['7200001']);
-    let draws = 0;
-    random.mock.mockImplementation(() => {
-      draws += 1;
-      return draws <= first.length ? 0 : 0.5;
-    });
     const second = await newTom(owner, ['7200002', '7200003']);
     assert.notEqual(second, first);
     assert.deepEqual(indexed(first), ['7200001']);
     assert.deepEqual(indexed(second), ['7200002', '7200003']);
   } finally {
-    random.mock.restore();
+    draws.mock.restore();
   }
 });
 
