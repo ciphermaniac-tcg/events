@@ -18,9 +18,11 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     "import './styles/c.css';",
     "const d = import('~/lib/d');",
     "@import url('./e.css');",
-    "run('tests/tournament/f.browser.ts');"
+    "run('tests/tournament/f.browser.ts');",
+    "const g = new URL('../../scripts/g.mjs', import.meta.url);"
   ].join('\n');
   assert.deepEqual(specifiers(text).sort(), [
+    '../../scripts/g.mjs',
     '../b.js',
     './a',
     './e.css',
@@ -31,12 +33,13 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
 });
 
 test('resolves relative, aliased and .js-suffixed specifiers to repository files', () => {
-  const files = new Set(['src/lib/a.ts', 'src/lib/b/index.tsx', 'shared/c.ts', 'src/d.css', 'tests/e.ts']);
+  const files = new Set(['src/lib/a.ts', 'src/lib/b/index.tsx', 'shared/c.ts', 'src/d.css', 'tests/e.ts', 'demo/f.ts']);
   assert.equal(resolveSpecifier('src/lib/x.ts', './a', files), 'src/lib/a.ts');
   assert.equal(resolveSpecifier('src/lib/x.ts', './b', files), 'src/lib/b/index.tsx');
   assert.equal(resolveSpecifier('src/lib/x.ts', '../../shared/c.js', files), 'shared/c.ts');
   assert.equal(resolveSpecifier('src/pages/x.tsx', '~/d.css', files), 'src/d.css');
   assert.equal(resolveSpecifier('tests/x.test.ts', 'tests/e.ts', files), 'tests/e.ts');
+  assert.equal(resolveSpecifier('scripts/x.ts', 'demo/f', files), 'demo/f.ts');
   assert.equal(resolveSpecifier('src/x.ts', 'solid-js', files), null);
   assert.equal(resolveSpecifier('src/x.ts', './missing', files), null);
 });
