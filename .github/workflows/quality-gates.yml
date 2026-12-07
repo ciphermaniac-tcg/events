@@ -60,13 +60,24 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
       - name: Require every gate to pass
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          for result in $RESULTS; do test "$result" = success; done
+          test "$RESULTS" = 'success success success'
+      # A matrix reports one result for all its legs; count the shards that passed.
+      - name: Require every e2e shard to pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '[.jobs[] | select(.name | startswith("e2e (")) | select(.conclusion == "success")] | length')
+          echo "e2e shards passed: $passed"
+          test "$passed" = 4
   lighthouse:
     name: lighthouse
     runs-on: ubuntu-latest
