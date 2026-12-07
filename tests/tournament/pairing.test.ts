@@ -189,7 +189,7 @@ test('an empty flight cannot pair a round', () => {
   );
 });
 
-test('an exhausted lower bracket pairs up across the brackets without taking apart a top-bracket match', () => {
+test('an exhausted lower bracket pairs every lower player up into the top bracket with no rematch', () => {
   // The four on 0 have all met each other, so each must pair into the four on 3.
   const field = entrants([3, 3, 3, 3, 0, 0, 0, 0]);
   const lower = ['p4', 'p5', 'p6', 'p7'];
