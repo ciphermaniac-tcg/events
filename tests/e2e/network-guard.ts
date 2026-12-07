@@ -13,7 +13,7 @@ import { test as base, expect } from '@playwright/test';
  * predicate, is matched in the browser, so requests to the local servers are
  * not paused and sent to the test worker to be let through.
  */
-const LEAVES_LOCAL_SERVERS = /^(?!https?:\/\/(?:127\.0\.0\.1|localhost)[:/])/;
+const LEAVES_LOCAL_SERVERS = /^(?!https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/)/;
 
 /** Where a sprite missing from the fixtures falls back to (components/ArchetypeIcon.tsx), drawn here with a local image. */
 const SPRITE_FALLBACK_HOST = 'r2.limitlesstcg.net';
