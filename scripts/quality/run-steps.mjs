@@ -84,12 +84,17 @@ export function stopSteps(signal) {
  * terminal's signal reaches them only through this.
  */
 export function stopOnInterrupt(cleanup = () => {}) {
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.once(signal, () => {
-      void stopSteps(signal).then(() => {
-        cleanup();
-        process.exit(128 + constants.signals[signal]);
-      });
+  // A repeated signal while stopping is ignored, so cleanup still runs.
+  const stop = signal => {
+    if (stopping) {
+      return;
+    }
+    void stopSteps(signal).then(() => {
+      cleanup();
+      process.exit(128 + constants.signals[signal]);
     });
+  };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, stop);
   }
 }
