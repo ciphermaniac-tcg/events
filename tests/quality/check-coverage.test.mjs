@@ -40,8 +40,12 @@ test('passes at the thresholds and fails each scope below them', () => {
 });
 
 test('fails on a missing or empty map and on an empty domain scope', () => {
-  assert.match(check({}).stderr, /no global files/);
-  assert.match(check(file('src/lib/a.ts', 100)).stderr, /no shared\/data files/);
+  const empty = check({});
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /no global files/);
+  const noDomain = check(file('src/lib/a.ts', 100));
+  assert.equal(noDomain.status, 1);
+  assert.match(noDomain.stderr, /no shared\/data files/);
   rmSync(join(root, 'coverage/coverage-final.json'));
   assert.notEqual(spawnSync(process.execPath, [script], { cwd: root }).status, 0);
 });

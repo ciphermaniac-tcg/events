@@ -7,6 +7,7 @@ const sharedByNodeTests = [
   ...everyRun,
   '.c8rc.json',
   'scripts/run-node-tests.mjs',
+  'scripts/check-coverage.mjs',
   /^config\/(?!quality\/)/,
   /^tests\/fixtures\//
 ];
