@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkoutIndex } from '../../scripts/quality/index-snapshot.mjs';
+import { checkoutCommit, checkoutIndex } from '../../scripts/quality/index-snapshot.mjs';
 
 test('checks staged contents even when the working tree contains a later fix', () => {
   const root = mkdtempSync(join(tmpdir(), 'quality-index-test-'));
@@ -21,6 +21,39 @@ test('checks staged contents even when the working tree contains a later fix', (
     assert.equal(readFileSync(join(snapshot, 'code.ts'), 'utf8'), 'staged version');
     assert.equal(readFileSync(join(repository, 'code.ts'), 'utf8'), 'unstaged fix');
     assert.equal(execFileSync('git', ['show', ':code.ts'], { cwd: snapshot, encoding: 'utf8' }), 'staged version');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checks a commit as committed, whatever the index and working tree hold', () => {
+  const root = mkdtempSync(join(tmpdir(), 'quality-index-test-'));
+  const repository = join(root, 'repository');
+  const snapshot = join(root, 'snapshot');
+  mkdirSync(repository);
+  mkdirSync(snapshot);
+  const git = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim();
+  try {
+    git('init', '--quiet');
+    writeFileSync(join(repository, 'code.ts'), 'pushed version');
+    git('add', 'code.ts');
+    git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--quiet',
+      '--no-verify',
+      '-m',
+      'test: x'
+    );
+    writeFileSync(join(repository, 'code.ts'), 'staged fix');
+    git('add', 'code.ts');
+    writeFileSync(join(repository, 'code.ts'), 'unstaged fix');
+    checkoutCommit(repository, snapshot, git('rev-parse', 'HEAD'));
+    assert.equal(readFileSync(join(snapshot, 'code.ts'), 'utf8'), 'pushed version');
+    assert.equal(git('show', ':code.ts'), 'staged fix');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
