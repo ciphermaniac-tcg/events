@@ -1,16 +1,23 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-const roots = ['src', 'shared', 'functions', 'scripts', 'tests', '.github/scripts'];
+/** The directories whose modules the graph reads. */
+export const roots = ['src', 'shared', 'functions', 'scripts', 'tests', '.github/scripts', 'demo'];
 const sourcePattern = /\.(?:tsx?|mts|mjs|js|css)$/;
 const extensions = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '/index.ts', '/index.tsx'];
-// Static, side-effect, re-export and dynamic imports, CSS @import, and
-// repo-rooted path literals such as a test's child-process entry file.
+// The roots a specifier may start from, as tsconfig's baseUrl resolves them.
+const rooted = '(?:src|shared|functions|scripts|tests|demo|\\.github\\/scripts)\\/';
+const rootedSpecifier = new RegExp(`^${rooted}`);
+// Static, side-effect, re-export and dynamic imports, CSS @import, files a
+// module opens through new URL(..., import.meta.url), and repo-rooted path
+// literals such as a test's child-process entry file.
 const specifierPatterns = [
   /\bfrom\s+['"]([^'"]+)['"]/g,
   /\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+  /\bimport\s*\(\s*`((?:[^`$]|\$(?!\{))+)`/g,
   /@import\s+(?:url\()?['"]([^'"]+)['"]/g,
-  /['"]((?:src|shared|functions|scripts|tests)\/[\w./-]+\.(?:tsx?|mjs))['"]/g
+  /\bnew\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url/g,
+  new RegExp(`['"](${rooted}[\\w./-]+\\.(?:tsx?|mjs))['"]`, 'g')
 ];
 
 /** Every import-like specifier written in a module's source text. */
@@ -19,13 +26,13 @@ export function specifiers(text) {
 }
 
 function candidateBase(from, specifier) {
-  if (specifier.startsWith('.')) {
+  if (/^\.\.?\//.test(specifier)) {
     return posix.join(posix.dirname(from), specifier);
   }
   if (specifier.startsWith('~/')) {
     return `src/${specifier.slice(2)}`;
   }
-  return /^(?:src|shared|functions|scripts|tests)\//.test(specifier) ? specifier : null;
+  return rootedSpecifier.test(specifier) ? specifier : null;
 }
 
 /** The repository file a specifier names, or null for packages and unknown paths. */

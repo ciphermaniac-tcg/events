@@ -17,13 +17,24 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     "export * from '../b.js';",
     "import './styles/c.css';",
     "const d = import('~/lib/d');",
+    'const h = import(`./h.mjs`);',
+    'const k = import(`./$k.mjs`);',
+    "const i = import('./$i.mjs');",
+    // A computed path names no file.
+    // eslint-disable-next-line no-template-curly-in-string -- the source text under test
+    'const j = import(`./${name}.mjs`);',
     "@import url('./e.css');",
-    "run('tests/tournament/f.browser.ts');"
+    "run('tests/tournament/f.browser.ts');",
+    "const g = new URL('../../scripts/g.mjs', import.meta.url);"
   ].join('\n');
   assert.deepEqual(specifiers(text).sort(), [
+    '../../scripts/g.mjs',
     '../b.js',
+    './$i.mjs',
+    './$k.mjs',
     './a',
     './e.css',
+    './h.mjs',
     './styles/c.css',
     'tests/tournament/f.browser.ts',
     '~/lib/d'
@@ -31,12 +42,15 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
 });
 
 test('resolves relative, aliased and .js-suffixed specifiers to repository files', () => {
-  const files = new Set(['src/lib/a.ts', 'src/lib/b/index.tsx', 'shared/c.ts', 'src/d.css', 'tests/e.ts']);
+  const files = new Set(['src/lib/a.ts', 'src/lib/b/index.tsx', 'shared/c.ts', 'src/d.css', 'tests/e.ts', 'demo/f.ts']);
   assert.equal(resolveSpecifier('src/lib/x.ts', './a', files), 'src/lib/a.ts');
   assert.equal(resolveSpecifier('src/lib/x.ts', './b', files), 'src/lib/b/index.tsx');
   assert.equal(resolveSpecifier('src/lib/x.ts', '../../shared/c.js', files), 'shared/c.ts');
   assert.equal(resolveSpecifier('src/pages/x.tsx', '~/d.css', files), 'src/d.css');
   assert.equal(resolveSpecifier('tests/x.test.ts', 'tests/e.ts', files), 'tests/e.ts');
+  assert.equal(resolveSpecifier('scripts/x.ts', 'demo/f', files), 'demo/f.ts');
+  const github = new Set(['.github/scripts/g.ts']);
+  assert.equal(resolveSpecifier('tests/x.test.ts', '.github/scripts/g', github), '.github/scripts/g.ts');
   assert.equal(resolveSpecifier('src/x.ts', 'solid-js', files), null);
   assert.equal(resolveSpecifier('src/x.ts', './missing', files), null);
 });
@@ -61,6 +75,23 @@ test('reads source modules under the code roots and skips fixture data', () => {
     writeFileSync(join(root, 'src', 'notes.md'), 'b');
     writeFileSync(join(root, 'tests', 'fixtures', 'c.ts'), 'c');
     assert.deepEqual([...readSources(root)], [['src/a.ts', 'a']]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a demo module reaches the test that imports it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'import-graph-test-'));
+  try {
+    mkdirSync(join(root, 'demo', 'server'), { recursive: true });
+    mkdirSync(join(root, 'tests', 'demo'), { recursive: true });
+    writeFileSync(join(root, 'demo', 'server', 'bucket.ts'), 'export const bucket = 1;');
+    writeFileSync(
+      join(root, 'tests', 'demo', 'server.test.ts'),
+      "import { bucket } from '../../demo/server/bucket.ts';"
+    );
+    const affected = affectedFiles(['demo/server/bucket.ts'], importersOf(readSources(root)));
+    assert.deepEqual([...affected].sort(), ['demo/server/bucket.ts', 'tests/demo/server.test.ts']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

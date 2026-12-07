@@ -1,27 +1,15 @@
-import { posix } from 'node:path';
+import { roots } from './import-graph.mjs';
 
 const everyRun = ['package.json', 'package-lock.json', /^tsconfig.*\.json$/];
 
-// Files every browser test depends on: the build, the shell and its global
-// styles, the copy, and the fixture data the preview server answers with.
-const sharedByBrowserTests = [
-  ...everyRun,
-  /^playwright.*\.config\.ts$/,
-  'vite.config.ts',
-  'index.html',
-  'src/main.tsx',
-  'src/app.tsx',
-  /^src\/styles\/[^/]+\.css$/,
-  /^src\/components\//,
-  /^src\/locales\//,
-  /^static\//,
-  /^tests\/fixtures\//,
-  'tests/e2e/serve-fixtures.ts',
-  'tests/e2e/fixture-server.ts'
-];
-
 // Files that change what every node test runs against or how it is measured.
-const sharedByNodeTests = [...everyRun, '.c8rc.json', 'scripts/run-node-tests.mjs', /^config\//, /^tests\/fixtures\//];
+const sharedByNodeTests = [
+  ...everyRun,
+  '.c8rc.json',
+  'scripts/run-node-tests.mjs',
+  /^config\/(?!quality\/)/,
+  /^tests\/fixtures\//
+];
 
 const shippedToBrowser = [
   ...everyRun,
@@ -33,46 +21,42 @@ const shippedToBrowser = [
   'scripts/quality/bundle-budget.mjs'
 ];
 
-/** Specs run when the app changed but no spec is named after the change. */
-export const smokeSpecs = ['tests/e2e/home.spec.ts', 'tests/e2e/initial-load.spec.ts'];
-
 const matches = (file, patterns) =>
   patterns.some(pattern => (typeof pattern === 'string' ? pattern === file : pattern.test(file)));
 
 const touches = (files, patterns) => files.some(file => matches(file, patterns));
 
-/** A name as dash-joined lowercase words: TournamentsPage -> tournaments-page. */
-const words = name =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .join('-');
+const lintable = /\.(?:[cm]?[jt]s|tsx)$/;
+// Inputs ESLint reads for every file that no import shows: rule code, JSON
+// (package and tsconfig settings, typed JSON imports) and ambient types.
+const lintedByEverything = [/\.json$/, /\.d\.ts$/, 'scripts/quality/maintainability.mjs'];
 
-/** The names a spec answers to: tournament-console.spec.ts -> console. */
-export function specKeys(spec) {
-  const key = words(posix.basename(spec, '.spec.ts')).replace(/^tournament-/, '');
-  const singular = key.replace(/s$/, '');
-  return singular === key || singular === 'tournament' ? [key] : [key, singular];
+const insideRoots = file => roots.some(root => file.startsWith(`${root}/`));
+
+const declaresGlobally = text => /^\s*declare\s+(?:global|module)\b/m.test(text ?? '');
+
+/** Whether a change can alter lint results in files that do not import it; `previous` holds HEAD's text. */
+function reachesEveryFile(file, sources, previous) {
+  if (file.endsWith('.md')) {
+    return false;
+  }
+  if (!insideRoots(file) || matches(file, lintedByEverything)) {
+    return true;
+  }
+  const text = sources.get(file);
+  // A deleted module leaves importers the graph can no longer find, and an
+  // added or removed global declaration reaches files that never import it.
+  if (text === undefined && lintable.test(file)) {
+    return true;
+  }
+  return declaresGlobally(text) || declaresGlobally(previous.get(file));
 }
 
-/** Specs whose name is a run of words in the name of a changed or affected app file. */
-export function namedSpecs(appFiles, specs) {
-  const names = appFiles.map(file => `-${words(posix.basename(file).replace(/\.[^.]+$/, ''))}-`);
-  return specs.filter(spec => specKeys(spec).some(key => names.some(name => name.includes(`-${key}-`))));
-}
-
-function browserSpecs(changed, affected, specs) {
-  if (touches(changed, sharedByBrowserTests)) {
+function lintTargets(changed, affected, sources, previous) {
+  if (changed.some(file => reachesEveryFile(file, sources, previous))) {
     return 'all';
   }
-  const appFiles = [...affected].filter(file => file.startsWith('src/'));
-  const selected = new Set([...specs.filter(spec => affected.has(spec)), ...namedSpecs(appFiles, specs)]);
-  if (selected.size === 0 && appFiles.length > 0) {
-    return smokeSpecs.filter(spec => specs.includes(spec));
-  }
-  return [...selected].sort();
+  return [...affected].filter(file => lintable.test(file) && sources.has(file)).sort();
 }
 
 function nodeTests(changed, affected, tests) {
@@ -80,16 +64,20 @@ function nodeTests(changed, affected, tests) {
 }
 
 /**
- * What a commit must pass locally. `changed` is the staged diff, `affected`
- * adds everything that imports it, and `specs`/`tests` list the suites.
- * `inCoverageScope` says whether a file counts toward changed-line coverage.
+ * What a commit must pass locally; browser specs wait for the pre-push hook.
+ * `changed` is the staged diff, `affected` adds everything that imports it,
+ * `sources` maps each module in the graph to its text, `previous` maps each
+ * changed file to its text at HEAD, and `tests` lists the
+ * node test files. `inCoverageScope` says whether a file counts toward
+ * changed-line coverage, so a commit with no such file runs its related tests
+ * without measuring them. ESLint takes the affected files, or everything when
+ * the change reaches files no import shows.
  */
-export function commitPlan({ changed, affected, specs, tests, inCoverageScope }) {
-  const selectedTests = nodeTests(changed, affected, tests);
+export function commitPlan({ changed, affected, sources, previous = new Map(), tests, inCoverageScope }) {
   return {
     build: touches(changed, shippedToBrowser),
-    tests: selectedTests,
-    coverage: selectedTests.length > 0 || changed.some(inCoverageScope),
-    specs: browserSpecs(changed, affected, specs)
+    lint: lintTargets(changed, affected, sources, previous),
+    tests: nodeTests(changed, affected, tests),
+    coverage: changed.some(inCoverageScope)
   };
 }
