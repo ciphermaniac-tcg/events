@@ -284,5 +284,5 @@ test('the organizer names a head judge from the staff in Settings', async ({ pag
   await expect(select).toHaveValue('u2');
   await select.selectOption({ label: 'None' });
   await expect(select).toHaveValue('');
-  expect(puts).toEqual([{ userId: 'u2' }, { userId: null }]);
+  await expect.poll(() => puts).toEqual([{ userId: 'u2' }, { userId: null }]);
 });
