@@ -41,7 +41,8 @@ export default defineConfig({
     {
       command: `npx tsx tests/e2e/serve-fixtures.ts`,
       url: `${FIXTURE_ORIGIN}/reports/tournaments.json`,
-      reuseExistingServer: !process.env.CI,
+      // A server already on the port may serve another tree's fixtures.
+      reuseExistingServer: false,
       timeout: 30_000,
       env: { FIXTURE_PORT: String(FIXTURE_PORT) }
     },
