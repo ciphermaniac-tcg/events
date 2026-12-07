@@ -68,6 +68,7 @@ import {
 } from '../../functions/lib/tournaments/store.ts';
 import { juniorsCutApart } from '../__utils__/divisionCuts.ts';
 import { apiSuite, type Handler, ORIGIN, request } from '../__utils__/apiCalls.ts';
+import { drawCode } from '../__utils__/codeDraws.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { storeApplication } from '../__utils__/storeApplication.ts';
 import { countingTrips, racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
@@ -3526,16 +3527,11 @@ test('nothing the functions ask of the database scans a table', async () => {
 
 test('an event made on a code already taken gets another, and the first is untouched', async () => {
   const owner = await signIn('Organizer', 'organizer');
-  // Every draw the same: the second event's first code is the first event's.
-  const random = mock.method(Math, 'random', () => 0);
   const first = await newSwiss(owner);
-  let draws = 0;
-  random.mock.mockImplementation(() => {
-    draws += 1;
-    return draws <= first.length ? 0 : 0.5;
-  });
+  // The second event's first code is the first event's.
+  const draws = drawCode(first);
   const second = await newSwiss(owner);
-  random.mock.restore();
+  draws.mock.restore();
   assert.notEqual(second, first);
   await addPlayers(second, owner, 1);
   assert.equal((await view(first)).tournament.players.length, 0);
