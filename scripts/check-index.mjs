@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { constants, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inCoverageScope } from './quality/changed-coverage.mjs';
 import { commitPlan } from './quality/commit-plan.mjs';
 import { affectedFiles, importersOf, readSources } from './quality/import-graph.mjs';
 import { checkoutIndex } from './quality/index-snapshot.mjs';
-import { runSteps, stopSteps } from './quality/run-steps.mjs';
+import { runSteps, stopOnInterrupt } from './quality/run-steps.mjs';
 import { staticSteps } from './quality/static-checks.mjs';
 
 const windows = process.platform === 'win32';
@@ -59,6 +59,19 @@ function testSteps(plan) {
   ];
 }
 
+/** The HEAD text of each changed file that HEAD has. */
+function headSources(changed) {
+  const previous = new Map();
+  for (const file of changed) {
+    try {
+      previous.set(file, execFileSync('git', ['show', `HEAD:${file}`], { encoding: 'utf8', stdio: 'pipe' }));
+    } catch {
+      // The commit adds it.
+    }
+  }
+  return previous;
+}
+
 function incrementalSteps(directory, changed) {
   const sources = readSources(directory);
   const scope = JSON.parse(readFileSync(join(directory, '.c8rc.json'), 'utf8'));
@@ -66,6 +79,7 @@ function incrementalSteps(directory, changed) {
     changed,
     affected: affectedFiles(changed, importersOf(sources)),
     sources,
+    previous: headSources(changed),
     tests: [...sources.keys()].filter(file => testFile.test(file)).sort(),
     inCoverageScope: file => inCoverageScope(file, scope)
   });
@@ -74,14 +88,7 @@ function incrementalSteps(directory, changed) {
 
 const directory = mkdtempSync(join(tmpdir(), 'ciphermaniac-commit-'));
 // An interrupted hook stops its checks and removes the staged tree, as a finished one does.
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => {
-    void stopSteps(signal).then(() => {
-      rmSync(directory, { recursive: true, force: true });
-      process.exit(128 + constants.signals[signal]);
-    });
-  });
-}
+stopOnInterrupt(() => rmSync(directory, { recursive: true, force: true }));
 try {
   checkoutIndex(process.cwd(), directory);
   const changed = process.env.VERIFY_FULL === '1' ? null : stagedFiles();

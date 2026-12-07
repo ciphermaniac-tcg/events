@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
+import { constants } from 'node:os';
 
 const windows = process.platform === 'win32';
 // Each running command, with a promise of its exit status.
 const running = new Map();
+let stopping = false;
 
 /**
  * Run one command with its output collected into `output`; resolves to the exit
@@ -34,12 +36,15 @@ async function runStep({ label, commands }, options) {
   const output = [];
   let status = 0;
   for (const command of commands) {
-    status = await runCommand(command, options, output);
+    status = stopping ? 1 : await runCommand(command, options, output);
     if (status !== 0) {
       break;
     }
   }
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
+  if (stopping) {
+    return status || 1;
+  }
   if (status === 0) {
     console.log(`passed ${label} (${seconds} s)`);
   } else {
@@ -61,6 +66,7 @@ export async function runSteps(steps, options) {
 
 /** Send `signal` to every command still running and what it started; resolves once they have all exited. */
 export function stopSteps(signal) {
+  stopping = true;
   const exits = [...running].map(([child, exited]) => {
     try {
       process.kill(windows ? child.pid : -child.pid, signal);
@@ -70,4 +76,20 @@ export function stopSteps(signal) {
     return exited;
   });
   return Promise.all(exits);
+}
+
+/**
+ * On an interrupt or hangup, stop every command, run `cleanup`, and exit with
+ * the signal's status. The commands lead their own process groups, so the
+ * terminal's signal reaches them only through this.
+ */
+export function stopOnInterrupt(cleanup = () => {}) {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.once(signal, () => {
+      void stopSteps(signal).then(() => {
+        cleanup();
+        process.exit(128 + constants.signals[signal]);
+      });
+    });
+  }
 }

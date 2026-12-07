@@ -84,4 +84,13 @@ test('ESLint takes every file when a change reaches files that do not import it'
   assert.equal(plan(['src/lib/gone.ts'], ['src/lib/gone.ts'], () => false, new Map()).lint, 'all', 'deleted');
   const globals = new Map([['src/lib/clerk.ts', 'declare global {\n  interface Window {}\n}']]);
   assert.equal(plan(['src/lib/clerk.ts'], ['src/lib/clerk.ts'], () => false, globals).lint, 'all', 'declare global');
+  const removed = commitPlan({
+    changed: ['src/lib/clerk.ts'],
+    affected: new Set(['src/lib/clerk.ts']),
+    sources: new Map([['src/lib/clerk.ts', 'export {};']]),
+    previous: globals,
+    tests,
+    inCoverageScope: () => false
+  });
+  assert.equal(removed.lint, 'all', 'a declaration the commit removes');
 });
