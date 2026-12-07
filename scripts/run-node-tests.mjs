@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -68,12 +69,13 @@ function runTests({ selected, env, buffered }, output) {
     child.stdout?.on('data', chunk => output.push(chunk));
     child.stderr?.on('data', chunk => output.push(chunk));
     child.once('error', error => {
+      children.delete(child);
       output.push(Buffer.from(`${error.message}\n`));
       done(1);
     });
-    child.once('close', code => {
+    child.once('close', (code, signal) => {
       children.delete(child);
-      done(code ?? 1);
+      done(code ?? 128 + (constants.signals[signal] ?? 0));
     });
   });
 }
