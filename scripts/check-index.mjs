@@ -65,10 +65,11 @@ function incrementalSteps(directory, changed) {
   const plan = commitPlan({
     changed,
     affected: affectedFiles(changed, importersOf(sources)),
+    sources,
     tests: [...sources.keys()].filter(file => testFile.test(file)).sort(),
     inCoverageScope: file => inCoverageScope(file, scope)
   });
-  return [...staticSteps(), ...testSteps(plan), ...(plan.build ? [build] : [])];
+  return [...staticSteps(plan.lint), ...testSteps(plan), ...(plan.build ? [build] : [])];
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ciphermaniac-commit-'));

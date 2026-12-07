@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-const roots = ['src', 'shared', 'functions', 'scripts', 'tests', '.github/scripts'];
+/** The directories whose modules the graph reads. */
+export const roots = ['src', 'shared', 'functions', 'scripts', 'tests', '.github/scripts'];
 const sourcePattern = /\.(?:tsx?|mts|mjs|js|css)$/;
 const extensions = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '/index.ts', '/index.tsx'];
 // Static, side-effect, re-export and dynamic imports, CSS @import, and

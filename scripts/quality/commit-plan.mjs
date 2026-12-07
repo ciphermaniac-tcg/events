@@ -1,3 +1,5 @@
+import { roots } from './import-graph.mjs';
+
 const everyRun = ['package.json', 'package-lock.json', /^tsconfig.*\.json$/];
 
 // Files that change what every node test runs against or how it is measured.
@@ -18,20 +20,50 @@ const matches = (file, patterns) =>
 
 const touches = (files, patterns) => files.some(file => matches(file, patterns));
 
+const lintable = /\.(?:[cm]?[jt]s|tsx)$/;
+// Inputs ESLint reads for every file that no import shows: rule code, JSON
+// (package and tsconfig settings, typed JSON imports) and ambient types.
+const lintedByEverything = [/\.json$/, /\.d\.ts$/, 'scripts/quality/maintainability.mjs'];
+
+const insideRoots = file => roots.some(root => file.startsWith(`${root}/`));
+
+/** Whether a change can alter lint results in files that do not import it. */
+function reachesEveryFile(file, sources) {
+  if (file.endsWith('.md')) {
+    return false;
+  }
+  if (!insideRoots(file) || matches(file, lintedByEverything)) {
+    return true;
+  }
+  const text = sources.get(file);
+  // A deleted module leaves importers the graph can no longer find.
+  return text === undefined ? lintable.test(file) : /^\s*declare\s+(?:global|module)\b/m.test(text);
+}
+
+function lintTargets(changed, affected, sources) {
+  if (changed.some(file => reachesEveryFile(file, sources))) {
+    return 'all';
+  }
+  return [...affected].filter(file => lintable.test(file) && sources.has(file)).sort();
+}
+
 function nodeTests(changed, affected, tests) {
   return touches(changed, sharedByNodeTests) ? 'all' : tests.filter(test => affected.has(test));
 }
 
 /**
  * What a commit must pass locally; browser specs wait for the pre-push hook.
- * `changed` is the staged diff, `affected` adds everything that imports it, and
- * `tests` lists the node test files. `inCoverageScope` says whether a file
- * counts toward changed-line coverage, so a commit with no such file runs its
- * related tests without measuring them.
+ * `changed` is the staged diff, `affected` adds everything that imports it,
+ * `sources` maps each module in the graph to its text, and `tests` lists the
+ * node test files. `inCoverageScope` says whether a file counts toward
+ * changed-line coverage, so a commit with no such file runs its related tests
+ * without measuring them. ESLint takes the affected files, or everything when
+ * the change reaches files no import shows.
  */
-export function commitPlan({ changed, affected, tests, inCoverageScope }) {
+export function commitPlan({ changed, affected, sources, tests, inCoverageScope }) {
   return {
     build: touches(changed, shippedToBrowser),
+    lint: lintTargets(changed, affected, sources),
     tests: nodeTests(changed, affected, tests),
     coverage: changed.some(inCoverageScope)
   };
