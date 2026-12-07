@@ -18,6 +18,10 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
     "import './styles/c.css';",
     "const d = import('~/lib/d');",
     'const h = import(`./h.mjs`);',
+    "const i = import('./$i.mjs');",
+    // A computed path names no file.
+    // eslint-disable-next-line no-template-curly-in-string -- the source text under test
+    'const j = import(`./${name}.mjs`);',
     "@import url('./e.css');",
     "run('tests/tournament/f.browser.ts');",
     "const g = new URL('../../scripts/g.mjs', import.meta.url);"
@@ -25,6 +29,7 @@ test('finds static, side-effect, dynamic, CSS and repo-rooted path imports', () 
   assert.deepEqual(specifiers(text).sort(), [
     '../../scripts/g.mjs',
     '../b.js',
+    './$i.mjs',
     './a',
     './e.css',
     './h.mjs',

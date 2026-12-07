@@ -13,7 +13,8 @@ const rootedSpecifier = new RegExp(`^${rooted}`);
 // literals such as a test's child-process entry file.
 const specifierPatterns = [
   /\bfrom\s+['"]([^'"]+)['"]/g,
-  /\bimport\s*\(?\s*['"`]([^'"`$]+)['"`]/g,
+  /\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+  /\bimport\s*\(\s*`((?:[^`$]|\$(?!\{))+)`/g,
   /@import\s+(?:url\()?['"]([^'"]+)['"]/g,
   /\bnew\s+URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url/g,
   new RegExp(`['"](${rooted}[\\w./-]+\\.(?:tsx?|mjs))['"]`, 'g')
