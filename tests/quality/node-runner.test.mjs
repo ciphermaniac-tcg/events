@@ -84,7 +84,19 @@ test('runs named files with the conformance sweeps outside coverage, failing if 
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /measured coverage=true/);
     assert.match(result.stdout, /sweep coverage=false/);
+    assert.ok(result.stdout.indexOf('measured coverage') < result.stdout.indexOf('sweep coverage'));
     assert.ok(!result.stdout.includes('unit/nested selected'));
+    // Forwarded options, such as a reporter destination, keep every file in one run.
+    const together = spawnSync(
+      process.execPath,
+      [join(root, 'scripts/run-node-tests.mjs'), 'unit', '--test-reporter=tap'],
+      {
+        env: { ...env, NODE_V8_COVERAGE: coverage },
+        encoding: 'utf8'
+      }
+    );
+    assert.equal(together.status, 0, together.stdout + together.stderr);
+    assert.match(together.stdout, /sweep coverage=true/);
     writeFileSync(sweep, "throw new Error('sweep failure');");
     assert.notEqual(run('files', measured, sweep).status, 0);
   } finally {

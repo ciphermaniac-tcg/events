@@ -41,25 +41,45 @@ if (files.length === 0) {
 // CPU-bound sweeps that c8 slows several-fold while adding almost no lines the
 // other tests miss. They run beside the measured run, outside coverage. Node
 // copies NODE_V8_COVERAGE into a child's env unless the env names it, so the
-// plain run names it empty rather than leaving it out.
+// plain run names it empty rather than leaving it out. Forwarded options, such
+// as a reporter destination, apply to one run, so with options nothing splits.
 const unmeasured = new Set(['conformance-properties.test.ts', 'conformance-round-trip.test.ts']);
+const split = options.length === 0;
+const sweeps = split ? files.filter(file => unmeasured.has(basename(file))) : [];
 const runs = [
-  [files.filter(file => !unmeasured.has(basename(file))), process.env],
-  [files.filter(file => unmeasured.has(basename(file))), { ...process.env, NODE_V8_COVERAGE: '' }]
-].filter(([selected]) => selected.length > 0);
+  { selected: files.filter(file => !sweeps.includes(file)), env: process.env },
+  { selected: sweeps, env: { ...process.env, NODE_V8_COVERAGE: '' }, buffered: true }
+].filter(run => run.selected.length > 0);
+const children = new Set();
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => children.forEach(child => child.kill(signal)));
+}
 
-/** Runs one `node --test` child and resolves to its exit status. */
-function runTests(selected, env) {
-  return new Promise((done, fail) => {
+/** Runs one `node --test` child and resolves to its exit status; a buffered run's output is kept in `output`. */
+function runTests({ selected, env, buffered }, output) {
+  return new Promise(done => {
+    const stdio = buffered ? ['ignore', 'pipe', 'pipe'] : 'inherit';
     const child = spawn(process.execPath, ['--test', '--import', 'tsx', ...options, ...selected], {
       cwd: projectRoot,
       env,
-      stdio: 'inherit'
+      stdio
     });
-    child.once('error', fail);
-    child.once('exit', code => done(code ?? 1));
+    children.add(child);
+    child.stdout?.on('data', chunk => output.push(chunk));
+    child.stderr?.on('data', chunk => output.push(chunk));
+    child.once('error', error => {
+      output.push(Buffer.from(`${error.message}\n`));
+      done(1);
+    });
+    child.once('close', code => {
+      children.delete(child);
+      done(code ?? 1);
+    });
   });
 }
 
-const codes = await Promise.all(runs.map(([selected, env]) => runTests(selected, env)));
-process.exit(Math.max(...codes));
+// The sweeps' output prints after the measured run's, so the two never interleave.
+const output = [];
+const codes = await Promise.all(runs.map(run => runTests(run, output)));
+process.stdout.write(Buffer.concat(output));
+process.exitCode = Math.max(...codes);
