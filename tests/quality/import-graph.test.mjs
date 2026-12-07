@@ -65,3 +65,20 @@ test('reads source modules under the code roots and skips fixture data', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a demo module reaches the test that imports it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'import-graph-test-'));
+  try {
+    mkdirSync(join(root, 'demo', 'server'), { recursive: true });
+    mkdirSync(join(root, 'tests', 'demo'), { recursive: true });
+    writeFileSync(join(root, 'demo', 'server', 'bucket.ts'), 'export const bucket = 1;');
+    writeFileSync(
+      join(root, 'tests', 'demo', 'server.test.ts'),
+      "import { bucket } from '../../demo/server/bucket.ts';"
+    );
+    const affected = affectedFiles(['demo/server/bucket.ts'], importersOf(readSources(root)));
+    assert.deepEqual([...affected].sort(), ['demo/server/bucket.ts', 'tests/demo/server.test.ts']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
