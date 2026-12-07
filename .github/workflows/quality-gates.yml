@@ -69,7 +69,8 @@ jobs:
         run: |
           echo "$RESULTS"
           test "$RESULTS" = 'success success success'
-      # A matrix reports one result for all its legs; count the shards that passed.
+      # A matrix reports one result for all its legs; count the shards that passed
+      # (4 is the length of the e2e job's matrix.shard).
       - name: Require every e2e shard to pass
         env:
           GH_TOKEN: ${{ github.token }}
