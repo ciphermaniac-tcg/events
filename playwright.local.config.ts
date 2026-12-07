@@ -21,7 +21,9 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   timeout: 30_000,
   retries: 0,
-  workers: 4,
+  fullyParallel: true,
+  // Six measured fastest on Botan (12 cores); CI runners have 4 vCPUs.
+  workers: process.env.CI ? 4 : 6,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? 'line' : 'list',
   use: {
@@ -29,7 +31,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${PREVIEW_PORT}`,
     // Any request that escapes to the real R2 is a bug in the fixture setup,
     // not a passing test with a slow network.
-    trace: 'retain-on-failure'
+    trace: 'off'
   },
   projects: [
     { name: 'desktop', grepInvert: /@mobileOnly/, use: { ...devices['Desktop Chrome'] } },
