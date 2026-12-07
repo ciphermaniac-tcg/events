@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutCommit } from './quality/index-snapshot.mjs';
 
@@ -22,25 +22,36 @@ const localVariables = new Set(
 );
 const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !localVariables.has(key)));
 
-/** Run every browser spec against the pushed tree; resolves to the exit status. */
+// A signal stops the run in hand (the terminal's reaches npm too); the
+// snapshot is still removed and no further tree starts.
+let interrupted = 0;
+const interrupt = signal => {
+  interrupted = 128 + constants.signals[signal];
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, interrupt);
+}
+
+/** Run one npm command in the snapshot; returns its exit status. */
+function npmIn(directory, args) {
+  const result = spawnSync(npm, args, { shell: windows, cwd: directory, stdio: 'inherit', env: environment });
+  if (result.error) {
+    console.error(result.error.message);
+  }
+  return result.status ?? 1;
+}
+
+/** Install the pushed lockfile and run every browser spec on the pushed tree; returns the exit status. */
 function checkTree(tree) {
   console.log(`pre-push: every browser spec on tree ${tree.slice(0, 8)}`);
   const directory = mkdtempSync(join(tmpdir(), 'ciphermaniac-push-'));
   try {
     checkoutCommit(process.cwd(), directory, tree);
-    const result = spawnSync(npm, ['run', 'test:e2e:local'], {
-      shell: windows,
-      cwd: directory,
-      stdio: 'inherit',
-      env: environment
-    });
-    if (result.error) {
-      console.error(result.error.message);
-    }
-    return result.status ?? 1;
+    const install = ['ci', '--prefer-offline', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'];
+    return npmIn(directory, install) || npmIn(directory, ['run', 'test:e2e:local', '--', '--forbid-only']);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-process.exitCode = [...trees].reduce((status, tree) => status || checkTree(tree), 0);
+process.exitCode = [...trees].reduce((status, tree) => status || interrupted || checkTree(tree), 0) || interrupted;
