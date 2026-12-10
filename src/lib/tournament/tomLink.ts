@@ -13,7 +13,13 @@
  * file for TOM to open. TOM keeps its own copy in memory and saves over the
  * file, so the organizer has to reopen the event in TOM after a write.
  *
- * Other browsers fall back to picking the file each time.
+ * Firefox has no such handle, but a file picked there reads as it is on disk
+ * now, not as it was when picked, so the page follows it all the same: it
+ * reads the whole file on each look and counts a change of text as a save.
+ * That link lasts only as long as the page, and cannot write the file.
+ *
+ * Other browsers (Safari) keep a picked file as it was, so there the
+ * organizer uploads the file each time.
  */
 
 import { msg, t } from '../i18n';
@@ -26,7 +32,7 @@ interface PermissionDescriptor {
 export interface TdfHandle {
   name: string;
   getFile: () => Promise<File>;
-  createWritable: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }>;
+  createWritable?: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }>;
   queryPermission?: (descriptor: PermissionDescriptor) => Promise<PermissionState>;
   requestPermission?: (descriptor: PermissionDescriptor) => Promise<PermissionState>;
 }
@@ -36,9 +42,38 @@ type FilePicker = (options: {
   excludeAcceptedTypesOption?: boolean;
 }) => Promise<TdfHandle[]>;
 
+/** A picked file as Firefox holds it, whose modified time stands still: a change of text gets a new one. */
+function liveFile(file: File): TdfHandle {
+  let seen = { text: '', lastModified: 0 };
+  return {
+    name: file.name,
+    getFile: async () => {
+      const text = await file.text();
+      if (text !== seen.text) {
+        seen = { text, lastModified: Math.max(Date.now(), seen.lastModified + 1) };
+      }
+      return new File([text], file.name, { lastModified: seen.lastModified });
+    }
+  };
+}
+
+/** A cancelled pick never settles, which is all a cancel needs: nothing happens. */
+const pickLiveFile: FilePicker = () =>
+  new Promise(resolve => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.tdf' });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      resolve(file ? [liveFile(file)] : []);
+    });
+    input.click();
+  });
+
 function picker(): FilePicker | null {
   const candidate = (window as unknown as { showOpenFilePicker?: FilePicker }).showOpenFilePicker;
-  return typeof candidate === 'function' ? candidate.bind(window) : null;
+  if (typeof candidate === 'function') {
+    return candidate.bind(window);
+  }
+  return navigator.userAgent.includes('Firefox/') ? pickLiveFile : null;
 }
 
 export function canLinkFiles(): boolean {
@@ -107,7 +142,10 @@ export async function readIfChanged(handle: TdfHandle, lastModified: number): Pr
 }
 
 export async function writeFile(handle: TdfHandle, text: string): Promise<void> {
-  const writable = await handle.createWritable();
+  const writable = await handle.createWritable?.();
+  if (!writable) {
+    throw new Error('Read-only file');
+  }
   await writable.write(text);
   await writable.close();
 }
@@ -178,18 +216,23 @@ async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStor
   });
 }
 
+/** Handles linked since the page loaded, Firefox's among them, which IndexedDB cannot keep. */
+const held: Partial<Record<string, TdfHandle>> = {};
+
 export async function rememberHandle(code: string, handle: TdfHandle): Promise<void> {
+  held[code] = handle;
   await withStore('readwrite', store => store.put(handle, code));
 }
 
 export async function recallHandle(code: string): Promise<TdfHandle | null> {
   try {
-    return ((await withStore('readonly', store => store.get(code))) as TdfHandle | undefined) ?? null;
+    return held[code] ?? ((await withStore('readonly', store => store.get(code))) as TdfHandle | undefined) ?? null;
   } catch {
     return null;
   }
 }
 
 export async function forgetHandle(code: string): Promise<void> {
+  delete held[code];
   await withStore('readwrite', store => store.delete(code));
 }

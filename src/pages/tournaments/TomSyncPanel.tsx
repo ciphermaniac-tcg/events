@@ -350,11 +350,11 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
     }
   }
 
-  /** Writes the results into the linked file, or without one, downloads the file with them for TOM to open. */
+  /** Writes the results into the linked file, or without one it can write, downloads the file with them for TOM to open. */
   async function write() {
     const current = handle();
     try {
-      if (current && state() === 'watching' && (await ensurePermission(current, 'readwrite', true))) {
+      if (current?.createWritable && state() === 'watching' && (await ensurePermission(current, 'readwrite', true))) {
         await writeInto(current);
         return;
       }

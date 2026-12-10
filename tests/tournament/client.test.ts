@@ -550,6 +550,47 @@ test('without the File System Access API, linking is unavailable', async () => {
   }
 });
 
+test('Firefox links a picked file and follows its text, for as long as the page is open', async () => {
+  const disk = { text: '<tournament/>' };
+  const input = {
+    files: [{ name: 'event.tdf', text: async () => disk.text }],
+    listeners: new Map<string, () => void>(),
+    addEventListener(type: string, listener: () => void) {
+      this.listeners.set(type, listener);
+    },
+    click() {
+      this.listeners.get('change')?.();
+    }
+  };
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { userAgent: 'Gecko/20100101 Firefox/146.0' }
+  });
+  Object.assign(globalThis, { window: {}, document: { createElement: () => input } });
+  try {
+    assert.equal(canLinkFiles(), true);
+    const handle = await pickTdf();
+    const first = await readIfChanged(handle, 0);
+    assert.equal(first?.text, '<tournament/>');
+    assert.equal(await readIfChanged(handle, first?.lastModified ?? 0), null);
+    disk.text = '<tournament stage="4"/>';
+    assert.equal((await readIfChanged(handle, first?.lastModified ?? 0))?.text, '<tournament stage="4"/>');
+    assert.equal(handle.createWritable, undefined);
+    // IndexedDB cannot keep it, so the page holds it until it closes.
+    await assert.rejects(rememberHandle('FFX', handle));
+    assert.equal(await recallHandle('FFX'), handle);
+    await forgetHandle('FFX').catch(() => undefined);
+    assert.equal(await recallHandle('FFX'), null);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'document');
+    if (navigator) {
+      Object.defineProperty(globalThis, 'navigator', navigator);
+    }
+  }
+});
+
 /** Just enough IndexedDB for one object store keyed by string. */
 function fakeIndexedDb() {
   const data = new Map<string, unknown>();
