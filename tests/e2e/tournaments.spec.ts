@@ -2173,12 +2173,14 @@ test('TOM creation opens the known event when handle persistence fails', async (
       ? route.fulfill({ status: 204 })
       : route.fulfill({ json: tomManage() })
   );
+  await page.route(`**/api/tournaments/${CODE}/sync`, route => route.fulfill(synced()));
   await page.goto('/');
   await page.getByRole('button', { name: 'Link .tdf file' }).click();
   await page.getByRole('checkbox', { name: 'I’ve created this event in Play! Tools' }).check();
   await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page).toHaveURL(new RegExp(`/host/${CODE}`));
-  await expect(page.getByRole('button', { name: 'Link .tdf file' })).toBeVisible();
+  // The page still holds the file it linked, so the console follows it without asking again.
+  await expect(await tomFile(page)).toContainText('Following');
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('cm-event-setup:')))).toEqual(
     []
   );
