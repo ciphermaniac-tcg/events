@@ -440,6 +440,7 @@ fn desktop_window<'a, R: Runtime>(
         .initialization_script(crate::theme::script())
         .initialization_script(crate::appearance::page_script(app))
         .initialization_script(crate::big_screen::script())
+        .initialization_script(crate::tdf_file::script())
         .on_new_window(move |url, _features| {
             follow_new_window(&follower, &url);
             tauri::webview::NewWindowResponse::Deny

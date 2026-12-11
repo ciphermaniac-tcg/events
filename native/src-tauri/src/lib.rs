@@ -33,6 +33,8 @@ mod shell;
 #[cfg(any(windows, test))]
 mod shortcuts;
 mod sign_in;
+#[cfg(any(desktop, test))]
+mod tdf_file;
 #[cfg(desktop)]
 mod theme;
 #[cfg(windows)]
@@ -124,8 +126,12 @@ fn with_desktop(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(tdf_file::Picked::default())
         .invoke_handler(tauri::generate_handler![
             theme::app_theme,
+            tdf_file::tdf_pick,
+            tdf_file::tdf_read,
+            tdf_file::tdf_write,
             tom::tom_state,
             tom::tom_read,
             tom::tom_turn_on,

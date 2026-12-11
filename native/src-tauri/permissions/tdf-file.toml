@@ -1,0 +1,8 @@
+# The .tdf a site page links where the webview has no File System Access
+# API (tdf_file.rs): the person picks it in the app's dialog, and the page
+# reads and writes that file only. See tom-bridge.toml on why each app
+# command is listed.
+[[permission]]
+identifier = "tdf-file"
+description = "Links a .tdf the person picks, and reads and writes that file only."
+commands.allow = ["tdf_pick", "tdf_read", "tdf_write"]
