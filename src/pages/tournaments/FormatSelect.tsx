@@ -44,7 +44,7 @@ export function FormatSelect(props: { id: string; value: string; onChange: (labe
   onMount(() => void loadTierFormats().catch(() => undefined));
   const known = () => GROUPS.some(group => group.options().includes(props.value));
   return (
-    <select id={props.id} class='tm-select tm-select-full' onChange={e => props.onChange(e.currentTarget.value)}>
+    <select id={props.id} class='select tm-full' onChange={e => props.onChange(e.currentTarget.value)}>
       {/* A format typed before this list existed stays selectable rather than silently changing. */}
       <Show when={props.value && !known()}>
         <option value={props.value} selected>

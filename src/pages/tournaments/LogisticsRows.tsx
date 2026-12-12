@@ -115,7 +115,8 @@ export function LogisticsRows(props: {
       <SettingRow label={t('Time zone')} for={`${props.id}-zone`}>
         <select
           id={`${props.id}-zone`}
-          class='tm-input'
+          class='select'
+          classList={{ 'is-prompt': !props.value.timeZone }}
           value={props.value.timeZone}
           onChange={e => props.onChange('timeZone', e.currentTarget.value)}
         >

@@ -84,7 +84,7 @@ export function ArchetypesSelect(props: {
 }) {
   const sooner = (value: DeckVisibility) => props.soonest !== undefined && showsDecksSooner(value, props.soonest);
   return (
-    <select id={props.id} class='tm-select' onChange={e => props.onChange(e.currentTarget.value as DeckVisibility)}>
+    <select id={props.id} class='select' onChange={e => props.onChange(e.currentTarget.value as DeckVisibility)}>
       <For each={Object.entries(VISIBILITY_LABELS) as [DeckVisibility, string][]}>
         {([value, label]) => (
           <option value={value} selected={props.value === value} disabled={sooner(value)}>

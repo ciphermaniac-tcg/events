@@ -85,11 +85,7 @@ export function StoreFields(props: {
       <Show when={props.part !== 'contact'}>
         <div class='tm-store-wide'>
           <Field id={fieldId('zone')} label={t('Time zone')}>
-            <select
-              id={fieldId('zone')}
-              class='tm-select tm-select-full'
-              onChange={e => props.onTimeZone(e.currentTarget.value)}
-            >
+            <select id={fieldId('zone')} class='select tm-full' onChange={e => props.onTimeZone(e.currentTarget.value)}>
               <For each={timeZones(props.timeZone)}>
                 {zone => (
                   <option value={zone} selected={zone === props.timeZone}>

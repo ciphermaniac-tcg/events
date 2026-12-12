@@ -250,7 +250,7 @@ export function EventSetup(props: {
           <SettingRow label={t('Run as')} for='setup-run-as'>
             <select
               id='setup-run-as'
-              class='tm-input'
+              class='select'
               value={runAs() ?? ''}
               onChange={e => chooseRunAs(e.currentTarget.value || null)}
             >

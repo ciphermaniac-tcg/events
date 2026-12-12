@@ -340,7 +340,8 @@ export function StoreApplicationForm(props: {
             {control => (
               <select
                 {...control}
-                class='tm-select tm-select-full'
+                class='select tm-full'
+                classList={{ 'is-prompt': relationship() === '' }}
                 onChange={e => setRelationship(e.currentTarget.value as Relationship | '')}
               >
                 <option value='' selected={relationship() === ''}>

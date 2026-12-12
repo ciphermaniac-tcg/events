@@ -69,7 +69,7 @@ test('16px fields scoped by width alone are drift; by width or touch they are no
   assert.deepEqual(
     rulesHit(`
       @media (max-width: 640px) {
-        .tm-input, .tm-select { font-size: 16px; }
+        .tm-input, .select { font-size: 16px; }
         .tm-page :is(input, select, textarea) { font-size: 16px !important; }
         .tm-fee-symbol { font-size: 16px; }
       }
@@ -77,7 +77,7 @@ test('16px fields scoped by width alone are drift; by width or touch they are no
         .tm-admin .tm-input.tm-mono { font-size: 16px; }
       }
     `),
-    ['touch-field-size .tm-input, .tm-select', 'touch-field-size .tm-page :is(input, select, textarea)']
+    ['touch-field-size .tm-input, .select', 'touch-field-size .tm-page :is(input, select, textarea)']
   );
 });
 

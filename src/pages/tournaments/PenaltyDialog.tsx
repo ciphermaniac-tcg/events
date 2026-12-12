@@ -123,7 +123,8 @@ export function PenaltyDialog(props: {
             {control => (
               <select
                 {...control}
-                class='tm-select'
+                class='select'
+                classList={{ 'is-prompt': penalty() === '' }}
                 disabled={saving()}
                 value={penalty()}
                 onChange={e => setPenalty(isPenalty(e.currentTarget.value) ? e.currentTarget.value : '')}
@@ -136,7 +137,7 @@ export function PenaltyDialog(props: {
           <Field id='penalty-judge' label={t('Judge')}>
             <select
               id='penalty-judge'
-              class='tm-select'
+              class='select'
               disabled={saving()}
               value={judgeId()}
               onChange={e => setJudgeId(e.currentTarget.value)}

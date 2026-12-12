@@ -37,7 +37,7 @@ export function EventTypeSelect(props: {
   return (
     <span class='tm-set-inline'>
       <select
-        class='tm-select'
+        class='select'
         aria-label={t('Event type')}
         value={props.value}
         onChange={e => props.onChange(e.currentTarget.value as EventType)}
@@ -85,7 +85,7 @@ export function RoundsSelect(props: {
   onChange: (value: number) => void;
 }) {
   return (
-    <select id={props.id} class='tm-select' onChange={e => props.onChange(Number(e.currentTarget.value))}>
+    <select id={props.id} class='select' onChange={e => props.onChange(Number(e.currentTarget.value))}>
       <option value={0} selected={props.value === 0}>
         {props.recommended
           ? t('Recommended ({rounds} for this many players)', { rounds: props.recommended })

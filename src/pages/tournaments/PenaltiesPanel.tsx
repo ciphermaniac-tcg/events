@@ -158,7 +158,8 @@ function Select(props: {
       {props.label}
       <select
         ref={props.ref}
-        class='tm-select'
+        class='select'
+        classList={{ 'is-prompt': props.value === '' }}
         value={props.value}
         onChange={e => props.onChange(e.currentTarget.value)}
       >
@@ -480,7 +481,8 @@ function Filters(props: {
         onInput={e => props.onQuery(e.currentTarget.value)}
       />
       <select
-        class='tm-select tm-penalty-round'
+        class='select tm-penalty-round'
+        classList={{ 'is-on': props.round !== 0 }}
         aria-label={t('Round')}
         value={props.round}
         onChange={e => props.onRound(Number(e.currentTarget.value))}

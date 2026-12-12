@@ -214,9 +214,9 @@
   align-items: end;
   gap: var(--space-2);
 }
-/* The button stands 38px tall, as the field beside it does (a finger's are both 44px). */
+/* The button stands as tall as the field beside it (a finger's are both 44px). */
 .tm-identify > .btn {
-  padding-block: 8.25px;
+  padding-block: var(--space-2);
 }
 .tm-identify > .tm-error {
   flex-basis: 100%;
@@ -228,10 +228,6 @@
 /* Following sits apart from saying who you are, at the foot's other end. */
 .tm-sheet-foot .tm-follow {
   margin-right: auto;
-}
-/* The filters under the pairings' bar: what to show, and one deck. */
-.tm-spectate .tm-select {
-  max-width: 100%;
 }
 .tm-identify .tm-field {
   flex: 1 1 220px;
@@ -413,12 +409,12 @@
     flex: 1 1 auto;
     min-width: 0;
   }
-  .tm-pairings-bar > .tm-stepper .tm-select {
+  .tm-pairings-bar > .tm-stepper .select {
     flex: 1;
     min-width: 0;
   }
   /* The tables in progress lead under their own heading, so the deck filter keeps a row of its own instead. */
-  .tm-spectate > .tm-select {
+  .tm-spectate > .select {
     flex: 1 0 100%;
     order: 2;
   }

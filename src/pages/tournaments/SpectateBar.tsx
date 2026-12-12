@@ -31,7 +31,8 @@ export function SpectateBar(props: {
       />
       <Show when={props.decks.length > 0}>
         <select
-          class='tm-select'
+          class='select'
+          classList={{ 'is-on': props.filter.deck !== null }}
           aria-label={t('Deck')}
           onChange={e => props.onFilter({ ...props.filter, deck: e.currentTarget.value || null })}
         >

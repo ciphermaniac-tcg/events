@@ -219,21 +219,13 @@ function CheckForm(props: FormProps) {
     >
       <label>
         {t('Round')}
-        <select
-          class='tm-select'
-          value={props.draft.round}
-          onChange={e => set({ round: Number(e.currentTarget.value) })}
-        >
+        <select class='select' value={props.draft.round} onChange={e => set({ round: Number(e.currentTarget.value) })}>
           <For each={rounds()}>{round => <option value={round}>{t('Round {round}', { round })}</option>}</For>
         </select>
       </label>
       <label>
         {t('Deck checker')}
-        <select
-          class='tm-select'
-          value={props.draft.checkerId}
-          onChange={e => set({ checkerId: e.currentTarget.value })}
-        >
+        <select class='select' value={props.draft.checkerId} onChange={e => set({ checkerId: e.currentTarget.value })}>
           <For each={props.checkers}>{checker => <option value={checker.id}>{checker.name}</option>}</For>
           <option value={SOMEONE_ELSE}>{t('Someone else')}</option>
         </select>

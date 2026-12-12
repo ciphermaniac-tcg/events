@@ -11,7 +11,7 @@ import { roundLabel } from '../../lib/tournament/present';
 
 export function RoundPicker(props: { pod: Pod; selected: number; onSelect: (n: number) => void }) {
   return (
-    <select class='tm-select' aria-label={t('Round')} onChange={e => props.onSelect(Number(e.currentTarget.value))}>
+    <select class='select' aria-label={t('Round')} onChange={e => props.onSelect(Number(e.currentTarget.value))}>
       <For each={props.pod.rounds}>
         {round => (
           <option value={round.number} selected={round.number === props.selected}>

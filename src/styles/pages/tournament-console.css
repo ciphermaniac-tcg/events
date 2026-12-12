@@ -644,7 +644,7 @@
     background: var(--surface);
     flex-wrap: wrap;
   }
-  .tm-console .tm-round-pin .tm-select {
+  .tm-console .tm-round-pin .select {
     flex: 1 0 auto;
     width: auto;
   }
@@ -1005,9 +1005,14 @@
 .tm-modal.tm-correction {
   width: min(620px, 100vw - 32px);
 }
+/* Two long player names wrap the choice into rows; the group grows to them. */
 .tm-correction-field .segmented {
   flex-wrap: wrap;
+  height: auto;
   justify-self: start;
+}
+.tm-correction-field .segmented button {
+  min-height: var(--control-h);
 }
 .tm-correction-who {
   margin: 0;
@@ -1096,10 +1101,6 @@
 .tm-console .table-wrap .tm-penalty-log .tm-penalty-text {
   min-width: 220px;
   white-space: normal;
-}
-/* A select is as wide as its longest option unless told otherwise, which ran it out of its column. */
-.tm-console .tm-penalty-form .tm-select {
-  min-width: 0;
 }
 /* While Remove asks, its question and answers wrap in a cell of their own size rather than run past the log's edge. */
 .tm-console .tm-penalty-log:has(.tm-confirm) .tm-extra-col,
@@ -1292,10 +1293,7 @@
 
 .tm-console .btn,
 .tm-console .tm-seat-link,
-.tm-console .tm-row-open,
-.tm-console .tm-select,
-.tm-console .search,
-.tm-console .segmented button {
+.tm-console .tm-row-open {
   min-height: 44px;
 }
 .tm-console .data td {
@@ -1455,22 +1453,21 @@
   border-color: var(--rule);
 }
 .tm-console .tm-input,
-.tm-console .tm-select,
-.tm-console .tm-textarea,
-.tm-console .search {
+.tm-console .tm-textarea {
   background: var(--bg) !important;
   border-color: var(--border) !important;
 }
+/* The shared fields draw their edge inside a phone's tap target: the colour alone, and an active filter keeps its tint. */
+.tm-console .search,
+.tm-console .select:not(.is-on) {
+  background-color: var(--bg) !important;
+}
 .tm-console .tm-input:focus-visible,
-.tm-console .tm-select:focus-visible,
-.tm-console .tm-textarea:focus-visible,
-.tm-console .search:focus-visible {
+.tm-console .tm-textarea:focus-visible {
   border-color: var(--focus-color) !important;
 }
 .tm-console .tm-input[aria-invalid='true'],
-.tm-console .tm-select[aria-invalid='true'],
-.tm-console .tm-textarea[aria-invalid='true'],
-.tm-console .search[aria-invalid='true'] {
+.tm-console .tm-textarea[aria-invalid='true'] {
   border-color: var(--negative) !important;
 }
 .tm-console .tm-error,

@@ -94,7 +94,7 @@ function NightRow(props: {
     <li class='tm-night'>
       <Cell label={t('Day')}>
         <select
-          class='tm-select'
+          class='select'
           aria-label={t('League night {n} day', n())}
           value={props.night.weekday}
           onChange={e => set({ weekday: Number(e.currentTarget.value) })}
@@ -224,7 +224,7 @@ function ExceptionRow(props: {
       <Show when={!oneNightADay(props.nights)}>
         <Cell label={t('Night')}>
           <select
-            class='tm-select'
+            class='select'
             aria-label={t('Date {n} night', n())}
             value={props.exception.nightId ?? ''}
             onChange={e => set({ nightId: e.currentTarget.value || null })}
@@ -237,7 +237,7 @@ function ExceptionRow(props: {
       <Cell label={tc('league night', 'Change')}>
         <span class='tm-night-change'>
           <select
-            class='tm-select'
+            class='select'
             aria-label={t('Date {n} change', n())}
             value={props.exception.time === null ? 'off' : 'moved'}
             onChange={e =>

@@ -539,7 +539,7 @@ body[data-mode='dark'] .tm-sso-google {
   min-width: 0;
 }
 .tm-profile-fields .tm-field {
-  grid-template-rows: auto var(--control-h) minmax(1lh, auto);
+  grid-template-rows: auto auto minmax(1lh, auto);
   align-content: start;
 }
 .tm-label {
@@ -586,8 +586,7 @@ body[data-mode='dark'] .tm-sso-google {
   align-items: center;
   gap: var(--space-1);
 }
-.tm-input,
-.tm-select {
+.tm-input {
   width: 100%;
   min-height: var(--control-h);
   font: inherit;
@@ -602,36 +601,36 @@ body[data-mode='dark'] .tm-sso-google {
     box-shadow var(--ms-fast) var(--ease-base);
 }
 /* Fields stand off whatever they sit on: on the page they take the lighter --field,
-   inside a white box the page's grey, as a recessed well. */
+   inside a white box the page's grey, as a recessed well. The colour alone, so the
+   shared fields keep their chevron and their face inside a phone's tap target;
+   an active filter keeps its own tint. */
 .tm-box .tm-input,
-.tm-box .tm-select,
-.tm-box .search {
-  background: var(--bg);
+.tm-box .search,
+.tm-box .select:not(.is-on) {
+  background-color: var(--bg);
+}
+/* An active filter tints the well it sits in, so it reads darker, not lighter. */
+:is(.tm-box, .tm-console) .select.is-on {
+  background-color: color-mix(in srgb, var(--fg) 7%, var(--bg));
 }
 @media (hover: hover) {
-  .tm-input:hover,
-  .tm-select:hover {
+  .tm-input:hover {
     border-color: var(--fg);
   }
 }
-.tm-select {
-  width: auto;
-  padding-block: 0;
-}
-.tm-select-full {
+.tm-full {
   width: 100%;
 }
-.tm-input:focus-visible,
-.tm-select:focus-visible {
+.tm-input:focus-visible {
   outline: none;
   border-color: var(--focus-color);
   box-shadow: var(--focus-ring);
 }
-body[data-mode='dark'] :is(.tm-input, .tm-select) {
+body[data-mode='dark'] :is(.tm-input, .select) {
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-  body:not([data-mode]) :is(.tm-input, .tm-select) {
+  body:not([data-mode]) :is(.tm-input, .select) {
     color-scheme: dark;
   }
 }
@@ -649,8 +648,7 @@ body[data-mode='dark'] :is(.tm-input, .tm-select) {
 }
 /* Under 16px, iOS zooms the page when a field takes focus: on any touch screen, landscape and tablets too. */
 @media (max-width: 640px), (pointer: coarse) {
-  .tm-input,
-  .tm-select {
+  .tm-input {
     font-size: 16px;
   }
 }
@@ -1140,14 +1138,9 @@ body[data-mode='dark'] :is(.tm-input, .tm-select) {
   .tm-small,
   .tm-check,
   .tm-table-input,
-  .tm-page :is(.btn, .tm-input, .tm-select),
-  .tm-page .segmented button,
+  .tm-page :is(.btn, .tm-input),
   .tm-page .tm-clock-group button {
     min-height: 44px;
-  }
-  .tm-page .search,
-  .tm-page .tl-picker .search {
-    height: 44px;
   }
   .tm-small,
   .tm-stepper .btn,
@@ -1586,7 +1579,7 @@ tr.is-in .tm-place {
   min-width: 0;
 }
 .tm-set-control > .tm-input,
-.tm-set-control > .tm-select {
+.tm-set-control > .select {
   width: 100%;
   max-width: 360px;
 }
@@ -1634,16 +1627,10 @@ tr.is-in .tm-place {
 }
 /* The chosen segment is drawn with the edge and the weight as well as the
    fill: the site's pill, a shade off its track, left On and Off hard to tell
-   apart at a glance. Marigold would make Off read as on. */
+   apart at a glance. Marigold would make Off read as on. The travelling pill
+   draws the fill and edge (Segmented.tsx). */
 .tm-page .segmented button.active {
-  background: var(--segment-on);
   font-weight: 600;
-  box-shadow: 0 0 0 1px var(--border);
-}
-/* The travelling pill draws the fill and edge (Segmented.tsx). */
-.tm-page .segmented.has-thumb button.active {
-  background: transparent;
-  box-shadow: none;
 }
 .tm-set-foot {
   justify-content: flex-end;
@@ -1663,13 +1650,16 @@ tr.is-in .tm-place {
     grid-template-columns: minmax(0, 1fr);
   }
   /* A choice too long for the line, as a store's four event types, wraps
-     into rows that fill it rather than running out of the box. */
+     into rows that fill it rather than running out of the box: the group
+     grows to its rows, and each row keeps a full control's height. */
   .tm-set-control > .segmented {
     flex-wrap: wrap;
+    height: auto;
   }
   .tm-set-control > .segmented button {
     flex: 1 1 auto;
     justify-content: center;
+    min-height: var(--control-h);
   }
 }
 
@@ -1776,8 +1766,8 @@ tr.is-in .tm-place {
   padding-inline: 0;
 }
 .tm-settings-body .tm-box .tm-input,
-.tm-settings-body .tm-box .tm-select {
-  background: var(--field);
+.tm-settings-body .tm-box .select:not(.is-on) {
+  background-color: var(--field);
 }
 /* Off the box, Save leads its row as every other section's does, its note after it. */
 .tm-settings-body .tm-set-foot {
@@ -2205,9 +2195,15 @@ tr.is-in .tm-place {
   margin-left: -1px;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
-.tm-stepper .tm-select {
+.tm-stepper .select {
   margin-left: -1px;
+  border-block-width: 0;
   border-radius: 0;
+}
+@media (forced-colors: active) {
+  .tm-stepper .select {
+    border-block-width: 1px;
+  }
 }
 
 /* ---------- Sections down the left, the chosen one at right: Settings and store settings ---------- */

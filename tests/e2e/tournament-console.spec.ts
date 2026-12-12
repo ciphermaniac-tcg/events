@@ -1237,16 +1237,20 @@ test('the console draws the house focus ring: one ring on a field, 2px on a butt
   await field.click();
   // A field's ring is its border and box-shadow, with no outline floating outside it.
   await expect(field).toHaveCSS('outline-style', 'none');
-  // Onward by keyboard to the first button.
+  // Onward by keyboard to the first button. A segment draws its ring inside its face, as a field does.
   for (let presses = 0; presses < 8; presses += 1) {
     await page.keyboard.press('Tab');
-    if (await page.evaluate(() => document.activeElement?.tagName === 'BUTTON')) {
+    if (await page.evaluate(() => document.activeElement?.matches('button:not([role=radio])'))) {
       break;
     }
   }
   const focused = page.locator('button:focus');
   await expect(focused).toHaveCSS('outline-width', '2px');
   await expect(focused).toHaveCSS('outline-offset', '2px');
+  // A segment draws its ring inside its face.
+  const segment = page.locator('.segmented button[role=radio]').first();
+  await segment.focus();
+  await expect(segment).toHaveCSS('box-shadow', /0px 0px 0px 2px inset/);
 });
 
 test('a phone keyboard offers Done on the add form’s last field, whichever field that is', async ({ page }) => {

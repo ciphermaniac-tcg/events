@@ -145,7 +145,7 @@ function CutDialog(props: {
           <span class='tm-cut-label'>{t('Cut to')}</span>
           <Show when={props.cuts.length > 1}>
             <select
-              class='tm-select'
+              class='select'
               aria-label={t('Division to cut')}
               onChange={e => setDivision(e.currentTarget.value as Division)}
             >

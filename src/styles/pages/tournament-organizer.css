@@ -1,11 +1,14 @@
 .tm-organizer-surface {
   display: contents;
-  /* Organizer pages are the same palette, denser and larger to tap: one text size, taller rows and controls. */
+  /* Organizer pages are the same palette, denser and larger to tap: one text size, taller rows and controls,
+     every field drawn the full 44px on any screen, as their text fields are. */
   --text-xs: 14px;
   --text-sm: 14px;
   --text-base: 14px;
   --tm-row-height: 52px;
   --control-h: 44px;
+  --control-face: 44px;
+  --control-apron: 0px;
   --tm-confirm-fill: #ffdb58;
   --tm-confirm-ink: #211b0b;
 }
@@ -27,24 +30,17 @@
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-apply-found {
   border-color: var(--rule);
 }
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-input,
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-select,
-.tm-organizer-surface .tm-page:not(.tm-console) .search {
+.tm-organizer-surface .tm-page:not(.tm-console) .tm-input {
   border-color: var(--border);
 }
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-setup-name {
   min-height: 44px;
 }
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-input[aria-invalid='true'],
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-select[aria-invalid='true'],
-.tm-organizer-surface .tm-page:not(.tm-console) .search[aria-invalid='true'] {
+.tm-organizer-surface .tm-page:not(.tm-console) .tm-input[aria-invalid='true'] {
   border-color: var(--negative);
 }
 .tm-organizer-surface .tm-page:not(.tm-console) .btn,
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-select,
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-input:not(textarea),
-.tm-organizer-surface .tm-page:not(.tm-console) .search,
-.tm-organizer-surface .tm-page:not(.tm-console) .segmented button,
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-check,
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-side-nav a {
   min-height: 44px;

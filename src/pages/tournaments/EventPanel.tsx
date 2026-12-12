@@ -706,7 +706,7 @@ function HeadJudge(props: { manage: Manage; removals: number }) {
       <span class='tm-set-inline'>
         <select
           id='head-judge'
-          class='tm-select'
+          class='select'
           value={latestValue(choice)?.headJudge?.id ?? ''}
           onChange={e => void name(e.currentTarget.value)}
         >
@@ -911,7 +911,7 @@ function BigScreenPreset(props: { state: ManageState; manage: Manage }) {
   return (
     <SettingsBox title={t('Big screen')} onSave={save}>
       <SettingRow label={t('Display preset')} for='set-display'>
-        <select id='set-display' class='tm-select' value={value()} onChange={e => setPicked(e.currentTarget.value)}>
+        <select id='set-display' class='select' value={value()} onChange={e => setPicked(e.currentTarget.value)}>
           <option value=''>{t('Automatic')}</option>
           <For each={choices()}>{preset => <option value={preset.id}>{preset.name}</option>}</For>
         </select>

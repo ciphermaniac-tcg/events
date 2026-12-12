@@ -207,7 +207,7 @@ function PresetFields(props: { draft: Draft; onChange: (draft: Draft) => void })
       <SettingRow label={t('Layout')} for='display-layout'>
         <select
           id='display-layout'
-          class='tm-select'
+          class='select'
           value={options().layout}
           onChange={e => set({ layout: e.currentTarget.value as DisplayLayout })}
         >
@@ -217,7 +217,7 @@ function PresetFields(props: { draft: Draft; onChange: (draft: Draft) => void })
       <SettingRow label={t('Page timing')} for='display-timing'>
         <select
           id='display-timing'
-          class='tm-select'
+          class='select'
           value={options().pageSeconds}
           disabled={options().layout === 'faceoff'}
           onChange={e => set({ pageSeconds: Number(e.currentTarget.value) })}

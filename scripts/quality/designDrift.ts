@@ -28,7 +28,7 @@ const RADIUS_TOKENS: Record<string, string> = {
 const OWN_COLOURS = /\.tm-sso\b|\.tm-qr\b/;
 
 /** A form field, whose text iOS zooms into on focus when it is under 16px. */
-const FIELD = /(^|[\s,>+~(])(input|select|textarea)\b|\.(tm-input|tm-select|search)\b/;
+const FIELD = /(^|[\s,>+~(])(input|select|textarea)\b|\.(tm-input|select|search)\b/;
 
 export interface CssRule {
   selector: string;

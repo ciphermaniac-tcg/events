@@ -145,10 +145,15 @@ test('a spectator narrows the pairings to the tables playing, one deck, or the p
     await page.getByRole('radio', { name: 'In progress' }).click();
     await expect(rows).toHaveCount(playing.length);
     await page.getByRole('radio', { name: 'All', exact: true }).click();
-    await page.getByRole('combobox', { name: 'Deck' }).selectOption('Gardevoir ex');
+    const deck = page.getByRole('combobox', { name: 'Deck' });
+    await expect(deck).not.toHaveClass(/\bis-on\b/);
+    await deck.selectOption('Gardevoir ex');
     await expect(rows).toHaveCount(1);
-    await page.getByRole('combobox', { name: 'Deck' }).selectOption('');
+    // A filter that narrows the pairings says so on its face.
+    await expect(deck).toHaveClass(/\bis-on\b/);
+    await deck.selectOption('');
     await expect(rows).toHaveCount(matches.length);
+    await expect(deck).not.toHaveClass(/\bis-on\b/);
   }
 
   await expect(page.getByRole('radio', { name: /^Following/ })).toHaveCount(0);
