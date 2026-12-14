@@ -2276,6 +2276,8 @@ for (const size of [
       .click();
     const sheet = page.getByRole('dialog');
     await expect(sheet).toBeVisible();
+    // The sheet slides in; its resting place is what is measured.
+    await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
     const geometry = await sheet.evaluate(el => {
       const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
       const head = rect('.tm-sheet-head');

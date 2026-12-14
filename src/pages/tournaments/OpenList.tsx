@@ -96,7 +96,9 @@ function Deck(props: { deck: string }) {
           ariaLabel={t('Decklist')}
         />
         <button type='button' class='btn btn-ghost' onClick={() => void copy(props.deck)}>
-          {copied() ? t('Copied') : t('Copy list')}
+          <span class='tm-hold' classList={{ 'is-said': copied() }} data-rest={t('Copy list')}>
+            {copied() ? t('Copied') : t('Copy list')}
+          </span>
         </button>
       </div>
       <Show

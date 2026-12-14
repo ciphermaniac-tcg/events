@@ -363,11 +363,28 @@ test.describe('on a phone held sideways', () => {
     await page.goto(`/t/${CODE}`);
     await page.locator('.tm-matches .tm-seat-link').first().click();
     const sheet = page.locator('.tm-sheet');
+    // The sheet slides in; its resting place is what is measured.
+    await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
     const rights = await sheet
       .getByRole('button')
       .evaluateAll(buttons => buttons.map(button => innerWidth - button.getBoundingClientRect().right));
     expect(rights.length).toBeGreaterThan(0);
     expect(Math.min(...rights)).toBeGreaterThanOrEqual(47);
+  });
+
+  test('a tap while the player sheet slides in closes it only outside where it will rest', async ({ page }) => {
+    await mockApi(page);
+    await page.goto(`/t/${CODE}`);
+    // Slowed, so both taps land while the sheet is still on its way in.
+    await page.addStyleTag({ content: '.tm-sheet { animation-duration: 60s !important; }' });
+    const link = page.locator('.tm-matches .tm-seat-link').first();
+    const sheet = page.locator('.tm-sheet');
+    await link.click();
+    const rest = await sheet.evaluate(el => ({ x: (el as HTMLElement).offsetLeft, y: (el as HTMLElement).offsetTop }));
+    await page.mouse.click(rest.x + 5, rest.y + 5);
+    await expect(sheet).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(sheet).toHaveCount(0);
   });
 
   test('the player sheet’s figures each fit their own cell beside a notch', async ({ page, context }) => {

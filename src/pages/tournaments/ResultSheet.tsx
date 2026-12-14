@@ -68,7 +68,6 @@ export function ResultSheet(props: {
   menu: TableMenuOf;
   pod: Pod;
 }) {
-  const [ready, setReady] = createSignal(false);
   /** A change to a result that stands, waiting on its second press. */
   const [changing, setChanging] = createSignal<Outcome | null>(null);
   const pick = (outcome: Outcome) =>
@@ -113,7 +112,6 @@ export function ResultSheet(props: {
     });
     // The sheet itself takes focus, not its first button: a stray Enter must not record a result.
     sheet?.focus();
-    requestAnimationFrame(() => setReady(true));
   });
 
   const actions = () => (
@@ -167,7 +165,6 @@ export function ResultSheet(props: {
       <div
         ref={sheet}
         class='tm-result-sheet'
-        classList={{ 'is-in': ready() }}
         role='dialog'
         aria-modal='true'
         tabIndex={-1}

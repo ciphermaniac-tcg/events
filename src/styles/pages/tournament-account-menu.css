@@ -25,6 +25,15 @@
   color: var(--fg);
   font-weight: 700;
   cursor: pointer;
+  transition: scale var(--ms-fast) var(--ease-spring);
+}
+.tm-acct-button:active {
+  scale: 0.94;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-acct-button:active {
+    scale: none;
+  }
 }
 /* Avatar, picture or initial, filling the button's own ring. */
 .tm-acct-button .tm-avatar {
@@ -52,6 +61,7 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-float);
+  animation: layer-in var(--ms-fast) var(--ease-base);
 }
 .tm-acct-id {
   display: flex;

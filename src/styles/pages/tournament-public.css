@@ -258,6 +258,7 @@
   }
   /* Report result takes the rest of its row, as wide as the asks under it rather than narrower. */
   .tm-you-end .btn {
+    --press-squash: scale(var(--press-scale)); /* as wide as its row: shrinks evenly */
     flex: 1;
     justify-content: center;
   }
@@ -568,6 +569,20 @@
   background: none;
   color: inherit;
   cursor: pointer;
+  transition: scale var(--ms-fast) var(--ease-spring);
+}
+.tm-open-card:active {
+  scale: 0.97;
+}
+.tm-open-card:active::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-open-card:active {
+    scale: none;
+  }
 }
 /* Printed card art takes the card's own corner: a radius in proportion to its width. */
 .tm-art {
@@ -699,6 +714,7 @@
   padding: var(--space-5);
   background: var(--scrim);
   cursor: pointer;
+  animation: reveal-in var(--ms-fast) var(--ease-base);
 }
 /* No taller than the screen leaves past its name and Close, so a phone held sideways shows all three. */
 .tm-peek-art {

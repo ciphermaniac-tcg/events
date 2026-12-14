@@ -413,7 +413,9 @@ function CodeCopy(props: { code: string }) {
       aria-label={t('Copy the public page link')}
       onClick={() => void copy(`${location.origin}/t/${props.code}`)}
     >
-      <span class='num'>{copied() ? t('Link copied') : props.code}</span>
+      <span class='num tm-hold' classList={{ 'is-said': copied() }} data-rest={props.code} data-said={t('Copied')}>
+        {copied() ? t('Copied') : props.code}
+      </span>
     </button>
   );
 }

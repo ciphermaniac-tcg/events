@@ -663,7 +663,9 @@ function StaffInvite(props: { state: ManageState; manage: Manage }) {
               />
             </Show>
             <button type='button' class='btn btn-secondary' onClick={() => void copy(link())}>
-              {copied() ? t('Copied') : t('Copy invite link')}
+              <span class='tm-hold' classList={{ 'is-said': copied() }} data-rest={t('Copy invite link')}>
+                {copied() ? t('Copied') : t('Copy invite link')}
+              </span>
             </button>
             <ConfirmAction
               class='btn btn-ghost'

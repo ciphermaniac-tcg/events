@@ -378,3 +378,45 @@
 .tm-code-form .tm-error {
   flex-basis: 100%;
 }
+
+/* ---------- Motion shared across pages ----------
+   A floating layer settles in from just above where it rests, a dialog from
+   just under its size, and what a click reveals fades in. Closing is instant,
+   height never animates and nothing delays a click. */
+@keyframes layer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+  }
+}
+/* A button as wide as its row shrinks further at its ends than the package's apron reaches. */
+.btn:active::before {
+  inset: -4px min(-4px, -2.2% - 1px); /* the apron starts inside the border */
+}
+/* A copy button's label keeps the width of its resting words (data-rest) while
+   it says "Copied", so nothing beside it moves, and the new word fades up. A
+   label that can be narrower than that word, as an event code can, names it too (data-said). */
+.tm-hold {
+  display: inline-grid;
+}
+.tm-hold::after {
+  content: attr(data-rest) '\A' attr(data-said);
+  height: 0;
+  white-space: pre;
+  overflow: hidden;
+  visibility: hidden;
+}
+.tm-hold.is-said {
+  animation: reveal-in var(--ms-base) var(--ease-base);
+}

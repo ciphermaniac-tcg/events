@@ -34,6 +34,12 @@ export function Sheet(props: {
   let scrim: HTMLDivElement | undefined;
   // Only the sheet, and the scrim that closes it, can be reached while it is open.
   let live: () => void = () => undefined;
+  // While the sheet slides in, a tap where it will rest is meant for it, not for the scrim behind.
+  const landing = (event: MouseEvent) =>
+    sheet !== undefined &&
+    sheet.getAnimations().length > 0 &&
+    event.clientX >= sheet.offsetLeft &&
+    event.clientY >= sheet.offsetTop;
   const onKey = (event: KeyboardEvent) => {
     // A dialog opened from the sheet, such as a question with its cost, has its own keys.
     if (within(event, 'dialog')) {
@@ -66,7 +72,7 @@ export function Sheet(props: {
   });
   return (
     <>
-      <div ref={scrim} class='tm-scrim' aria-hidden='true' onClick={() => props.onClose()} />
+      <div ref={scrim} class='tm-scrim' aria-hidden='true' onClick={event => landing(event) || props.onClose()} />
       <div ref={sheet} class='tm-sheet' role='dialog' aria-modal='true' aria-labelledby='tm-sheet-title'>
         <div class='tm-sheet-head'>
           <div>

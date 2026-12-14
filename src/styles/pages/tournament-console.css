@@ -61,7 +61,25 @@
   font-size: var(--text-base);
   font-weight: 600;
   color: var(--fg);
-  transition: background var(--ms-fast) var(--ease-base);
+  transition:
+    background var(--ms-fast) var(--ease-base),
+    scale var(--ms-fast) var(--ease-spring);
+}
+/* The console's most-pressed controls answer a press; inside the group's clip they shrink evenly. */
+:is(.tm-clock-group > button, .tm-clock-acts > button, .tm-minutes > button):active {
+  position: relative;
+  scale: 0.95;
+}
+/* Shrunk, a button would leave a pointer on its edge and lose the click; this keeps its footprint. */
+:is(.tm-clock-group > button, .tm-clock-acts > button, .tm-minutes > button):active::before {
+  content: '';
+  position: absolute;
+  inset: -4px min(-4px, -3%); /* the clock face is wide: its ends pull in further */
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.tm-clock-group > button, .tm-clock-acts > button, .tm-minutes > button):active {
+    scale: none;
+  }
 }
 .tm-clock-acts > button + button {
   border-left: 1px solid var(--rule);
@@ -101,6 +119,7 @@
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--fg);
+  transition: scale var(--ms-fast) var(--ease-spring);
 }
 @media (hover: hover) {
   .tm-minutes > button:hover {
@@ -501,18 +520,15 @@
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--surface);
   box-shadow: var(--shadow-float);
-  opacity: 0;
-  transition: opacity var(--ms-fast) var(--ease-base);
 }
-.tm-console .tm-result-sheet.is-in {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .tm-console .tm-result-sheet {
-    transition: none;
-  }
+.tm-console :is(.tm-result-scrim, .tm-result-sheet) {
+  animation: reveal-in var(--ms-fast) var(--ease-base);
 }
 .tm-console .tm-result-sheet-body {
+  /* Out to the sheet's sides and a little below, with the same room inside: a pressed button's
+     apron stays within the scroll box, so holding one never opens a scrollbar. */
+  margin: 0 calc(-1 * var(--space-4)) -4px;
+  padding: 0 var(--space-4) 4px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -577,6 +593,7 @@
   gap: var(--space-2);
 }
 .tm-console .tm-result-sheet .btn {
+  --press-squash: scale(var(--press-scale)); /* as wide as its row: shrinks evenly */
   justify-content: center;
   width: 100%;
   min-height: 44px;
@@ -1338,6 +1355,9 @@
 }
 .tm-console .tm-matches .data tr.is-confirming td {
   background: color-mix(in srgb, var(--accent-fill) 18%, var(--surface));
+}
+.tm-console .tm-result.is-asking > * {
+  animation: reveal-in var(--ms-base) var(--ease-base);
 }
 .tm-console .tm-result.is-asking {
   padding: 8px 12px;

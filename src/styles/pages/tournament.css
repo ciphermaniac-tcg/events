@@ -750,6 +750,7 @@ body[data-mode='dark'] :is(.tm-input, .select) {
 /* ---------- Inline confirmation ---------- */
 .tm-confirm {
   gap: var(--space-2);
+  animation: reveal-in var(--ms-base) var(--ease-base);
 }
 .tm-confirm-label {
   font-size: var(--text-base);
@@ -2039,6 +2040,9 @@ tr.is-in .tm-place {
   background: var(--surface);
   box-shadow: var(--shadow-float);
 }
+:is(.tm-menu, .tm-write-ask) {
+  animation: layer-in var(--ms-fast) var(--ease-base);
+}
 .tm-menu-item {
   display: block;
   width: 100%;
@@ -2138,8 +2142,20 @@ tr.is-in .tm-place {
   color: var(--fg);
   overscroll-behavior: contain;
 }
+.tm-modal[open] {
+  animation: settle-in var(--ms-base) var(--ease-spring);
+}
 .tm-modal::backdrop {
   background: var(--scrim);
+}
+.tm-modal[open]::backdrop {
+  animation: reveal-in var(--ms-base) var(--ease-base);
+}
+/* The shared reduced-motion reset reaches elements, not a backdrop. */
+@media (prefers-reduced-motion: reduce) {
+  .tm-modal[open]::backdrop {
+    animation: none;
+  }
 }
 /* The page behind holds still while a dialog is open, as under a sheet. */
 :root:has(.tm-modal:modal) {
