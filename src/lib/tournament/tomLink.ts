@@ -4,9 +4,10 @@
  *
  * Chromium browsers (Chrome, Edge: what a TOM laptop runs) can hold a handle
  * to a file on disk through the File System Access API. The organizer picks
- * the file once; the page then checks its modified time every couple of
- * seconds and, when TOM has saved, reads and parses it locally and sends the
- * parsed event up. The handle is kept in IndexedDB so a reload only has to ask
+ * the file once; the page then hears of each save as it lands where the
+ * browser can tell (see onWritten), checks the modified time every couple of
+ * seconds besides and, when TOM has saved, reads and parses the file locally
+ * and sends the parsed event up. The handle is kept in IndexedDB so a reload only has to ask
  * the browser for permission again, not for the file.
  *
  * The same handle can be written: results entered on the site go into the
@@ -16,7 +17,8 @@
  * Firefox has no such handle, but a file picked there reads as it is on disk
  * now, not as it was when picked, so the page follows it all the same: it
  * reads the whole file on each look and counts a change of text as a save.
- * That link lasts only as long as the page, and cannot write the file.
+ * That link lasts only as long as the page, and cannot write the file: after a
+ * reload the page knows only the file's name, and asks for it again.
  *
  * Other browsers (Safari) keep a picked file as it was, so there the
  * organizer uploads the file each time.
@@ -31,7 +33,7 @@ interface PermissionDescriptor {
 /** The parts of FileSystemFileHandle this uses; TypeScript's DOM types lack the permission calls. */
 export interface TdfHandle {
   name: string;
-  getFile: () => Promise<File>;
+  getFile: () => Promise<DiskFile>;
   createWritable?: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }>;
   queryPermission?: (descriptor: PermissionDescriptor) => Promise<PermissionState>;
   requestPermission?: (descriptor: PermissionDescriptor) => Promise<PermissionState>;
@@ -44,15 +46,16 @@ type FilePicker = (options: {
 
 /** A picked file as Firefox holds it, whose modified time stands still: a change of text gets a new one. */
 function liveFile(file: File): TdfHandle {
-  let seen = { text: '', lastModified: 0 };
+  // The first read is of a save made before the pick, at the time the file had then.
+  let seen: { text: string; lastModified: number } | null = null;
   return {
     name: file.name,
     getFile: async () => {
       const text = await file.text();
-      if (text !== seen.text) {
-        seen = { text, lastModified: Math.max(Date.now(), seen.lastModified + 1) };
+      if (text !== seen?.text) {
+        seen = { text, lastModified: seen ? Math.max(Date.now(), seen.lastModified + 1) : file.lastModified };
       }
-      return new File([text], file.name, { lastModified: seen.lastModified });
+      return { text: async () => text, lastModified: seen.lastModified, size: text.length };
     }
   };
 }
@@ -111,44 +114,123 @@ export async function ensurePermission(handle: TdfHandle, mode: 'read' | 'readwr
 export interface FileRead {
   text: string;
   lastModified: number;
+  size: number;
+  /** What this browser had last written into the file when it was read. */
+  written?: OwnWrite | null;
+}
+
+/** Missing where the page is not served securely. */
+const navigatorLocks = () => navigator.locks as LockManager | undefined;
+
+/** Keeps a read of the file from landing between a write of this browser's, in any tab, and the note of it. */
+async function withFile<T>(code: string, mode: LockMode, run: () => Promise<T>): Promise<T> {
+  const locks = navigatorLocks();
+  return locks ? locks.request(writeKey(code), { mode }, run) : run();
+}
+
+type FileObserver = new (changed: () => void) => {
+  observe: (handle: TdfHandle) => Promise<void>;
+  disconnect: () => void;
+};
+
+/**
+ * Calls `changed` as soon as a program has written the file, where the browser
+ * can tell (Chromium from 133), until the returned stop is called. Elsewhere,
+ * or if the browser will not watch this file, the page's beat finds the save.
+ * Meanwhile the page holds a lock, which Edge and Chrome take as a reason not
+ * to put a page hidden behind TOM to sleep.
+ */
+export function onWritten(handle: TdfHandle, changed: () => void): () => void {
+  const Observer = (globalThis as { FileSystemObserver?: FileObserver }).FileSystemObserver;
+  const observer = Observer && new Observer(changed);
+  observer?.observe(handle).catch(() => undefined);
+  let release = () => {};
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  void navigatorLocks()?.request('cm-tdf', { mode: 'shared' }, () => held);
+  return () => {
+    observer?.disconnect();
+    release();
+  };
 }
 
 /** How long a read may take before the link gives up on it and reads again. */
 export const READ_TIMEOUT_MS = 15_000;
 
-async function readFile(handle: TdfHandle, lastModified: number): Promise<FileRead | null> {
-  const file = await handle.getFile();
-  if (file.lastModified === lastModified) {
-    return null;
-  }
-  return { text: await file.text(), lastModified: file.lastModified };
+type DiskFile = Pick<File, 'text' | 'lastModified' | 'size'>;
+
+export async function contents(file: DiskFile): Promise<FileRead> {
+  return { text: await file.text(), lastModified: file.lastModified, size: file.size };
 }
 
+const readFile = (handle: TdfHandle, last: FileRead | null, code: string): Promise<FileRead | null> =>
+  withFile(code, 'shared', async () => {
+    const file = await handle.getFile();
+    // TOM saves twice as it pairs a round, and a USB stick keeps time in steps of two seconds.
+    return file.lastModified === last?.lastModified && file.size === last.size
+      ? null
+      : { ...(await contents(file)), written: recallWrite(code) };
+  });
+
 /**
- * The file's text, or null when it has not changed since `lastModified`. A
+ * The file's text, or null when it has not changed since `last` was read. A
  * read that never finishes (the file held by another program, a drive gone
  * quiet) fails after READ_TIMEOUT_MS instead of holding the link forever.
  */
-export async function readIfChanged(handle: TdfHandle, lastModified: number): Promise<FileRead | null> {
+export async function readIfChanged(handle: TdfHandle, last: FileRead | null, code: string): Promise<FileRead | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(msg('Reading the file took too long'))), READ_TIMEOUT_MS);
   });
   try {
-    return await Promise.race([readFile(handle, lastModified), late]);
+    return await Promise.race([readFile(handle, last, code), late]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function writeFile(handle: TdfHandle, text: string): Promise<void> {
-  const writable = await handle.createWritable?.();
-  if (!writable) {
-    throw new Error('Read-only file');
+/**
+ * The time the file has with the `text` just written, or 0, which no save is at, once TOM has saved over it. Asked
+ * again for some seconds where the file cannot be read: a write not remembered would pass for a save of TOM's.
+ */
+async function writtenAt(handle: TdfHandle, text: string, tries = 20): Promise<number> {
+  try {
+    const file = await handle.getFile();
+    return (await file.text()) === text ? file.lastModified : 0;
+  } catch (err) {
+    if (tries === 0) {
+      throw err;
+    }
+    await new Promise(resolve => {
+      setTimeout(resolve, 250);
+    });
+    return writtenAt(handle, text, tries - 1);
   }
-  await writable.write(text);
-  await writable.close();
 }
+
+/**
+ * Writes `text` into the file, if it is `still` linked once no other tab is
+ * at it, and remembers the `results` it holds; whether it did.
+ */
+export const writeFile = (
+  handle: TdfHandle,
+  text: string,
+  { code, results, still }: { code: string; results: string[]; still: () => boolean }
+): Promise<boolean> =>
+  withFile(code, 'exclusive', async () => {
+    if (!still()) {
+      return false;
+    }
+    const writable = await handle.createWritable?.();
+    if (!writable) {
+      throw new Error('Read-only file');
+    }
+    await writable.write(text);
+    await writable.close();
+    rememberWrite(code, { at: await writtenAt(handle, text), results });
+    return true;
+  });
 
 // ---------- remembering a write ----------
 
@@ -168,27 +250,43 @@ const writeKey = (code: string) => `cm-tdf-write:${code}`;
 const isOwnWrite = (value: unknown): value is OwnWrite =>
   typeof (value as OwnWrite | null)?.at === 'number' && Array.isArray((value as OwnWrite).results);
 
-export function recallWrite(code: string): OwnWrite | null {
+function recall(key: string): unknown {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(writeKey(code)) ?? 'null');
-    return isOwnWrite(value) ? value : null;
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
   } catch {
     return null;
   }
 }
 
-/** Remembers a write, or with null forgets it; a browser that cannot store it remembers nothing. */
-export function rememberWrite(code: string, write: OwnWrite | null) {
+/** Keeps `value`, or with null forgets it; a browser that cannot store it remembers nothing. */
+function remember(key: string, value: unknown) {
   try {
-    if (write) {
-      localStorage.setItem(writeKey(code), JSON.stringify(write));
+    if (value) {
+      localStorage.setItem(key, JSON.stringify(value));
     } else {
-      localStorage.removeItem(writeKey(code));
+      localStorage.removeItem(key);
     }
   } catch {
-    // Storage refused: the write is still in the file, only not remembered.
+    // Storage refused: a write is still in the file, and a reload checks the file only for being older.
   }
 }
+
+export function recallWrite(code: string): OwnWrite | null {
+  const value = recall(writeKey(code));
+  return isOwnWrite(value) ? value : null;
+}
+
+export const rememberWrite = (code: string, write: OwnWrite | null) => remember(writeKey(code), write);
+
+const conflictKey = (code: string) => `cm-tdf-conflict:${code}`;
+
+/**
+ * Whether another copy was synced over the file's and the organizer has not
+ * said which stands: kept like a write, so a reload asks too.
+ */
+export const inConflict = (code: string) => recall(conflictKey(code)) !== null;
+
+export const rememberConflict = (code: string, conflict: true | null) => remember(conflictKey(code), conflict);
 
 // ---------- remembering the handle ----------
 
@@ -221,12 +319,24 @@ const held: Partial<Record<string, TdfHandle>> = {};
 
 export async function rememberHandle(code: string, handle: TdfHandle): Promise<void> {
   held[code] = handle;
-  await withStore('readwrite', store => store.put(handle, code));
+  // A handle the browser cannot keep leaves its name, for the console to ask for the file again after a reload.
+  await withStore('readwrite', store => store.put(handle, code)).catch(async () => {
+    // Unless it was unlinked meanwhile.
+    if (held[code] === handle) {
+      await withStore('readwrite', store => store.put({ name: handle.name }, code));
+    }
+  });
 }
+
+/** What is left of a handle the browser could not keep: the file's name, and no way to read it. */
+const gone = {
+  getFile: () => Promise.reject(new DOMException('', 'NotFoundError'))
+};
 
 export async function recallHandle(code: string): Promise<TdfHandle | null> {
   try {
-    return held[code] ?? ((await withStore('readonly', store => store.get(code))) as TdfHandle | undefined) ?? null;
+    const kept = held[code] ?? ((await withStore('readonly', store => store.get(code))) as TdfHandle | undefined);
+    return kept ? ('getFile' in kept ? kept : { ...(kept as { name: string }), ...gone }) : null;
   } catch {
     return null;
   }

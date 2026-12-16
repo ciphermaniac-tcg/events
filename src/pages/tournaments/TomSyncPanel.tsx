@@ -29,19 +29,25 @@
  */
 
 import { createSignal, onCleanup, onMount, Show, untrack } from 'solid-js';
-import { olderThan, revisionOf } from '../../../shared/tournament/revision';
 import type { Tournament } from '../../../shared/tournament/types';
 import type { PendingResult } from '../../../shared/tournament/view';
 import { parseTdf } from './tdfReader';
-import { ApiError, errorText, type Manage, syncTournament } from '../../lib/tournament/api';
+import { errorText, type Manage } from '../../lib/tournament/api';
+import { olderThan } from '../../../shared/tournament/revision';
+import { content, createDelivery, isConflict, keepsAll, othersEvent } from '../../lib/tournament/tomDelivery';
 import {
   canLinkFiles,
+  contents,
   ensurePermission,
+  type FileRead,
   forgetHandle,
+  inConflict,
+  onWritten,
   pickTdf,
   readIfChanged,
   recallHandle,
   recallWrite,
+  rememberConflict,
   rememberHandle,
   rememberWrite,
   type TdfHandle,
@@ -59,11 +65,11 @@ export type LinkState = 'none' | 'reconnect' | 'watching';
 
 /**
  * Why following the file stopped: the browser's permission to read it
- * lapsed, the file can't be read where it was (moved or deleted), another
- * copy of the event was synced since this one, or the file lacks players or
+ * lapsed, the file can't be read where it was (moved or deleted) or is
+ * another event's, another copy of the event was synced since this one, or the file lacks players or
  * rounds the site's copy has.
  */
-export type Lapse = 'permission' | 'unreadable' | 'conflict' | 'older';
+export type Lapse = 'permission' | 'unreadable' | 'other' | 'conflict' | 'older';
 
 /**
  * Where results written into the file stand: 'written' until a save of TOM's
@@ -80,11 +86,100 @@ function lapseOf(err: unknown): Lapse | null {
   if (err.name === 'NotAllowedError') {
     return 'permission';
   }
-  return err.name === 'NotFoundError' ? 'unreadable' : null;
+  // Firefox aborts the read of a file that is gone.
+  return err.name === 'NotFoundError' || err.name === 'AbortError' ? 'unreadable' : null;
 }
+
+/** Whether the file says something else than it did in `read`, whatever time a drive's clock gave the save. */
+const savedSince = (handle: TdfHandle, read: FileRead, code: string) => async () =>
+  (await readIfChanged(handle, null, code))?.text !== read.text;
+
+/** Waits until `ready`. */
+async function until(ready: () => boolean): Promise<void> {
+  if (!ready()) {
+    await new Promise(resolve => {
+      setTimeout(resolve, 100);
+    });
+    await until(ready);
+  }
+}
+
+/**
+ * Why a file that is not the site's copy moved on should not replace it
+ * unasked: it is another event's, or the first one read, or one put over the
+ * file, is an old copy. That one lacks a round or a result the site's copy
+ * has, or anything of it while reports wait there or since a conflict nobody
+ * has answered. A save TOM makes of the file it has open may take results back.
+ */
+function unfit(manage: Manage, parsed: Tournament, read: FileRead, last: FileRead | null): Lapse | null {
+  const { code, tournament, lastImportAt, pending } = manage;
+  if (othersEvent(parsed, tournament)) {
+    return 'other';
+  }
+  if (last && read.lastModified >= last.lastModified) {
+    return null;
+  }
+  const lacking = !keepsAll(parsed, tournament);
+  if (lacking && inConflict(code)) {
+    return 'conflict';
+  }
+  return (lacking && pending.length > 0) || olderThan(parsed, tournament, read.lastModified < (lastImportAt ?? 0))
+    ? 'older'
+    : null;
+}
+
+/**
+ * Writes the results entered here into TOM's file as it is now, not as the
+ * site last saw it: TOM may have saved since, and that save goes up first
+ * (`push`). Whether it did.
+ */
+async function writeResults(
+  handle: TdfHandle,
+  link: { manage: () => Manage; push: (read: FileRead, linked: TdfHandle) => Promise<boolean>; still: () => boolean }
+): Promise<boolean> {
+  const { tdfText } = await import('../../lib/tournament/exportTdf');
+  const { code } = link.manage();
+  const read = await readIfChanged(handle, null, code);
+  // Writing again before TOM has saved: the file is this browser's last write, which stays off the site.
+  if (!read || !link.still() || (read.written?.at !== read.lastModified && !(await link.push(read, handle)))) {
+    return false;
+  }
+  const { pending } = link.manage();
+  const text = tdfText({ tournament: parseTdf(read.text), pending, finished: false });
+  return writeFile(handle, text, { code, results: pending.map(resultKey), still: link.still });
+}
+
+/** Downloads the event's file with the results entered on the site. */
+async function downloadTdf({ tournament, pending }: Manage) {
+  const { tdfFilename, tdfText } = await import('../../lib/tournament/exportTdf');
+  downloadBlob(
+    new Blob([tdfText({ tournament, pending, finished: false })], { type: 'application/xml' }),
+    tdfFilename(tournament)
+  );
+}
+
+/** How long looks at the file may fail before the head says so: longer than TOM takes to save, shorter than two looks. */
+const PASSING_MS = 1500;
 
 const resultKey = (result: Pick<PendingResult, 'pod' | 'round' | 'table'>) =>
   `${result.pod}:${result.round}:${result.table}`;
+
+/**
+ * Where written results stand after a save of TOM's: whether it has the ones
+ * `seen` written before it, or TOM saved over them. A write since then still
+ * waits on TOM, and another tab on the file may have settled it first.
+ */
+function afterSave(was: WriteState, code: string, seen: FileRead['written'], pending: PendingResult[]): WriteState {
+  const written = recallWrite(code);
+  if (!written) {
+    return was === 'written' ? 'none' : was;
+  }
+  if (written.at !== seen?.at) {
+    return was;
+  }
+  rememberWrite(code, null);
+  return pending.some(result => written.results.includes(resultKey(result))) ? 'overwritten' : 'none';
+}
 
 const STEP_FAILURES = {
   read: msg('Could not read the .tdf: {error}'),
@@ -95,13 +190,13 @@ const STEP_FAILURES = {
 /**
  * Runs one step of following the file. A failure names the step, so the head
  * says whether the file could not be read, did not parse, or was not taken,
- * and keeps what failed as its cause.
+ * and a read keeps what failed as its cause (see lapseOf).
  */
 async function during<T>(step: keyof typeof STEP_FAILURES, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
-    throw new Error(t(STEP_FAILURES[step], { error: errorText(err) }), { cause: err });
+    throw new Error(t(STEP_FAILURES[step], { error: errorText(err) }), { cause: step === 'read' ? err : undefined });
   }
 }
 
@@ -115,6 +210,7 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
   const [lapse, setLapse] = createSignal<Lapse>('permission');
   /** Stops following the file until it is reconnected, saying why. */
   const pause = (why: Lapse) => {
+    unwatch();
     setLapse(why);
     setState('reconnect');
   };
@@ -128,70 +224,72 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
   const [writeState, setWriteState] = createSignal<WriteState>(
     untrack(() => (recallWrite(code()) ? 'written' : 'none'))
   );
-  let lastModified = 0;
-  let lastSent = '';
-  /** The revision this browser's last sync left; null until it has synced, when the console's copy is the base. */
-  let synced: string | null = null;
-  /** Whether the organizer chose to replace the site's copy with the file, however old (see stale). */
-  let replacing = false;
+  const delivery = createDelivery(
+    () => props.manage(),
+    answer => props.onSynced(answer)
+  );
+  /** The save last taken, by the time and size the file had. */
+  let last: FileRead | null = null;
+  /** When the first of the looks failing in a row began; 0 while they go through. */
+  let failingSince = 0;
+  /** Stops hearing of the file's saves from the browser. */
+  let unwatch = () => {};
+  /** What the file said when the organizer was asked about replacing the site's copy with it, and what they said yes to. */
+  let asked: string | null = null;
+  let replacing: string | null = null;
+  /** Whether the page has closed. */
+  let left = false;
   let reading = false;
-  /** A refresh asked for while a read was under way, done once that read ends. */
-  let again = false;
-  /** Whether the file as read is the one this browser last wrote, which is no save of TOM's. */
-  const ownWrite = (modified: number) => recallWrite(code())?.at === modified;
+  /** A look asked for while a read was under way, done once that read ends: true for a refresh. */
+  let again: boolean | null = null;
 
   /** Starts over from the console's copy: the next read sends the file whatever it holds. */
   function restart() {
-    synced = null;
-    replacing = false;
-    lastModified = 0;
-    lastSent = '';
+    delivery.restart();
+    replacing = null;
+    last = null;
     setSaves([]);
   }
 
   /**
-   * Whether a file read before this browser has synced lacks rounds or
-   * results the site's copy has (see olderThan): an older copy, which would
-   * replace newer rounds unseen, as an older upload asks first (see UploadButton).
+   * Sends the file's event if it says anything new; false when it was stale, and following paused.
+   * A file the organizer uploaded, which is not the `linked` one, always goes: UploadButton asked first if it was older.
    */
-  function stale(parsed: Tournament): boolean {
-    return synced === null && !replacing && olderThan(parsed, props.manage().tournament);
-  }
-
-  /**
-   * Sends the parsed file if it differs from what was last sent; false when it was stale, and following paused.
-   * A file the organizer uploaded (`force`) always goes: UploadButton asked first if it was older.
-   */
-  async function push(text: string, force = false): Promise<boolean> {
-    const parsed = await during('parse', async () => parseTdf(text));
-    const json = JSON.stringify(parsed);
-    if (force || json !== lastSent) {
-      const base = synced ?? (await revisionOf(props.manage().tournament));
-      if (!force && stale(parsed)) {
-        pause('older');
-        return false;
-      }
-      const event = code();
-      const answer = await during('send', () => syncTournament(event, parsed, base, force).catch(conflicted));
-      synced = answer.revision;
-      lastSent = json;
-      await props.onSynced(answer);
+  async function push(read: FileRead, linked: TdfHandle | null): Promise<boolean> {
+    const parsed = await during('parse', async () => parseTdf(read.text));
+    const why = linked && unfit(props.manage(), parsed, read, last);
+    asked = content(parsed);
+    if (why === 'other' || (why && replacing !== asked)) {
+      pause(why);
+      return false;
+    }
+    const moved = linked && savedSince(linked, read, code());
+    await during('send', () => delivery.send(parsed, moved).catch((err: unknown) => conflicted(err, read, linked)));
+    replacing = null;
+    // Only the organizer's answer settles a conflict: another tab may follow the right file meanwhile.
+    if (why || !linked) {
+      rememberConflict(code(), null);
     }
     return true;
   }
 
   /**
    * Another copy was synced since this one: stop following the file until the
-   * organizer reconnects it. Without a linked file, the next upload replaces
-   * the copy the console now shows.
+   * organizer reconnects it. After an uploaded file, the next upload replaces
+   * the copy the console now shows. A linked file saved again meanwhile is
+   * read first: another tab may have sent that save already.
    */
-  async function conflicted(err: unknown): Promise<never> {
-    if (err instanceof ApiError && err.status === 409) {
+  async function conflicted(err: unknown, read: FileRead, linked: TdfHandle | null): Promise<never> {
+    const newer = linked && isConflict(err) && (await savedSince(linked, read, code())());
+    if (isConflict(err) && !newer && !left && (!linked || handle() === linked)) {
       restart();
+      rememberConflict(code(), true);
       // Reconnecting replaces the site's copy with the file as it is, a write of this browser's too.
-      rememberWrite(code(), null);
-      setWriteState('none');
-      if (handle()) {
+      if (recallWrite(code())?.at === read.written?.at) {
+        rememberWrite(code(), null);
+        setWriteState('none');
+      }
+      if (linked) {
         pause('conflict');
       }
       await props.onSynced();
@@ -199,40 +297,48 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
     throw err;
   }
 
-  /** After a save of TOM's: whether it has the results last written, or TOM saved over them. */
-  function settleWrite() {
-    const written = recallWrite(code());
-    if (!written) {
-      // Another tab on the same file settled it first.
-      setWriteState(state => (state === 'written' ? 'none' : state));
-      return;
-    }
-    rememberWrite(code(), null);
-    const left = props.manage().pending.some(result => written.results.includes(resultKey(result)));
-    setWriteState(left ? 'overwritten' : 'none');
-  }
-
   async function readOnce(current: TdfHandle, force: boolean) {
+    const began = Date.now();
+    const event = code();
     try {
-      const read = await during('read', () => readIfChanged(current, force ? 0 : lastModified));
+      const read = await during('read', () => readIfChanged(current, force ? null : last, event));
+      // Unlinked, or another file linked, while this one was read.
+      if (handle() !== current) {
+        return;
+      }
       // The file as this page wrote it holds the results still pending here: it goes up with TOM's next save.
-      if (read && !ownWrite(read.lastModified)) {
+      if (read && read.written?.at !== read.lastModified) {
         // A stale file is left unread, so reconnecting reads it again and sends it.
-        if (!(await push(read.text))) {
+        if (!(await push(read, current)) || handle() !== current) {
           return;
         }
         setSaves(saves => withSave(saves, read.lastModified));
-        settleWrite();
+        setWriteState(was => afterSave(was, event, read.written, props.manage().pending));
       }
-      lastModified = read?.lastModified ?? lastModified;
+      last = read ?? last;
+      failingSince = 0;
       setError(null);
     } catch (err) {
-      // TOM may be halfway through a save, or the site slow to answer; the next look tries again.
-      // A file the page may no longer read, or that is gone, will not come back on its own.
-      const lost = err instanceof Error ? lapseOf(err.cause) : null;
-      if (lost) {
-        pause(lost);
+      if (handle() === current) {
+        failed(err, began);
       }
+    }
+  }
+
+  /**
+   * TOM may be halfway through a save, or the site slow to answer: the next
+   * look tries again, and only one that fails too says so. A file the page may
+   * no longer read, or that is gone, will not come back on its own, and the head says so.
+   */
+  function failed(err: unknown, began: number) {
+    const lost = err instanceof Error ? lapseOf(err.cause) : null;
+    if (lost) {
+      pause(lost);
+      setError(null);
+      return;
+    }
+    failingSince ||= began;
+    if (state() !== 'watching' || Date.now() - failingSince > PASSING_MS) {
       setError(errorText(err));
     }
   }
@@ -245,7 +351,7 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
       return;
     }
     if (reading) {
-      // Dropping a refresh here would leave the organizer looking at a button that did nothing.
+      // Dropping this look could miss the end of a save, or leave the organizer looking at a button that did nothing.
       again ||= force;
       return;
     }
@@ -255,38 +361,62 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
     } finally {
       reading = false;
     }
-    if (again) {
-      again = false;
-      await tick(true);
+    if (again !== null) {
+      const refresh = again;
+      again = null;
+      await tick(refresh);
     }
   }
 
   async function watch(next: TdfHandle, ask: boolean) {
     setHandle(next);
+    delivery.retry();
+    unwatch();
     const granted = await ensurePermission(next, 'read', ask);
+    // Unlinked, or another file linked, while the browser asked.
+    if (handle() !== next) {
+      return;
+    }
     if (!granted) {
       pause('permission');
       return;
     }
     setState('watching');
+    // eslint-disable-next-line solid/reactivity -- a look reads what is current as the browser calls for it
+    unwatch = onWritten(next, () => void tick(true));
     await tick();
   }
 
   onMount(() => {
     onCleanup(fileTicks(() => void tick()));
+    onCleanup(() => {
+      left = true;
+      dropHandle();
+    });
     void (async () => {
-      const remembered = canLinkFiles() ? await recallHandle(code()) : null;
-      if (remembered) {
-        await watch(remembered, false);
+      const kept = canLinkFiles() ? await recallHandle(code()) : null;
+      if (kept && !handle() && !left) {
+        await watch(kept, false);
       }
     })();
   });
 
+  /** Lets go of the file: a read of it under way goes no further, nor does a copy not yet sent. */
+  function dropHandle() {
+    setHandle(null);
+    delivery.restart();
+    unwatch();
+  }
+
   async function link() {
     try {
       const picked = await pickTdf();
+      await until(() => !reading);
+      if (left) {
+        return;
+      }
       // Remembering only saves picking the file again after a reload; a browser that cannot keep it still follows it.
-      await rememberHandle(code(), picked).catch(() => undefined);
+      void rememberHandle(code(), picked).catch(() => undefined);
       restart();
       await watch(picked, true);
     } catch (err) {
@@ -297,18 +427,23 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
   }
 
   async function unlink() {
-    setHandle(null);
+    dropHandle();
     setState('none');
     setSaves([]);
     await forgetHandle(code()).catch(() => undefined);
   }
 
   async function upload(file: File) {
+    const current = handle();
     try {
       // A manually chosen snapshot replaces automatic following only after its import succeeds.
-      await readDone();
+      await until(() => !reading);
       reading = true;
-      await push(await file.text(), true);
+      const read = await contents(file);
+      if (handle() !== current || left) {
+        return;
+      }
+      await push(read, null);
       await unlink();
       setError(null);
     } catch (err) {
@@ -318,52 +453,25 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
     }
   }
 
-  /** Waits out a read under way, so its sync cannot land in the middle of a write. */
-  const readDone = (): Promise<void> =>
-    reading
-      ? new Promise<void>(resolve => {
-          setTimeout(resolve, 100);
-        }).then(readDone)
-      : Promise.resolve();
-
-  /**
-   * Writes the results entered here into TOM's file as it is now, not as the
-   * site last saw it: TOM may have saved since, and that save goes up first.
-   */
-  async function writeInto(current: TdfHandle) {
-    const { tdfText } = await import('../../lib/tournament/exportTdf');
-    await readDone();
-    reading = true;
-    try {
-      const file = await current.getFile();
-      const text = await file.text();
-      // Writing again before TOM has saved: the file is this browser's last write, which stays off the site.
-      if (!ownWrite(file.lastModified) && !(await push(text))) {
-        return;
-      }
-      const { pending } = props.manage();
-      await writeFile(current, tdfText({ tournament: parseTdf(text), pending, finished: false }));
-      rememberWrite(code(), { at: (await current.getFile()).lastModified, results: pending.map(resultKey) });
-      setWriteState('written');
-    } finally {
-      reading = false;
-    }
-  }
+  /** Whether the file is followed and can be written; Firefox only reads it. */
+  const writable = () => state() === 'watching' && handle()?.createWritable !== undefined;
 
   /** Writes the results into the linked file, or without one it can write, downloads the file with them for TOM to open. */
   async function write() {
     const current = handle();
     try {
-      if (current?.createWritable && state() === 'watching' && (await ensurePermission(current, 'readwrite', true))) {
-        await writeInto(current);
+      if (current && writable() && (await ensurePermission(current, 'readwrite', true))) {
+        // A read under way is waited out; a conflict it or an earlier one met is for the organizer to answer first.
+        const still = () => handle() === current && writable();
+        await until(() => !reading);
+        reading = true;
+        const wrote = await writeResults(current, { manage: props.manage, push, still }).finally(() => {
+          reading = false;
+        });
+        setWriteState(was => (wrote ? 'written' : was));
         return;
       }
-      const { tournament, pending } = props.manage();
-      const { tdfFilename, tdfText } = await import('../../lib/tournament/exportTdf');
-      downloadBlob(
-        new Blob([tdfText({ tournament, pending, finished: false })], { type: 'application/xml' }),
-        tdfFilename(tournament)
-      );
+      await downloadTdf(props.manage());
     } catch (err) {
       setError(errorText(err));
     }
@@ -380,26 +488,31 @@ export function createTomLink(props: { manage: () => Manage; onSynced: (answer?:
     lapse,
     /** When TOM last saved the file this page follows, or null before the first read. */
     savedAt: () => saves().at(-1) ?? null,
-    /** How often TOM saves, in minutes, once its saves show it. */
-    autosave: () => autosaveMinutes(saves()),
+    /** How often TOM saves, in minutes, once its saves show it; Firefox shows only those that changed the text. */
+    autosave: () => (handle()?.createWritable ? autosaveMinutes(saves()) : null),
     now,
     finished: () => props.manage().settings.finished,
     writeState,
-    refresh: () => tick(true),
-    /** Follows the file again: asks for permission again, or for a file that can't be read, has it picked again. */
+    refresh: () => {
+      delivery.retry();
+      return tick(true);
+    },
+    /** Follows the file again: asks for permission again, or for one that can't be read or is another event's, has one picked. */
     reconnect: () => {
       const current = handle();
-      if (lapse() === 'unreadable') {
+      if (lapse() === 'unreadable' || lapse() === 'other') {
         return link();
       }
       // Asked first (see Reconnect): the file goes up as it is.
-      replacing = lapse() === 'conflict' || lapse() === 'older';
+      replacing = asked;
       return current ? watch(current, true) : Promise.resolve();
     },
     link,
     unlink,
     upload,
-    write
+    manage: () => props.manage(),
+    write,
+    writable
   };
 }
 
@@ -411,13 +524,23 @@ const dayAndTime = (at: number) =>
 
 /**
  * Uploading a .tdf replaces the site's copy with it, so a file last saved
- * before the site's copy was synced asks first.
+ * before the site's copy was synced asks first, as does another event's.
  */
 function UploadButton(props: { link: TomLink; label: string; class: string }) {
   const [older, setOlder] = createSignal<File | null>(null);
-  const take = (file: File) => {
-    const synced = props.link.importedAt();
-    if (synced !== null && file.lastModified < synced) {
+  const earlier = (file: File | null) => file !== null && file.lastModified < (props.link.importedAt() ?? 0);
+  const take = async (picked: File) => {
+    let file = picked;
+    let other = false;
+    try {
+      const text = await picked.text();
+      // Kept as it was when checked: Firefox reads a picked file as it is now, which TOM may have saved since.
+      file = new File([text], picked.name, picked);
+      other = othersEvent(parseTdf(text), props.link.manage().tournament);
+    } catch {
+      // One that cannot be read or is no .tdf asks nothing: the upload says what is wrong.
+    }
+    if (other || earlier(file)) {
       setOlder(file);
     } else {
       void props.link.upload(file);
@@ -435,7 +558,7 @@ function UploadButton(props: { link: TomLink; label: string; class: string }) {
             const input = e.currentTarget;
             const file = input.files?.[0];
             if (file) {
-              take(file);
+              void take(file);
             }
             input.value = '';
           }}
@@ -444,10 +567,14 @@ function UploadButton(props: { link: TomLink; label: string; class: string }) {
       <ConfirmDialog
         open={older() !== null}
         question={t('Replace the site’s copy with {file}?', { file: older()?.name ?? '' })}
-        scope={t('The site’s copy was synced at {time}, after {file} was last saved.', {
-          time: dayAndTime(props.link.importedAt() ?? 0),
-          file: older()?.name ?? ''
-        })}
+        scope={
+          earlier(older())
+            ? t('The site’s copy was synced at {time}, after {file} was last saved.', {
+                time: dayAndTime(props.link.importedAt() ?? 0),
+                file: older()?.name ?? ''
+              })
+            : ''
+        }
         confirmLabel={t('Replace')}
         danger
         onConfirm={() => {
@@ -504,6 +631,7 @@ function SavedNote(props: { link: TomLink; at: number | null; late: boolean }) {
 const LAPSE_LINES: Record<Lapse, string> = {
   permission: msg('{file} needs access again'),
   unreadable: msg('{file} can’t be read'),
+  other: msg('{file} is another event’s file'),
   conflict: msg('Another device synced this event'),
   older: msg('{file} is older than the site’s copy')
 };
@@ -521,8 +649,10 @@ function Saved(props: { link: TomLink; lost: boolean }) {
       at !== null && !props.lost && !props.link.finished() && savesLate(props.link.now(), at, props.link.autosave())
     );
   };
+  // Nothing else in the head says why this file is not followed.
+  const others = () => props.lost && props.link.lapse() === 'other';
   return (
-    <Show when={props.link.savedAt() !== null || props.link.writeState() !== 'none'}>
+    <Show when={props.link.savedAt() !== null || props.link.writeState() !== 'none' || others()}>
       <span class='tm-saved' classList={{ 'is-late': late() }}>
         <Show when={props.link.savedAt()}>
           {at => <span class='tm-saved-ago'>{savedAgo(props.link.now(), at())}</span>}
@@ -554,21 +684,21 @@ function WriteResults(props: { link: TomLink }) {
     setAsking(false);
     queueMicrotask(() => trigger?.focus());
   };
-  const watching = () => props.link.state() === 'watching';
+  const writable = () => props.link.writable();
   return (
     <span class='tm-write'>
       <button
         ref={el => (trigger = el)}
         type='button'
         class='btn btn-secondary'
-        aria-expanded={watching() ? asking() : undefined}
-        onClick={() => (watching() ? setAsking(!asking()) : void props.link.write())}
+        aria-expanded={writable() ? asking() : undefined}
+        onClick={() => (writable() ? setAsking(!asking()) : void props.link.write())}
       >
-        {watching()
+        {writable()
           ? tn(props.link.pending(), 'Write {n} result to .tdf', 'Write {n} results to .tdf')
           : tn(props.link.pending(), 'Download {n} result to .tdf', 'Download {n} results to .tdf')}
       </button>
-      <Show when={asking() && watching()}>
+      <Show when={asking() && writable()}>
         <div
           class='tm-write-ask'
           role='group'
@@ -606,6 +736,7 @@ function WriteResults(props: { link: TomLink }) {
 const LAPSE_ACTIONS: Record<Lapse, string> = {
   permission: msg('Allow access to {file}'),
   unreadable: msg('Pick {file} again'),
+  other: msg('Link .tdf file'),
   conflict: msg('Reconnect {file}'),
   older: msg('Reconnect {file}')
 };
@@ -719,6 +850,8 @@ export function TomFileRow(props: { link: TomLink }) {
           <button type='button' class='btn btn-secondary tm-small' onClick={() => void link().refresh()}>
             {t('Refresh .tdf')}
           </button>
+        </Show>
+        <Show when={link().state() !== 'none'}>
           <UploadButton link={link()} label={t('Upload a .tdf instead')} class='btn btn-ghost tm-small' />
           <button type='button' class='btn btn-ghost tm-small' onClick={() => void link().unlink()}>
             {t('Unlink file')}

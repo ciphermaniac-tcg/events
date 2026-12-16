@@ -1549,6 +1549,7 @@
   "They get a bye for round {round}.": "Cette personne reçoit un bye pour la ronde {round}.",
   "This lifts their disqualification.": "Cela lève sa disqualification.",
   "Reinstate {name}?": "Réintégrer {name} ?",
+  "{file} is another event’s file": "{file} est le fichier d’un autre événement",
   "{file} is older than the site’s copy": "{file} est plus ancien que la copie du site",
   "{file} is missing rounds or results the site’s copy has. Reconnecting replaces the site’s copy with it.": "Il manque à {file} des rondes ou des résultats que la copie du site contient. Reconnecter remplace la copie du site par ce fichier.",
   "This round still has results to enter.": "Cette ronde a encore des résultats à saisir.",

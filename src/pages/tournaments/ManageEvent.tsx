@@ -113,6 +113,7 @@ const NO_PROGRESS: PodProgress = { round: undefined, tables: 0, open: 0, champio
 const TOM_LAPSES: Record<Lapse, string> = {
   permission: msg('allow access to the .tdf to keep players updated'),
   unreadable: msg('pick the .tdf again to keep players updated'),
+  other: msg('pick the .tdf again to keep players updated'),
   conflict: msg('reconnect the .tdf to keep players updated'),
   older: msg('reconnect the .tdf to keep players updated')
 };

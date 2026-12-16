@@ -65,6 +65,7 @@ import {
   canLinkFiles,
   ensurePermission,
   forgetHandle,
+  onWritten,
   pickTdf,
   readIfChanged,
   recallHandle,
@@ -497,7 +498,7 @@ function fakeHandle(initial: string): TdfHandle & { text: string; modified: numb
     name: 'event.tdf',
     text: initial,
     modified: 1,
-    getFile: async () => ({ lastModified: handle.modified, text: async () => handle.text }) as unknown as File,
+    getFile: async () => ({ lastModified: handle.modified, size: handle.text.length, text: async () => handle.text }),
     createWritable: async () => {
       let buffer = '';
       return {
@@ -518,11 +519,110 @@ function fakeHandle(initial: string): TdfHandle & { text: string; modified: numb
 
 test('reads the file only when TOM has saved it, and writes it back', async () => {
   const handle = fakeHandle('<tournament/>');
-  const first = await readIfChanged(handle, 0);
-  assert.deepEqual(first, { text: '<tournament/>', lastModified: 1 });
-  assert.equal(await readIfChanged(handle, 1), null);
-  await writeFile(handle, '<tournament stage="4"/>');
-  assert.deepEqual(await readIfChanged(handle, 1), { text: '<tournament stage="4"/>', lastModified: 2 });
+  const first = await readIfChanged(handle, null, 'ABC');
+  assert.deepEqual(first, { text: '<tournament/>', lastModified: 1, size: 13, written: null });
+  assert.equal(await readIfChanged(handle, first, 'ABC'), null);
+  await writeFile(handle, '<tournament stage="4"/>', { code: 'ABC', results: [], still: () => true });
+  assert.equal((await readIfChanged(handle, first, 'ABC'))?.text, '<tournament stage="4"/>');
+  // A USB stick's clock moves in steps of two seconds, and TOM saves twice as it pairs.
+  handle.modified = 1;
+  assert.equal((await readIfChanged(handle, first, 'ABC'))?.text, '<tournament stage="4"/>');
+});
+
+test('a read in another tab waits out a write, and knows it for one', async () => {
+  const handle = fakeHandle('');
+  const stored = new Map<string, string>();
+  let queue: Promise<unknown> = Promise.resolve();
+  const replaced = ['navigator', 'localStorage'].map(
+    key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const
+  );
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      locks: { request: (_name: string, _options: unknown, run: () => Promise<unknown>) => (queue = queue.then(run)) }
+    }
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value)
+    }
+  });
+  try {
+    const writing = writeFile(handle, '<tournament/>', { code: 'ABC', results: ['2:1:1'], still: () => true });
+    const read = await readIfChanged(handle, null, 'ABC');
+    await writing;
+    const onTime = handle.getFile;
+    handle.getFile = () => {
+      handle.getFile = onTime;
+      handle.text = '<tournament stage="5"/>';
+      handle.modified += 1;
+      return Promise.reject(new Error('busy'));
+    };
+    await writeFile(handle, '<tournament/>', { code: 'ABC', results: [], still: () => true });
+    const over = await readIfChanged(handle, null, 'ABC');
+    assert.notEqual(over?.written?.at, over?.lastModified, 'a save over the write, before it could be read, is TOM’s');
+    // A file that is there but cannot be read for a moment is asked for again.
+    handle.getFile = async () => {
+      const file = await onTime();
+      handle.getFile = onTime;
+      return { ...file, text: () => Promise.reject(new Error('locked')) };
+    };
+    await writeFile(handle, '<tournament/>', { code: 'ABC', results: [], still: () => true });
+    const own = await readIfChanged(handle, null, 'ABC');
+    assert.equal(own?.written?.at, own?.lastModified);
+    const unlinked = { code: 'ABC', results: [], still: () => false };
+    assert.equal(await writeFile(handle, 'late', unlinked), false, 'unlinked while it waited');
+    assert.equal(handle.text, '<tournament/>');
+    assert.deepEqual(read?.written, { at: read?.lastModified, results: ['2:1:1'] });
+  } finally {
+    for (const [key, was] of replaced) {
+      if (was) {
+        Object.defineProperty(globalThis, key, was);
+      } else {
+        Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  }
+});
+
+test('hears of a save from the browser where it can tell, and does without where it cannot', async () => {
+  const handle = fakeHandle('');
+  onWritten(handle, () => assert.fail('nothing to hear from'))();
+  let changed = () => {};
+  const calls: unknown[] = [];
+  class FileSystemObserver {
+    constructor(callback: () => void) {
+      changed = callback;
+    }
+    observe(file: unknown) {
+      calls.push(file);
+      return Promise.reject(new Error('refused'));
+    }
+    disconnect() {
+      calls.push('stopped');
+    }
+  }
+  let held: Promise<unknown> | undefined;
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { locks: { request: (_name: string, _options: unknown, hold: () => Promise<unknown>) => (held = hold()) } }
+  });
+  Object.assign(globalThis, { FileSystemObserver });
+  try {
+    let saves = 0;
+    const stop = onWritten(handle, () => (saves += 1));
+    changed();
+    assert.equal(saves, 1);
+    stop();
+    assert.deepEqual(calls, [handle, 'stopped']);
+    await held;
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', navigator);
+    Reflect.deleteProperty(globalThis, 'FileSystemObserver');
+  }
 });
 
 test('asks for permission only when allowed to', async () => {
@@ -553,7 +653,7 @@ test('without the File System Access API, linking is unavailable', async () => {
 test('Firefox links a picked file and follows its text, for as long as the page is open', async () => {
   const disk = { text: '<tournament/>' };
   const input = {
-    files: [{ name: 'event.tdf', text: async () => disk.text }],
+    files: [{ name: 'event.tdf', lastModified: 5, text: async () => disk.text }],
     listeners: new Map<string, () => void>(),
     addEventListener(type: string, listener: () => void) {
       this.listeners.set(type, listener);
@@ -571,12 +671,19 @@ test('Firefox links a picked file and follows its text, for as long as the page 
   try {
     assert.equal(canLinkFiles(), true);
     const handle = await pickTdf();
-    const first = await readIfChanged(handle, 0);
+    const first = await readIfChanged(handle, null, 'ABC');
     assert.equal(first?.text, '<tournament/>');
-    assert.equal(await readIfChanged(handle, first?.lastModified ?? 0), null);
+    assert.equal(first?.lastModified, 5, 'the save picked is as old as the file says');
+    assert.equal(await readIfChanged(handle, first, 'ABC'), null);
     disk.text = '<tournament stage="4"/>';
-    assert.equal((await readIfChanged(handle, first?.lastModified ?? 0))?.text, '<tournament stage="4"/>');
+    assert.equal((await readIfChanged(handle, first, 'ABC'))?.text, '<tournament stage="4"/>');
     assert.equal(handle.createWritable, undefined);
+    // Read as TOM had emptied it to save, then whole again with another winner and no other difference.
+    disk.text = '';
+    const emptied = await readIfChanged(handle, first, 'ABC');
+    assert.equal(emptied?.text, '');
+    disk.text = '<tournamenT/>';
+    assert.equal((await readIfChanged(handle, first, 'ABC'))?.text, '<tournamenT/>');
     // IndexedDB cannot keep it, so the page holds it until it closes.
     await assert.rejects(rememberHandle('FFX', handle));
     assert.equal(await recallHandle('FFX'), handle);

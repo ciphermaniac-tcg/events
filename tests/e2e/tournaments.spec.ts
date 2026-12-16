@@ -1275,6 +1275,12 @@ async function tomConsole(
   }
 }
 
+/** The event as another device left it, with a player TOM's file here does not have. */
+const anotherCopy = () => ({
+  ...tomManage(),
+  tournament: { ...tdf, players: [...tdf.players, { ...tdf.players[0]!, id: '999' }] }
+});
+
 const synced = () => ({ status: 200, json: { ...tomManage(), version: 5, revision: 'next' } });
 
 /** The Settings tab's TOM section, where the file is read again, swapped for another or unlinked. */
@@ -1315,7 +1321,9 @@ test('a TOM console’s round status wraps on a narrow phone rather than running
   page
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await tomConsole(page, () => ({ status: 409, json: { error: 'The site has a different copy of this event.' } }));
+  await tomConsole(page, () => ({ status: 409, json: { error: 'The site has a different copy of this event.' } }), {
+    manage: anotherCopy()
+  });
   const lead = page.locator('.tm-meta-lead');
   await expect(lead).toContainText('reconnect the .tdf to keep players updated');
   const box = (await lead.boundingBox())!;
@@ -1326,10 +1334,14 @@ test('a TOM console stops following its file when another copy was synced over i
   page
 }) => {
   let syncs = 0;
-  await tomConsole(page, () => {
-    syncs += 1;
-    return { status: 409, json: { error: 'The site has a different copy of this event.' } };
-  });
+  await tomConsole(
+    page,
+    () => {
+      syncs += 1;
+      return { status: 409, json: { error: 'The site has a different copy of this event.' } };
+    },
+    { manage: anotherCopy() }
+  );
   await expect(page.getByText('The site has a different copy of this event.')).toBeVisible();
   await expect(page.locator('.hero-meta')).toContainText('reconnect the .tdf to keep players updated');
   await page.getByRole('button', { name: 'Reconnect event.tdf' }).click();
@@ -1338,6 +1350,11 @@ test('a TOM console stops following its file when another copy was synced over i
   await expect(dialog).toContainText('replaces that copy with event.tdf from this computer.');
   await dialog.getByRole('button', { name: 'Keep' }).click();
   await expect(dialog).toBeHidden();
+  expect(syncs).toBe(1);
+  // Reloading and picking the file again is no answer.
+  await page.reload();
+  await page.getByRole('button', { name: 'Pick event.tdf again' }).click();
+  await expect(page.getByRole('button', { name: 'Reconnect event.tdf' })).toBeVisible();
   expect(syncs).toBe(1);
   await page.getByRole('button', { name: 'Reconnect event.tdf' }).click();
   await dialog.getByRole('button', { name: 'Replace' }).click();
@@ -1465,6 +1482,63 @@ test('a TOM console whose file was moved asks for it to be picked again', async 
   await page.getByRole('button', { name: 'Pick event.tdf again' }).click();
   await expect(page.getByRole('button', { name: 'Pick event.tdf again' })).toHaveCount(0);
   await expect.poll(() => syncs).toBe(2);
+});
+
+test('a TOM console reading a file TOM is halfway through saving waits for the rest without a word', async ({
+  page
+}) => {
+  let syncs = 0;
+  await tomConsole(page, () => {
+    syncs += 1;
+    return synced();
+  });
+  await expect.poll(() => syncs).toBe(1);
+  const look = async () => {
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  };
+  await tomSaves(page, TDF_SOURCE.slice(0, 900));
+  await look();
+  await expect(page.getByText('Could not parse the .tdf')).toHaveCount(0);
+  await tomSaves(page, TDF_SOURCE.replace('Fixture Challenge', 'Saved Whole'));
+  await look();
+  await expect.poll(() => syncs).toBe(2);
+  await expect(page.getByText('Could not parse the .tdf')).toHaveCount(0);
+  // A file left half-written is worth a word.
+  await tomSaves(page, TDF_SOURCE.slice(0, 900));
+  await expect(page.getByText('Could not parse the .tdf')).toBeVisible();
+});
+
+test('a linked file of another event is not followed, and another can be linked or it unlinked', async ({ page }) => {
+  let syncs = 0;
+  await tomConsole(
+    page,
+    () => {
+      syncs += 1;
+      return synced();
+    },
+    { manage: { ...tomManage(), tournament: { ...tdf, info: { ...tdf.info, sanctionId: '99-99-999999' } } } }
+  );
+  await expect(saved(page)).toContainText('event.tdf is another event’s file');
+  await expect(page.getByRole('button', { name: 'Link .tdf file' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Unlink file' }).click();
+  await expect(page.getByText('another event’s file')).toHaveCount(0);
+  expect(syncs).toBe(0);
+});
+
+test('a reload asks again for a linked file the browser could not keep', async ({ page }) => {
+  let syncs = 0;
+  await tomConsole(page, () => {
+    syncs += 1;
+    return synced();
+  });
+  await expect.poll(() => syncs).toBe(1);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Pick event.tdf again' })).toBeVisible();
+  await expect(page.getByText('Could not read the .tdf')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pick event.tdf again' }).click();
+  await expect.poll(() => syncs).toBe(2);
+  await expect(saved(page)).toContainText('Saved by TOM');
 });
 
 test('a TOM upload saved before the site’s copy asks before replacing it', async ({ page }, testInfo) => {
@@ -1677,8 +1751,8 @@ test('a TOM console remembers its write across a reload, and sends it up only on
   await expect(saved(page)).toContainText('Results written · reopen the .tdf in TOM');
   const sent = bodies.length;
   await page.reload();
-  // The page could not keep the file's handle, so the organizer links it again.
-  await page.getByRole('button', { name: 'Link .tdf file' }).click();
+  // The browser could not keep the file's handle, so the organizer picks it again.
+  await page.getByRole('button', { name: 'Pick event.tdf again' }).click();
   await expect(saved(page)).toContainText('Results written · reopen the .tdf in TOM');
   expect(bodies.length).toBe(sent);
   await tomSaves(page, original);
@@ -2236,6 +2310,31 @@ test('manual TOM uploads show browser capability and the imported snapshot time'
     .setInputFiles({ name: 'manual.tdf', mimeType: 'text/xml', buffer: Buffer.from(TDF_SOURCE) });
   await expect(file.locator('.tm-file-line')).not.toHaveText(before);
   await expect(file).toContainText('Not linked');
+});
+
+test('a TOM upload another device synced ahead of goes up the second time, with a file linked', async ({ page }) => {
+  const bases: string[] = [];
+  let ahead = false;
+  await tomConsole(page, body => {
+    bases.push((JSON.parse(body) as { base: string }).base);
+    return ahead ? { status: 409, json: { error: 'The site has a different copy of this event.' } } : synced();
+  });
+  await expect(saved(page)).toContainText('Saved by TOM');
+  const file = await tomFile(page);
+  ahead = true;
+  await page.route(`**/api/tournaments/${CODE}/manage`, route => route.fulfill({ json: anotherCopy() }));
+  const upload = () =>
+    file.locator('input[type="file"]').setInputFiles({
+      name: 'other.tdf',
+      mimeType: 'text/xml',
+      buffer: Buffer.from(TDF_SOURCE.replace('Fixture Challenge', 'Uploaded Challenge'))
+    });
+  await upload();
+  await expect(page.getByText('The site has a different copy of this event.')).toBeVisible();
+  ahead = false;
+  await upload();
+  await expect(file).not.toContainText('Following');
+  expect(bases.at(-1)).not.toBe(bases.at(-2));
 });
 
 test('a failed manual upload preserves automatic TOM following', async ({ page }) => {

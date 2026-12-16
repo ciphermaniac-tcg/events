@@ -28,12 +28,12 @@ const roundsByPod = (t: Tournament) => new Map(t.pods.map(pod => [pod.category, 
  * entered: pairing sets them, and TOM takes them back when it pairs a round
  * again, as it does for a player entered late while the round is paired.
  */
-const results = (t: Tournament) =>
+const results = (t: Tournament, exact: boolean) =>
   t.pods.flatMap(pod =>
     pod.rounds.flatMap(round =>
       round.matches
         .filter(m => REPORTABLE_OUTCOMES.includes(m.outcome))
-        .map(m => `${pod.category}|${round.number}|${m.table}`)
+        .map(m => `${pod.category}|${round.number}|${m.table}${exact ? `|${m.p1}|${m.p2}|${m.outcome}` : ''}`)
     )
   );
 
@@ -41,12 +41,14 @@ const results = (t: Tournament) =>
  * Whether `file` is an older copy than `site`: it lacks a round or a result
  * the site's copy has. Told by what the copies hold rather than when they
  * were saved, since the file's time is the clock of the computer it is on.
+ * Only a file that clock puts before the site's copy (`earlier`) is also held
+ * to the site's results as they stand: a later one may have TOM's corrections.
  */
-export function olderThan(file: Tournament, site: Tournament): boolean {
-  const recorded = new Set(results(file));
+export function olderThan(file: Tournament, site: Tournament, earlier = false): boolean {
+  const recorded = new Set(results(file, earlier));
   const rounds = roundsByPod(file);
   return (
-    results(site).some(key => !recorded.has(key)) ||
+    results(site, earlier).some(key => !recorded.has(key)) ||
     [...roundsByPod(site)].some(([category, last]) => (rounds.get(category) ?? 0) < last)
   );
 }

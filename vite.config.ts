@@ -63,7 +63,7 @@ export default defineConfig({
               // Stores, the tab-to-tab change word, TOM's save beat and the live data status stay out as well:
               // the shell uses none of them. Nor the next-step workflow and share.ts, which keeps the parts of a
               // polled event that did not change: only the organizer's and event pages use them. Nor a correction's
-              // preview or the linked .tdf's read beat, which only the console's corrections and TOM sync use, nor
+              // preview, nor the linked .tdf's read beat, sending and revisions, which only the console uses, nor
               // whether a correction can pair the next round again, which only the correction dialog asks. Nor the
               // row that leads back to the event someone is at, which only a signed-in or following device loads.
               // The rest of the folder stays, as splitting it costs more in total than it saves up front: each
@@ -71,7 +71,7 @@ export default defineConfig({
               // as many exports as it adds is the one that stays cheap.
               name: 'tournament',
               priority: 1,
-              test: /(?:src[\\/]components[\\/](?!CurrentEvent)|src[\\/]main\.tsx$|tournaments[\\/](Field|SettingControls|OptionsMenu|Modal|ConfirmAction)\.tsx$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|currentEvent\.))/,
+              test: /(?:src[\\/]components[\\/](?!CurrentEvent)|src[\\/]main\.tsx$|tournaments[\\/](Field|SettingControls|OptionsMenu|Modal|ConfirmAction)\.tsx$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.))/,
               includeDependenciesRecursively: true
             },
             // The Swiss engine runs in the browser only for the /host home page's sample event. Its own

@@ -3632,6 +3632,52 @@ test('a change beaten to the row by other writes lands on what they left, and gi
   assert.equal((await view(code)).tournament.players.length, 1, 'nothing half-written');
 });
 
+test('two tabs sending the same save at once both succeed, and a sync crowded out is no conflict', async () => {
+  const owner = await signIn('Organizer', 'organizer');
+  const tdf = parseTdf(readFileSync(new URL('../fixtures/tdf/challenge-midevent.tdf', import.meta.url), 'utf8'));
+  const { code } = (
+    await hit(
+      tournaments.onRequestPost as Handler,
+      '/api/tournaments',
+      {},
+      { method: 'POST', cookie: owner, body: { mode: 'tom', tournament: tdf, store: await storeOf(owner) } }
+    )
+  ).json;
+  const base = await revisionNow(code, owner);
+  const put = (name: string, from: string) =>
+    hit(sync.onRequestPut as Handler, '/sync', at(code), {
+      method: 'PUT',
+      cookie: owner,
+      body: { tournament: { ...tdf, info: { ...tdf.info, name } }, base: from }
+    });
+  // The other tab's copy of the same save lands between this one's read and its write.
+  const db = env.TOURNAMENT_DB as ReturnType<typeof sqliteD1>;
+  const stored = () => String(db.raw.prepare('SELECT state FROM tournaments').get()?.state);
+  const before = stored();
+  const first = await put('Same save', base);
+  const after = stored();
+  db.raw.prepare('UPDATE tournaments SET state = ?').run(before);
+  let raced = false;
+  env.TOURNAMENT_DB = {
+    ...db,
+    prepare: sql => {
+      if (!raced && sql.startsWith('UPDATE tournaments SET') && !sql.includes('version = -version')) {
+        raced = true;
+        db.raw.prepare('UPDATE tournaments SET version = version + 1, state = ?').run(after);
+      }
+      return db.prepare(sql);
+    }
+  };
+  const second = await put('Same save', base);
+  assert.ok(raced);
+  assert.deepEqual([second.status, second.json.revision], [200, first.json.revision]);
+  assert.equal(second.json.version, first.json.version + 1, 'and writes nothing of its own');
+  env.TOURNAMENT_DB = db;
+  raceWrites(5);
+  const busy = await put('Next save', first.json.revision);
+  assert.deepEqual([busy.status, busy.json.error], [503, 'Busy; try again'], 'so the console tries again');
+});
+
 test('the idle sweep waits for combined semifinals and ends only after the final', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await underWay(owner);

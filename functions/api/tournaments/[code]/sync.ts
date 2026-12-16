@@ -101,21 +101,30 @@ export async function onRequestPut(context: Context<'code'>): Promise<Response> 
   if (tournament.players.length === 0 && access.row.tournament.players.length > 0) {
     return jsonError('That file has nobody in it; link the file TOM is using', 400);
   }
-  // Besides a sync, only the clock changes a TOM event's document, so a retry after another write finds the copy checked.
   const unclocked = (held: Tournament) => JSON.stringify(withoutClocks(held));
-  const checked = unclocked(access.row.tournament);
   // Judged on each try's own read, so an end that lands between the read and the write still holds.
   const outcome = await changeEvent(access, row => {
     if (row.settings.finished) {
       return FINISHED_REFUSAL;
     }
-    return row === access.row || unclocked(row.tournament) === checked
-      ? {
-          tournament: withSiteClocks(tournament, row.tournament),
-          pending: prunePending(tournament, row.pending),
-          lastImportAt: Date.now()
-        }
-      : { error: CONFLICT, status: 409 };
+    if (row !== access.row) {
+      const now = unclocked(row.tournament);
+      // Another tab following the same file sent this save first: the site holds it, which is all this one asks.
+      if (now === unclocked(tournament)) {
+        return {};
+      }
+      // Besides a sync, only the clock changes a TOM event's document, so any other write leaves the copy checked.
+      if (now !== unclocked(access.row.tournament)) {
+        return { error: CONFLICT, status: 409 };
+      }
+    }
+    return {
+      tournament: withSiteClocks(tournament, row.tournament),
+      pending: prunePending(tournament, row.pending),
+      lastImportAt: Date.now()
+    };
   });
-  return answerStaff(context, access, outcome, { revision: sent });
+  // Crowded out by a round's reports is no conflict: the console sends the file again at its next look.
+  const busy = 'error' in outcome && outcome.status === 409 && outcome.error !== CONFLICT;
+  return answerStaff(context, access, busy ? { ...outcome, status: 503 } : outcome, { revision: sent });
 }
