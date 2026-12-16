@@ -116,11 +116,16 @@ const missing = (error: unknown) => error instanceof ApiError && error.status ==
 const sameViewer = (a: TournamentView['viewer'], b: TournamentView['viewer']) =>
   a.role === b.role && a.me === b.me && a.via === b.via && a.signedIn === b.signedIn;
 
-/** Whether the room waits on pairings: the event is under way and no table is still playing. */
+/**
+ * Whether the room waits on pairings: the event is under way and no table is
+ * still playing. TOM saves the last results only as it pairs the next round,
+ * so its events wait for as long as they run, Round 1 included.
+ */
 const awaitingPairings = (shown: TournamentView) =>
-  hasStarted(shown.tournament) &&
   !shown.settings.finished &&
-  !livePods(shown.tournament).some(pod => podProgress(pod, shown.pending).open > 0);
+  (shown.mode === 'tom' ||
+    (hasStarted(shown.tournament) &&
+      !livePods(shown.tournament).some(pod => podProgress(pod, shown.pending).open > 0)));
 
 /**
  * The event, polled while the tab is visible (see lib/tournament/viewPoll.ts),

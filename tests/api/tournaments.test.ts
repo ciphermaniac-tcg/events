@@ -1030,7 +1030,7 @@ test('every change publishes the public view to R2, and deleting the event remov
   assert.ok(!stable.includes('900'), 'no Player IDs, not even for a player just added');
   assert.ok(!('viewer' in published));
   assert.deepEqual(published.decks, {}, 'decks stay hidden until the event allows them');
-  assert.equal(objects.get(key)?.cacheControl, 'public, max-age=5');
+  assert.equal(objects.get(key)?.cacheControl, 'public, max-age=2');
   const staffView = await view(code, owner);
   assert.deepEqual(Object.values(staffView.decks), ['Gardevoir'], 'staff see decks through the API');
   await hit(settings.onRequestPut as Handler, '/settings', at(code), {
