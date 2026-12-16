@@ -45,7 +45,10 @@ export function fileTicks(tick: () => void, doc: Document = document, beat = wor
   };
   pace.setEvery(every());
   doc.addEventListener('visibilitychange', shown);
+  // The app says when it has read a save of TOM's, or TOM was turned off.
+  doc.defaultView?.addEventListener('cm-tom', tick);
   return () => {
+    doc.defaultView?.removeEventListener('cm-tom', tick);
     doc.removeEventListener('visibilitychange', shown);
     pace.stop();
   };

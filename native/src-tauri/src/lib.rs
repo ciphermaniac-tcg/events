@@ -2,6 +2,8 @@
 mod android;
 mod app_style;
 mod appearance;
+#[cfg(desktop)]
+mod awake;
 #[cfg(any(desktop, test))]
 mod big_screen;
 #[cfg(any(windows, test))]

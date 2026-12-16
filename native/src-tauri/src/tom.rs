@@ -98,12 +98,14 @@ use tauri::{AppHandle, Manager, Runtime, State, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogBuilder, MessageDialogButtons};
 use tom_link::{Bridge, Entry, Event, SaveResult, StartResult, Status, SubmitResult};
 
-use crate::{menu, shell};
+use crate::{awake, menu, shell};
 
 const CONFIG_FILE: &str = "tom.json";
 const HELPER_JAR: &str = "resources/tom-bridge.jar";
 /// How often the app looks at TOM while it is on.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// How often it looks whether TOM saved the file it has open.
+const SAVED_EVERY: Duration = Duration::from_millis(250);
 /// Launches in a row that never came up before TOM didn't open.
 const TRIES: u8 = 3;
 /// How long a running TOM may go without its helper answering: starting up, or stuck.
@@ -262,12 +264,12 @@ impl Keeper {
 /// source, so a save within the same millisecond still reads as new; `text` is
 /// None while a newly opened file cannot be read yet.
 #[derive(Clone)]
-struct Followed {
+pub struct Followed {
     path: PathBuf,
     /// The file's modified time and length when read, to tell a new save.
-    stamp: (u64, u64),
+    pub stamp: (u64, u64),
     modified: u64,
-    text: Option<Arc<str>>,
+    pub text: Option<Arc<str>>,
 }
 
 #[derive(Serialize)]
@@ -419,17 +421,14 @@ fn stamp(meta: &fs::Metadata) -> (u64, u64) {
     (modified, meta.len())
 }
 
-/// The .tdf at `path` when it changed since `last` (its stamp), read whole:
-/// a file that changed while it was read has no text this time. A .tdf only:
-/// the path is TOM's, but nothing else is ever handed on.
-fn read_tdf(path: &Path, last: Option<(u64, u64)>) -> Option<Followed> {
+/// The .tdf at `path`, read whole: a file that changed while it was read has
+/// no text this time. A .tdf only: the path is TOM's, but nothing else is
+/// ever handed on.
+pub fn read_tdf(path: &Path) -> Option<Followed> {
     let tdf = path
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("tdf"));
     let before = stamp(&fs::metadata(path).ok().filter(|_| tdf)?);
-    if last == Some(before) {
-        return None;
-    }
     let text = fs::read_to_string(path).ok();
     let settled = fs::metadata(path).is_ok_and(|meta| stamp(&meta) == before);
     let text = text.filter(|_| settled).map(Arc::from);
@@ -498,7 +497,7 @@ fn set_on(app: &AppHandle, shared: &Arc<Shared>, bridge: &Bridge, on: bool) -> R
     let saved = shared.switch(bridge, on);
     if shared.on() == on {
         if on {
-            keep_open(shared);
+            keep_open(app, shared);
         } else {
             badge(app, 0);
         }
@@ -583,15 +582,16 @@ impl Shared {
     /// One look at TOM: launches it when it is not running, and reads the
     /// file it has open, outside the lock the site's reads take. Skipped
     /// while a request to TOM is under way, which says TOM is up anyway.
-    fn look(&self) {
+    /// True when it read a new save.
+    fn look(&self) -> bool {
         let mut bridge = match self.bridge.try_lock() {
             Ok(bridge) => bridge,
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-            Err(TryLockError::WouldBlock) => return,
+            Err(TryLockError::WouldBlock) => return false,
         };
         // Turned off while this look waited: the cleared state stays clear.
         if !self.on() {
-            return;
+            return false;
         }
         let running = bridge.launched();
         let status = running.then(|| bridge.status());
@@ -600,10 +600,7 @@ impl Shared {
         let mut watch = locked(&self.watch);
         let launch = watch.keeper.look(running, answering, Instant::now());
         watch.saw(running, answering, path.as_deref());
-        let last = watch
-            .file
-            .as_ref()
-            .map(|file| (file.path.clone(), file.stamp));
+        let last = watch.file.clone();
         let save = if answering {
             watch.save_due(Instant::now())
         } else {
@@ -613,17 +610,42 @@ impl Shared {
         if let Some(save) = save {
             self.save(&mut bridge, save);
         }
-        let changed = path.and_then(|path| {
-            let stamp = last
-                .filter(|(last, _)| *last == path)
-                .map(|(_, stamp)| stamp);
-            read_tdf(&path, stamp)
+        // Read whole on every look: a drive's clock can put two saves at one time.
+        let changed = path.and_then(|path| read_tdf(&path)).filter(|read| {
+            last.is_none_or(|last| {
+                (last.path, last.stamp, last.text)
+                    != (read.path.clone(), read.stamp, read.text.clone())
+            })
         });
+        let saved = changed.as_ref().is_some_and(|read| read.text.is_some());
         if let Some(read) = changed {
             locked(&self.watch).take(read);
         }
         if launch {
             self.launch(&mut bridge);
+        }
+        saved
+    }
+
+    /// Waits for the next look at TOM: sooner once the file it has open is
+    /// saved, which costs less to ask than TOM does.
+    fn rest(&self) {
+        if !self.on() {
+            std::thread::sleep(LOOK_EVERY);
+            return;
+        }
+        let until = Instant::now() + LOOK_EVERY;
+        while Instant::now() < until {
+            std::thread::sleep(SAVED_EVERY);
+            let file = locked(&self.watch)
+                .file
+                .as_ref()
+                .map(|file| (file.path.clone(), file.stamp));
+            if file.is_some_and(|(path, last)| {
+                fs::metadata(path).is_ok_and(|meta| stamp(&meta) != last)
+            }) {
+                return;
+            }
         }
     }
 
@@ -668,18 +690,23 @@ fn helper_jar(app: &AppHandle) -> PathBuf {
 }
 
 /// Starts looking at TOM on a beat, once: the beat runs for as long as the
-/// app does, and looks only while TOM is on.
-fn keep_open(shared: &Arc<Shared>) {
+/// app does, and looks only while TOM is on. The page hears of each save at once.
+fn keep_open(app: &AppHandle, shared: &Arc<Shared>) {
     if shared.looking.swap(true, Ordering::Relaxed) {
         return;
     }
+    awake::hold();
+    let app = app.clone();
     let shared = Arc::clone(shared);
     std::thread::spawn(move || {
         loop {
-            if shared.on() {
-                shared.look();
+            if shared.on()
+                && shared.look()
+                && let Some(window) = app.get_webview_window(shell::MAIN_WINDOW)
+            {
+                let _ = window.eval(CHANGED_SCRIPT);
             }
-            std::thread::sleep(LOOK_EVERY);
+            shared.rest();
         }
     });
 }
@@ -1003,7 +1030,7 @@ pub fn setup(app: &tauri::App) {
     // Building the state reads the settings and nothing more: no TOM is looked for yet.
     let shared = tom.shared();
     if shared.on() {
-        keep_open(&shared);
+        keep_open(app.handle(), &shared);
         show_menu(app.handle(), true);
     }
     app.manage(tom);
@@ -1396,12 +1423,12 @@ mod tests {
         let cup = dir.join("Cup.tdf");
         std::fs::write(&cup, "<tournament round=\"4\"/>").unwrap();
         let mut watch = Watch::default();
-        let mut live = read_tdf(&cup, None).unwrap();
+        let mut live = read_tdf(&cup).unwrap();
         live.stamp.0 = 2_000;
         live.modified = 2_000;
         watch.take(live);
         // Last night's backup copied over the same path keeps its older time.
-        let mut backup = read_tdf(&cup, None).unwrap();
+        let mut backup = read_tdf(&cup).unwrap();
         backup.modified = 1_000;
         watch.take(backup);
         assert_eq!(
@@ -1419,7 +1446,7 @@ mod tests {
         let cup = dir.join("Cup.tdf");
         std::fs::write(&cup, "<tournament/>").unwrap();
         let mut watch = Watch::default();
-        watch.take(read_tdf(&cup, None).unwrap());
+        watch.take(read_tdf(&cup).unwrap());
         watch.forget_unless(Some(&cup));
         assert!(watch.file.is_some(), "still TOM's file");
         watch.forget_unless(Some(&dir.join("New.tdf")));
@@ -1427,7 +1454,7 @@ mod tests {
             watch.file.is_none(),
             "TOM moved to another file, unread yet"
         );
-        watch.take(read_tdf(&cup, None).unwrap());
+        watch.take(read_tdf(&cup).unwrap());
         std::fs::remove_file(&cup).unwrap();
         watch.forget_unless(Some(&cup));
         assert!(watch.file.is_none(), "the file is gone");
@@ -1443,15 +1470,11 @@ mod tests {
         let other = dir.join("notes.txt");
         std::fs::write(&tdf, "<tournament/>").unwrap();
         std::fs::write(&other, "secret").unwrap();
-        assert!(read_tdf(&other, None).is_none(), "only a .tdf is ever read");
+        assert!(read_tdf(&other).is_none(), "only a .tdf is ever read");
         let mut watch = Watch::default();
-        watch.take(read_tdf(&tdf, None).unwrap());
+        watch.take(read_tdf(&tdf).unwrap());
         let first = watch.file.clone().unwrap();
         assert_eq!(first.text.as_deref(), Some("<tournament/>"));
-        assert!(
-            read_tdf(&tdf, Some(first.stamp)).is_none(),
-            "unchanged, unread"
-        );
         assert_eq!(
             watch.name(1).as_deref(),
             Some("Cup.tdf"),
@@ -1468,7 +1491,7 @@ mod tests {
         );
         // The same millisecond, another length: still a new save, and later.
         std::fs::write(&tdf, "<tournament saved=\"again\"/>").unwrap();
-        let mut again = read_tdf(&tdf, Some(first.stamp)).unwrap();
+        let mut again = read_tdf(&tdf).unwrap();
         again.modified = first.modified;
         watch.take(again);
         let second = watch.file.clone().unwrap();

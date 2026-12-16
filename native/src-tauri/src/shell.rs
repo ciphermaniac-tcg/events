@@ -454,6 +454,7 @@ fn desktop_window<'a, R: Runtime>(
             &crate::mac_controls::css(),
             "",
         ))
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .allow_link_preview(false)
         .on_download(crate::mac_downloads::on_download);
     // Windows 11's thin scrollbars that widen on hover (WebView2 125 and
