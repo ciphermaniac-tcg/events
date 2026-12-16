@@ -53,10 +53,15 @@ export function keepBrowserMemory(key: string, value: string | null, persistent 
   }
 }
 
+/** Every key `pattern` matches, wherever it was kept. */
+export function browserMemoryKeys(pattern: RegExp): string[] {
+  const kept = [...memory.keys(), ...Object.keys(storage(true) ?? {}), ...Object.keys(storage(false) ?? {})];
+  return [...new Set(kept)].filter(key => pattern.test(key));
+}
+
 /** Forgets every key `pattern` matches, wherever it was kept. */
 export function forgetBrowserMemory(pattern: RegExp): void {
-  const kept = [...memory.keys(), ...Object.keys(storage(true) ?? {}), ...Object.keys(storage(false) ?? {})];
-  for (const key of kept.filter(key => pattern.test(key))) {
+  for (const key of browserMemoryKeys(pattern)) {
     keepBrowserMemory(key, null, true);
   }
 }

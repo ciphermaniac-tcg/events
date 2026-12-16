@@ -169,12 +169,12 @@ export function podProgress(pod: Pod, pending: readonly PendingResult[]): PodPro
 export const openWords = (n: number, kind: Round['kind']) =>
   kind === 'elimination' ? tn(n, '{n} match open', '{n} matches open') : tn(n, '{n} table open', '{n} tables open');
 
-const playingWords = (n: number, kind: Round['kind']) =>
+export const playingWords = (n: number, kind: Round['kind']) =>
   kind === 'elimination'
     ? tn(n, '{n} match playing', '{n} matches playing')
     : tn(n, '{n} table playing', '{n} tables playing');
 
-const allInWords = (n: number, kind: Round['kind']) =>
+export const allInWords = (n: number, kind: Round['kind']) =>
   kind === 'elimination'
     ? tn(n, 'all {n} match in', 'all {n} matches in')
     : tn(n, 'all {n} table in', 'all {n} tables in');

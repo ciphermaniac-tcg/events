@@ -420,3 +420,59 @@
 .tm-hold.is-said {
   animation: reveal-in var(--ms-base) var(--ease-base);
 }
+
+/* ---------- The event someone is at now (CurrentEvent), under the head ---------- */
+.current-event {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.current-event a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 1180px;
+  min-height: 52px;
+  margin: 0 auto;
+  padding: 6px max(32px, env(safe-area-inset-right)) 6px max(32px, env(safe-area-inset-left));
+  color: var(--fg);
+  text-decoration: none;
+}
+.current-event-text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.current-event-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.current-event-text strong {
+  flex: none;
+  font-size: var(--text-body);
+}
+.current-event-text span {
+  font-size: var(--text-base);
+}
+.current-event .icon {
+  flex: none;
+}
+@media (hover: hover) {
+  .current-event a:hover strong {
+    text-decoration: underline;
+  }
+}
+@media (max-width: 640px) {
+  .current-event a {
+    padding: var(--space-2) var(--gr) var(--space-2) var(--gl);
+  }
+  .current-event-text {
+    flex-direction: column;
+    gap: 0;
+  }
+  .current-event-text > * {
+    max-width: 100%;
+  }
+}

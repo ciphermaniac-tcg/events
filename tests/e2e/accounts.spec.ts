@@ -1747,6 +1747,65 @@ test('the dashboard of a player who runs nothing is its Playing tab alone, the l
   expect(errors).toEqual([]);
 });
 
+/** LIVE01 as an event where players report their own results. */
+async function playersReport(page: Page) {
+  const view = { ...LIVE.view, settings: { ...LIVE.view.settings, playerReporting: true } };
+  await page.route('**/tournaments/v1/LIVE01.json', route =>
+    route.fulfill({ json: view, headers: { 'access-control-allow-origin': '*' } })
+  );
+}
+
+test('a player at an event where players report is led back to their match from any page but the Playing tab @mobile', async ({
+  page
+}) => {
+  await mockDashboard(page, ME);
+  await playersReport(page);
+  await page.goto('/settings');
+  const row = page.locator('.current-event a');
+  await expect(row).toHaveAttribute('href', '/t/LIVE01');
+  await expect(row).toContainText(/vs .+Fixture Challenge & Friends · Round 2/);
+  await page.goto('/');
+  await expect(page.locator('.tm-dash-live')).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
+test('whoever runs or staffs an event under way is led back to its console', async ({ page }) => {
+  await mockDashboard(page, ME);
+  await page.route('**/api/history', route =>
+    route.fulfill({
+      json: {
+        entries: [],
+        activity: [
+          {
+            code: 'LIVE01',
+            name: 'Fixture Challenge & Friends',
+            startDate: '10/03/2026',
+            startsAt: '',
+            format: 'Standard',
+            status: 'live',
+            role: 'staffed',
+            store: null
+          }
+        ]
+      }
+    })
+  );
+  await page.goto('/history');
+  await expect(page.locator('.current-event a')).toHaveAttribute('href', '/host/LIVE01');
+  await expect(page.locator('.current-event a')).toContainText(/(playing|in)Fixture Challenge & Friends/);
+});
+
+test('a signed-out device that said who it is at an event is led back to its match from the home page', async ({
+  page
+}) => {
+  await mockAccount(page, null);
+  await publishCopies(page);
+  await playersReport(page);
+  await page.addInitScript(key => localStorage.setItem('cm-tournament-me:LIVE01', key), ENTRIES[0]?.key ?? '');
+  await page.goto('/');
+  await expect(page.locator('.current-event a')).toHaveAttribute('href', '/t/LIVE01');
+});
+
 test('the Playing tab always takes an event code, even when History fails to load @mobile', async ({ page }) => {
   await mockDashboard(page, ME);
   await page.route('**/api/history', route => route.fulfill({ status: 500, json: { error: 'Down' } }));
