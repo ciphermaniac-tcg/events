@@ -86,6 +86,7 @@
   "license": "MIT",
   "dependencies": {
     "@ciphermaniac/design": "github:ciphermaniac-tcg/design#v0.1.12",
+    "@sentry/browser": "11.29.0",
     "@sentry/cloudflare": "11.29.0",
     "@solidjs/router": "^0.15.0",
     "solid-js": "^1.9.3",

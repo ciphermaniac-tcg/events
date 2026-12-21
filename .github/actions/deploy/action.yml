@@ -8,7 +8,10 @@ inputs:
     description: 'Cloudflare Account ID'
     required: true
   sentry_auth_token:
-    description: 'Sentry token that uploads the functions source maps'
+    description: 'Sentry token that uploads the source maps'
+    required: false
+  sentry_frontend_dsn:
+    description: 'Where the browser sends its errors; unset, the build carries no Sentry code'
     required: false
 runs:
   using: composite
@@ -18,18 +21,22 @@ runs:
       run: npx tsx .github/scripts/require-verified-code.ts
     - name: Build and enforce bundle budget
       shell: bash
+      env:
+        SENTRY_FRONTEND_DSN: ${{ inputs.sentry_frontend_dsn }}
       run: npm run verify:build
-    # Sentry reads production stack traces through these maps. The functions are built here and deployed
-    # unbundled, so the uploaded maps match the code that runs. A failed upload only costs readable traces.
-    - name: Build the functions and upload their source maps to Sentry
+    # Sentry reads production stack traces through these maps; none are deployed. The functions are built here
+    # and deployed unbundled, so their maps match the code that runs. A failed upload only costs readable traces.
+    - name: Upload source maps to Sentry
       shell: bash
       env:
         SENTRY_AUTH_TOKEN: ${{ inputs.sentry_auth_token }}
       run: |
         npx --yes wrangler@4.151.3 pages functions build --compatibility-date=2024-09-23 --compatibility-flags=nodejs_compat --sourcemap --outdir dist/_worker.js --output-routes-path dist/_routes.json
+        npx --yes sentry@4.9.0 sourcemap upload rosematcha/ciphermaniac-events-frontend dist/assets --release web --url-prefix '~/assets/' --no-rewrite ||
+          echo '::warning::Browser source maps did not reach Sentry'
         npx --yes sentry@4.9.0 sourcemap upload rosematcha/ciphermaniac-events-functions dist/_worker.js ||
           echo '::warning::Functions source maps did not reach Sentry'
-        rm dist/_worker.js/*.map
+        rm dist/assets/*.map dist/_worker.js/*.map
     - name: Apply tournament migrations and check the schema
       shell: bash
       env:

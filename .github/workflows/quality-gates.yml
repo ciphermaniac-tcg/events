@@ -115,6 +115,7 @@ jobs:
           cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           sentry_auth_token: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          sentry_frontend_dsn: ${{ vars.SENTRY_FRONTEND_DSN }}
   demo:
     name: demo
     runs-on: ubuntu-latest

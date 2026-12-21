@@ -3,6 +3,7 @@ import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
 import { t } from '../../lib/i18n';
 import { isRecoveringPreload, lazyChunk, siteAnswers } from '../../lib/preloadRecovery';
 import { ErrorLine } from './Field';
+import { reportError } from '../../lib/errorReport';
 
 /**
  * A code-split panel or sheet that fails on its own. Its chunk can fail to
@@ -16,7 +17,7 @@ export function lazyPanel<T extends Component<any>>(load: () => Promise<{ defaul
     <ErrorBoundary
       fallback={(err, reset) => {
         // The detail is for whoever debugs it, not for the page.
-        console.error(err);
+        reportError(err);
         return (
           <Show when={!isRecoveringPreload()} fallback={<Skeleton height='160px' />}>
             <ErrorLine message={t('Couldn’t load this section.')} />
@@ -63,7 +64,7 @@ export function lazyOnAir<T extends Component<any>>(load: () => Promise<{ defaul
   return (props: ComponentProps<T>) => (
     <ErrorBoundary
       fallback={(err, reset) => {
-        console.error(err);
+        reportError(err);
         retryOnceAnswering(reset);
         return null;
       }}

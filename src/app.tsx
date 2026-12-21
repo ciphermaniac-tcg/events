@@ -6,6 +6,7 @@ import { ErrorState } from '@ciphermaniac/design/components/ErrorState';
 import { SiteHead } from './components/SiteHead';
 import { useScrollRestoration } from './lib/scrollRestore';
 import { isRecoveringPreload } from './lib/preloadRecovery';
+import { reportError } from './lib/errorReport';
 import { t } from './lib/i18n';
 import { pageTitle } from './lib/title';
 
@@ -31,7 +32,7 @@ function PageError(props: { error: unknown; onRetry: () => void }) {
   const location = useLocation();
   onMount(() => {
     // The detail is for whoever debugs it, not for the page.
-    console.error(props.error);
+    reportError(props.error);
     document.title = pageTitle(t('Something went wrong'));
   });
   return (

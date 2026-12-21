@@ -27,6 +27,8 @@ function eventsDataOrigin(): Plugin {
 export default defineConfig({
   plugins: [solid(), eventsDataOrigin()],
   publicDir: 'static',
+  // Only the production deploy sets it. Unset, the build drops every Sentry call (src/lib/errorReport.ts).
+  define: { 'globalThis.SENTRY_DSN': JSON.stringify(process?.env?.SENTRY_FRONTEND_DSN ?? '') },
   build: {
     outDir: 'dist',
     manifest: true,
@@ -34,7 +36,8 @@ export default defineConfig({
     target: 'es2022',
     minify: 'terser',
     terserOptions: { compress: { passes: 3 } },
-    sourcemap: false,
+    // Maps for Sentry only: no file points at them, and the deploy uploads then deletes them.
+    sourcemap: 'hidden',
     rollupOptions: {
       output: {
         // Keep entry + chunk filenames predictable so cache busting is by hash only. Chunks and assets drop the
