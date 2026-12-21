@@ -70,7 +70,7 @@
     "terser": "5.51.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.2",
-    "vite": "^8.3.2",
+    "vite": "^8.3.8",
     "vite-plugin-solid": "^2.11.0"
   },
   "engines": {
@@ -86,6 +86,7 @@
   "license": "MIT",
   "dependencies": {
     "@ciphermaniac/design": "github:ciphermaniac-tcg/design#v0.1.12",
+    "@sentry/cloudflare": "11.29.0",
     "@solidjs/router": "^0.15.0",
     "solid-js": "^1.9.3",
     "sql.js": "1.14.2",

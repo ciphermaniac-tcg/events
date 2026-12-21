@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { offDomain, onRequest } from '../../functions/api/_middleware.ts';
+import { offDomain, securityHeaders } from '../../functions/api/_middleware.ts';
 
 const request = new Request('https://events.ciphermaniac.com/api/me');
 
@@ -15,7 +15,7 @@ test('Functions responses retain cookies and cache policy while receiving securi
       Vary: 'Cookie'
     }
   });
-  const response = await onRequest({ request, next: () => Promise.resolve(original) });
+  const response = await securityHeaders({ request, next: () => Promise.resolve(original) });
   assert.equal(response.status, 403);
   assert.equal(await response.text(), 'private body');
   for (const name of ['Content-Type', 'Cache-Control', 'Set-Cookie', 'Vary']) {
@@ -28,7 +28,7 @@ test('Functions responses retain cookies and cache policy while receiving securi
 
 test('redirects and empty responses retain their status and location', async () => {
   for (const status of [204, 302, 304]) {
-    const response = await onRequest({
+    const response = await securityHeaders({
       request,
       next: () =>
         Promise.resolve(
@@ -65,7 +65,7 @@ test('the API answers at a Pages address only for the idle sweep', async () => {
     assert.equal(at(url), false, url);
   }
   let reached = false;
-  const response = await onRequest({
+  const response = await securityHeaders({
     request: new Request('https://ciphermaniac-events.pages.dev/api/me'),
     next: () => {
       reached = true;

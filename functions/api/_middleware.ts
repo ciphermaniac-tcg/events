@@ -1,3 +1,7 @@
+import { sentryPagesPlugin } from '@sentry/cloudflare';
+
+import { type SentryEnv, sentryOptions } from '../lib/sentry';
+
 /** Pages' static _headers do not cover Functions responses. */
 interface MiddlewareContext {
   request: Request;
@@ -16,7 +20,7 @@ export function offDomain(url: URL): boolean {
   return url.hostname.replace(/\.$/, '').endsWith('.pages.dev') && url.pathname !== SWEEP_PATH;
 }
 
-export async function onRequest(context: MiddlewareContext): Promise<Response> {
+export async function securityHeaders(context: MiddlewareContext): Promise<Response> {
   const response = offDomain(new URL(context.request.url))
     ? new Response('Not found', { status: 404 })
     : await context.next();
@@ -28,3 +32,9 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
   headers.set('X-Frame-Options', 'SAMEORIGIN');
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
+
+/** Sentry first, so it sees every error the routes throw. */
+export const onRequest = [
+  sentryPagesPlugin((context: { env: SentryEnv }) => sentryOptions(context.env)),
+  securityHeaders
+];
