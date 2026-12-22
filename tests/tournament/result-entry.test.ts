@@ -127,6 +127,28 @@ test('results accepted together go one at a time, each for the pod they were acc
   );
 });
 
+test('a result entered while accepted ones are still going out is not replaced by the one accepted', async () => {
+  const fake = fakeConsole(() => ({ tournament: paired, pending: [] }));
+  const entry = createResultEntry(
+    () => fake.state,
+    () => pod
+  );
+  const second = round.matches[1]!;
+  void entry.sendAll(round, [
+    { match: table, outcome: 'p1' },
+    { match: second, outcome: 'p1' }
+  ]);
+  await settle();
+  entry.send(round, second, 'p2');
+  await settle();
+  fake.sends[0]!.answer(true);
+  await settle();
+  assert.equal(entry.sentFor(round, second), 'p2');
+  fake.sends[1]!.answer(true);
+  await settle();
+  assert.deepEqual(outcomes(fake), ['p1', 'p2']);
+});
+
 test('a result overtaken before its turn is not sent, and an older failure leaves a newer result alone', async () => {
   const fake = fakeConsole(() => ({ tournament: paired, pending: [] }));
   const entry = createResultEntry(

@@ -308,8 +308,14 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod | und
     send: (round, match, outcome, expected) => void sendEntered(entered(round, match, outcome, expected)),
     // Sent at once, many results race for the event's one version and can run out of tries.
     sendAll: async (round, results) => {
-      for (const result of results.map(each => entered(round, each.match, each.outcome))) {
-        await sendEntered(result);
+      const waiting = results
+        .map(each => entered(round, each.match, each.outcome))
+        .map(result => ({ result, mine: ticket(keyOf(result)) }));
+      for (const { result, mine } of waiting) {
+        // Whatever staff entered for the match since stands.
+        if (latest(keyOf(result), mine)) {
+          await sendEntered(result);
+        }
       }
     },
     retry: (round, match) => retry(matchKey(round, match)),
