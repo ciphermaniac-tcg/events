@@ -29,6 +29,7 @@ const config: KnipConfig = {
 
     // Run by their .test.ts files in a child process under the browser build of solid-js.
     'tests/tournament/session.browser.ts',
+    'tests/tournament/share.browser.ts',
     'tests/tournament/account-memory.browser.ts',
     'tests/tournament/kept-session.browser.ts',
     'tests/tournament/deck-presets.browser.ts',

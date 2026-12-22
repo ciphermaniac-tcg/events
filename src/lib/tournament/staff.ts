@@ -207,7 +207,7 @@ export interface StaffReport {
   /** The whole story, for the label's tooltip and for assistive tech. */
   detail: string;
   /** Each reporter's tag, by player ID. */
-  tags: Map<string, SeatTag>;
+  tags: Record<string, SeatTag>;
 }
 
 /**
@@ -234,7 +234,7 @@ export function staffReport(
   const shared = Boolean(second && oneDevice(first, second));
   const disputed = isDisputed(reports);
   const problem = shared || disputed;
-  const tags = new Map(reports.map(report => [report.by, reportTag(report, match, problem)]));
+  const tags = Object.fromEntries(reports.map(report => [report.by, reportTag(report, match, problem)]));
   if (shared) {
     return {
       label: t('One device'),

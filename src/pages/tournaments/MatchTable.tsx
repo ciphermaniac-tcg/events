@@ -28,6 +28,7 @@ import {
 import { PendingSeatMark } from './PendingSeatMark';
 import { DeckIcons } from './DeckIcons';
 import { ExtensionClock } from './ExtensionClock';
+import { createPlayerReads, createSteady, createSteadyBy } from '../../lib/tournament/share';
 import { Icon } from '@ciphermaniac/design/components/Icon';
 
 export interface MatchTableProps {
@@ -72,95 +73,95 @@ const winnerOutcome = (seat: 1 | 2): Outcome => (seat === 1 ? 'p1' : 'p2');
 
 type Shown = ReturnType<typeof shownOutcome>;
 
-/** The props a row's cells take: the table's, its match, what stands for the match, and whether it is the one confirming (see MatchTable). */
-type CellProps = MatchTableProps & {
-  match: Match;
+/** What a row's cells read: the table's props that never change, and each of the rest held still (see share.ts). */
+interface Reads extends ReturnType<typeof createPlayerReads> {
+  table: Pick<MatchTableProps, 'tag' | 'sent' | 'status' | 'onPlayer' | 'confirming'>;
+  recordOf: (id: string) => string;
+  onReport: () => MatchTableProps['onReport'];
+  onRecord: () => MatchTableProps['onRecord'];
   shownOf: (match: Match) => Shown;
   isConfirming: (match: Match) => boolean;
-};
+}
 
-function SeatCell(props: CellProps & { seat: 1 | 2; records: Map<string, string> }) {
-  const id = () => (props.seat === 1 ? props.match.p1 : props.match.p2);
+/**
+ * One seat's cell. A plain function, with what never changes in a row read once and plain conditions for `Show`: a
+ * big round draws hundreds of these at a time, and each thing kept live costs a cheap phone as the page opens.
+ */
+function seatCell(reads: Reads, match: Match, seat: 1 | 2): JSX.Element {
+  const { table, me, nameOf, deckOf, recordOf, isListed, onReport, onRecord, shownOf, isConfirming } = reads;
+  const { tag, status } = table;
+  const [id, opponent] = seat === 1 ? [match.p1, match.p2] : [match.p2, match.p1];
+  if (!id) {
+    return (
+      <td class='tm-seat is-empty'>
+        <span class='muted-cell'>{isBye(match.outcome) ? t('Bye') : t('Missed round')}</span>
+      </td>
+    );
+  }
   const shown = () => {
-    const preview = props.isConfirming(props.match) ? props.confirming?.outcome : props.sent?.(props.match);
-    return preview ? { outcome: preview, unconfirmed: true } : props.shownOf(props.match);
+    const preview = isConfirming(match) ? table.confirming?.outcome : table.sent?.(match);
+    return preview ? { outcome: preview, unconfirmed: true } : shownOf(match);
   };
-  const mark = () => seatMark(shown().outcome, props.seat);
-  const name = (playerId: string) => props.names.get(playerId) ?? playerId;
-  const content = (playerId: string) => (
+  const mark = () => seatMark(shown().outcome, seat);
+  const content = () => (
     <>
-      <DeckIcons label={props.decks[playerId]} />
+      <DeckIcons label={deckOf(id)} />
       <span class='tm-seat-name'>
-        <span class='tm-name'>{name(playerId)}</span>
-        <Show when={props.status && playerId === props.me}>
-          <span class='tm-flag is-you'>{t('You')}</span>
-        </Show>
-        <Show when={props.listed?.has(playerId)}>
+        <span class='tm-name'>{nameOf(id)}</span>
+        {status && id === me() ? <span class='tm-flag is-you'>{t('You')}</span> : null}
+        {isListed(id) ? (
           <span class='tm-list-mark'>
             <Icon name='list' label={t('Decklist')} />
           </span>
-        </Show>
+        ) : null}
       </span>
-      <span class='muted-cell tm-record'>{props.records.get(playerId) ?? ''}</span>
+      <span class='muted-cell tm-record'>{recordOf(id)}</span>
     </>
   );
-  const reportable = () => props.onReport && props.match.p2 !== null;
+  const reportable = () => onReport() && match.p2 !== null;
   // A double click records only on an open table: changing a result that stands always asks first.
-  const open = () => (props.sent?.(props.match) ?? props.shownOf(props.match).outcome) === 'pending';
+  const open = () => (table.sent?.(match) ?? shownOf(match).outcome) === 'pending';
   return (
-    <td class='tm-seat' classList={{ 'is-empty': !id() }}>
-      <Show
-        when={id()}
-        fallback={<span class='muted-cell'>{isBye(props.match.outcome) ? t('Bye') : t('Missed round')}</span>}
-      >
-        {playerId => (
-          <span class='tm-seat-inner'>
-            <PendingSeatMark
-              enabled={Boolean(props.tag)}
-              mark={mark()}
-              unconfirmed={shown().unconfirmed}
-              tag={props.tag?.(props.match, playerId()) ?? null}
-              opponentTag={props.tag?.(props.match, props.seat === 1 ? (props.match.p2 ?? '') : props.match.p1) ?? null}
-            >
-              <span
-                class='tm-mark'
-                classList={{
-                  'is-win': mark() === 'W',
-                  'is-loss': mark() === 'L',
-                  'is-unconfirmed': shown().unconfirmed
-                }}
-              >
-                {markText(mark())}
-                <Show when={mark() && shown().unconfirmed}>
-                  <span class='sr-only'> {t('(not yet confirmed)')}</span>
-                </Show>
-              </span>
-            </PendingSeatMark>
-            {/* A name a press does nothing with reads as text, not as a button. */}
-            <Show
-              when={reportable() || props.onPlayer}
-              fallback={
-                <span class='tm-seat-link' classList={{ 'is-winner': mark() === 'W' }}>
-                  {content(playerId())}
-                </span>
-              }
-            >
-              <button
-                type='button'
-                class='tm-seat-link'
-                classList={{ 'is-winner': mark() === 'W' }}
-                aria-label={reportable() ? t('Report {name} as the winner', { name: name(playerId()) }) : undefined}
-                onClick={() =>
-                  reportable() ? props.onReport?.(props.match, winnerOutcome(props.seat)) : props.onPlayer?.(playerId())
-                }
-                onDblClick={() => reportable() && open() && props.onRecord?.(props.match, winnerOutcome(props.seat))}
-              >
-                {content(playerId())}
-              </button>
-            </Show>
+    <td class='tm-seat'>
+      <span class='tm-seat-inner'>
+        {tag ? (
+          <PendingSeatMark
+            mark={mark()}
+            unconfirmed={shown().unconfirmed}
+            tag={tag(match, id)}
+            opponentTag={tag(match, opponent ?? '')}
+          />
+        ) : (
+          <span
+            class='tm-mark'
+            classList={{
+              'is-win': mark() === 'W',
+              'is-loss': mark() === 'L',
+              'is-unconfirmed': shown().unconfirmed
+            }}
+          >
+            {markText(mark())}
+            {mark() && shown().unconfirmed ? <span class='sr-only'> {t('(not yet confirmed)')}</span> : null}
           </span>
         )}
-      </Show>
+        {/* A name a press does nothing with reads as text, not as a button. */}
+        {reportable() || table.onPlayer ? (
+          <button
+            type='button'
+            class='tm-seat-link'
+            classList={{ 'is-winner': mark() === 'W' }}
+            aria-label={reportable() ? t('Report {name} as the winner', { name: nameOf(id) }) : undefined}
+            onClick={() => (reportable() ? onReport()?.(match, winnerOutcome(seat)) : table.onPlayer?.(id))}
+            onDblClick={() => reportable() && open() && onRecord()?.(match, winnerOutcome(seat))}
+          >
+            {content()}
+          </button>
+        ) : (
+          <span class='tm-seat-link' classList={{ 'is-winner': mark() === 'W' }}>
+            {content()}
+          </span>
+        )}
+      </span>
     </td>
   );
 }
@@ -170,12 +171,11 @@ function SeatCell(props: CellProps & { seat: 1 | 2; records: Map<string, string>
  * marks beside the names already say who won. A bye or a missed round has
  * nothing to play.
  */
-function StatusCell(props: CellProps) {
-  const outcome = () => props.shownOf(props.match).outcome;
+function StatusCell(props: { match: Match; round: Round; outcome: Outcome }) {
   return (
     <td class='tm-status-col'>
       <Show when={props.match.p2 !== null}>
-        <Show when={outcome() === 'pending'} fallback={<span class='muted-cell'>{t('Done')}</span>}>
+        <Show when={props.outcome === 'pending'} fallback={<span class='muted-cell'>{t('Done')}</span>}>
           <strong>{t('In progress')}</strong>
           <ExtensionClock match={props.match} round={props.round} playing />
         </Show>
@@ -218,7 +218,7 @@ function grouped(
     : [{ label: null, matches: sorted }];
 }
 
-const matchKey = (match: Pick<Match, 'table' | 'p1'>) => `${match.table}|${match.p1}`;
+export const matchKey = (match: Pick<Match, 'table' | 'p1'>) => `${match.table}|${match.p1}`;
 
 /**
  * Which group each table is in, held while a mouse is over the tables: a
@@ -256,15 +256,25 @@ export function MatchTable(props: MatchTableProps) {
   // Only the row confirming, and the one it moves from, draw again as it changes.
   const confirmingRow = createSelector(() => (props.confirming ? matchKey(props.confirming) : null));
   const isConfirming = (match: Match) => confirmingRow(matchKey(match));
+  const standing = (match: Match) => shownOutcome(match, props.pod, props.round, props.pending);
   // What stands for each of the round's tables, worked out once a change rather than in every cell.
-  const shown = createMemo(
-    () => new Map(props.round.matches.map(match => [match, shownOutcome(match, props.pod, props.round, props.pending)]))
-  );
-  const shownOf = (match: Match) => shown().get(match) ?? shownOutcome(match, props.pod, props.round, props.pending);
-  const records = createMemo(() => recordsSoFar(props.pod, props.round, match => shownOf(match).outcome));
+  const shown = createMemo(() => new Map(props.round.matches.map(match => [matchKey(match), standing(match)])));
+  const records = createMemo(() => recordsSoFar(props.pod, props.round, match => standing(match).outcome));
+  const shownAt = createSteadyBy(shown, (now, key) => now.get(key));
+  const reads: Reads = {
+    ...createPlayerReads(props),
+    table: props,
+    recordOf: createSteadyBy(records, (now, id) => now.get(id) ?? ''),
+    onReport: createSteady(() => props.onReport),
+    onRecord: createSteady(() => props.onRecord),
+    shownOf: match => shownAt(matchKey(match)) ?? standing(match),
+    isConfirming
+  };
+  const { me, shownOf } = reads;
+  const onRow = createSteady(() => props.onRow);
   const hasDecks = () => Object.keys(props.decks).length > 0;
   const columns = () => 3 + (props.extra || props.status ? 1 : 0);
-  const mine = (match: Match) => props.me != null && (match.p1 === props.me || match.p2 === props.me);
+  const mine = (match: Match) => me() != null && (match.p1 === me() || match.p2 === me());
   return (
     <div
       class='table-wrap tm-matches'
@@ -326,10 +336,10 @@ export function MatchTable(props: MatchTableProps) {
                       classList={{
                         'is-me': mine(match),
                         'is-confirming': isConfirming(match),
-                        'is-openable': Boolean(props.onRow) && match.p2 !== null
+                        'is-openable': Boolean(onRow()) && match.p2 !== null
                       }}
                       onClick={event =>
-                        match.p2 !== null && !(event.target as Element).closest('a') && props.onRow?.(match)
+                        match.p2 !== null && !(event.target as Element).closest('a') && onRow()?.(match)
                       }
                     >
                       <td
@@ -342,25 +352,11 @@ export function MatchTable(props: MatchTableProps) {
                           {extension => <PhoneExtension minutes={extension().seconds / 60} />}
                         </Show>
                       </td>
-                      <SeatCell
-                        {...props}
-                        match={match}
-                        shownOf={shownOf}
-                        isConfirming={isConfirming}
-                        seat={1}
-                        records={records()}
-                      />
-                      <SeatCell
-                        {...props}
-                        match={match}
-                        shownOf={shownOf}
-                        isConfirming={isConfirming}
-                        seat={2}
-                        records={records()}
-                      />
+                      {seatCell(reads, match, 1)}
+                      {seatCell(reads, match, 2)}
                       <Show when={props.extra}>{extra => <td class='tm-extra-col'>{extra()(match)}</td>}</Show>
                       <Show when={props.status && !props.extra}>
-                        <StatusCell {...props} match={match} shownOf={shownOf} isConfirming={isConfirming} />
+                        <StatusCell match={match} round={props.round} outcome={shownOf(match).outcome} />
                       </Show>
                     </tr>
                   )}

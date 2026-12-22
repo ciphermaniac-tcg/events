@@ -744,10 +744,10 @@ describe("what staff see of an open match's reports", () => {
     assert.equal(won?.label, 'Reported');
     assert.equal(won?.problem, false);
     assert.equal(won?.detail, 'Reported: Misty Waterflower wins');
-    assert.deepEqual(won?.tags.get('misty'), { text: 'Won', word: 'Won', title: 'Reported: won', problem: false });
-    assert.equal(won?.tags.has('ash'), false);
-    assert.equal(staffReport([report('ash', 'p2')], match, names)?.tags.get('ash')?.text, 'Lost');
-    assert.equal(staffReport([report('ash', 'tie')], match, names)?.tags.get('ash')?.text, 'Tie');
+    assert.deepEqual(won?.tags.misty, { text: 'Won', word: 'Won', title: 'Reported: won', problem: false });
+    assert.equal(won?.tags.ash, undefined);
+    assert.equal(staffReport([report('ash', 'p2')], match, names)?.tags.ash?.text, 'Lost');
+    assert.equal(staffReport([report('ash', 'tie')], match, names)?.tags.ash?.text, 'Tie');
   });
 
   test('reports that differ read Disputed, with both senders tagged as a problem', () => {
@@ -758,7 +758,7 @@ describe("what staff see of an open match's reports", () => {
       'Reports differ. Ash Ketchum: Ash Ketchum wins; Misty Waterflower: Misty Waterflower wins'
     );
     assert.deepEqual(
-      [...(disputed?.tags.values() ?? [])].map(tag => [tag.text, tag.problem]),
+      Object.values(disputed?.tags ?? {}).map(tag => [tag.text, tag.problem]),
       [
         ['Won', true],
         ['Won', true]
@@ -771,7 +771,7 @@ describe("what staff see of an open match's reports", () => {
     assert.equal(shared?.label, 'One device');
     assert.equal(shared?.problem, true);
     assert.equal(shared?.detail, 'Both reports came from one device. Reported: Ash Ketchum wins');
-    assert.equal(shared?.tags.get('misty')?.text, 'Lost');
+    assert.equal(shared?.tags.misty?.text, 'Lost');
   });
 });
 

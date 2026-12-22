@@ -714,9 +714,11 @@ export function unseated(tournament: Tournament, pod: Pod): string[] {
   return activeIds(tournament, pod).filter(id => !seated.has(id));
 }
 
+const NO_DECKS: Record<string, string> = {};
+
 /** The archetypes to draw beside names: none when the event has them off. */
 export function shownDecks(manage: { decks: Record<string, string>; settings: TournamentSettings }) {
-  return decksEnabled(manage.settings) ? manage.decks : {};
+  return decksEnabled(manage.settings) ? manage.decks : NO_DECKS;
 }
 
 export interface ReportState {

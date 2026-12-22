@@ -57,7 +57,7 @@ export function ResultSheet(props: {
   /** The result that stands, or 'pending' while the table plays. */
   outcome: Outcome;
   /** What the players reported, as staff read it, while the table plays: each seat's own report by player ID. */
-  report: { label: string; detail: string; tags: Map<string, SeatTag> } | null;
+  report: { label: string; detail: string; tags: Record<string, SeatTag> } | null;
   /** A lone report staff can take as it is. */
   lone: Outcome | null;
   onPick: (outcome: Outcome) => void;
@@ -145,7 +145,7 @@ export function ResultSheet(props: {
           <span class='tm-sheet-who'>
             <span class='tm-name'>{name(playerId())}</span>
             {/* Spelled out: the label's tooltip, which says who claimed what, never shows on a touch screen. */}
-            <Show when={props.report?.tags.get(playerId())}>
+            <Show when={props.report?.tags[playerId()]}>
               {tag => (
                 <span class='tm-sheet-report' classList={{ 'is-problem': tag().problem }}>
                   {tag().title}

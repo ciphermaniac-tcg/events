@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { shared } from '../../src/lib/tournament/share.ts';
+import { passesUnderBrowserBuild } from '../__utils__/browserBuild.ts';
 
 const event = () => ({
   version: 4,
@@ -111,4 +112,8 @@ test('a 1500-table round changes only the corrected table and its containers', (
   assert.deepEqual(next, after);
   assert.ok(next.matches.slice(0, 1499).every((match, i) => match === before.matches[i]));
   assert.notEqual(next.matches[1499], before.matches[1499]);
+});
+
+test('a row hears of its own changes and of nothing else, under the browser build of solid-js', () => {
+  passesUnderBrowserBuild('tests/tournament/share.browser.ts');
 });

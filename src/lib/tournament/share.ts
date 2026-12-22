@@ -8,57 +8,79 @@
  * one new row.
  */
 
-type Json = Record<string, unknown>;
+import { type Accessor, createComputed, createSignal, type Signal, untrack } from 'solid-js';
 
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+type Box = Record<string, unknown>;
 
-/** Lists pair up by position: results change a match in place, and new players and rounds join at the end. */
-function sharedList(before: readonly unknown[], after: readonly unknown[]): readonly unknown[] {
-  let items: unknown[] | undefined;
-  for (let i = 0; i < after.length; i += 1) {
-    const item = shared(before[i], after[i]);
-    if (!items && (i >= before.length || item !== before[i])) {
-      items = before.slice(0, i);
-    }
-    items?.push(item);
-  }
-  return items ?? (after.length === before.length ? before : before.slice(0, after.length));
-}
+const isBox = (value: unknown): value is Box => typeof value === 'object' && value !== null;
 
-function setSharedValue(r: Json, key: string, value: unknown): void {
-  if (key === '__proto__') {
-    Object.defineProperty(r, key, { value, enumerable: true, configurable: true, writable: true });
-  } else {
-    r[key] = value;
-  }
-}
-
-/** A changed record keeps `after`'s key order, as the server sent it. */
-function sharedRecord(before: Json, after: Json): Json {
-  const keys = Object.keys(after);
-  const values = keys.map(key => shared(before[key], after[key]));
-  const same =
-    keys.length === Object.keys(before).length &&
-    keys.every((key, i) => Object.hasOwn(before, key) && values[i] === before[key]);
-  if (same) {
-    return before;
-  }
-  const result: Json = {};
-  keys.forEach((key, i) => setSharedValue(result, key, values[i]));
-  return result;
-}
-
-/** `after`, with every part that says what its counterpart in `before` said being that counterpart. */
+/**
+ * `after`, with every part that says what its counterpart in `before` said being that counterpart. Lists pair up by
+ * position: results change a match in place, and new players and rounds join at the end. A changed record keeps
+ * `after`'s key order, as the server sent it.
+ */
 export function shared<T>(before: unknown, after: T): T {
-  if (before === after) {
+  if (before === after || !isBox(before) || !isBox(after) || Array.isArray(before) !== Array.isArray(after)) {
     return after;
   }
-  if (Array.isArray(before) && Array.isArray(after)) {
-    return sharedList(before, after) as T;
+  const entries = Object.entries(after).map(([key, value]) => [key, shared(before[key], value)] as const);
+  if (
+    entries.length === Object.keys(before).length &&
+    entries.every(([key, value]) => Object.hasOwn(before, key) && value === before[key])
+  ) {
+    return before as T;
   }
-  if (isRecord(before) && isRecord(after)) {
-    return sharedRecord(before, after) as T;
-  }
-  return after;
+  return (Array.isArray(after) ? entries.map(entry => entry[1]) : Object.fromEntries(entries)) as T;
+}
+
+// What the rows of a big table read, held still. A memo of the event that comes out the same still has Solid check
+// each effect behind it, 13,000 of them for one result at a 256-player event. A signal written only when its value
+// changes stops that at the table, so a row hears of its own changes and of nothing else.
+
+/** `read`, heard of only when it gives another value. */
+export function createSteady<T>(read: () => T): Accessor<T> {
+  const [held, hold] = createSignal<T>();
+  createComputed(() => hold(read));
+  return held as Accessor<T>;
+}
+
+const equals = (before: unknown, after: unknown) => JSON.stringify(before) === JSON.stringify(after);
+
+/** What `at` finds in `source` for each key asked for, each key heard of only when its own value says something else. */
+export function createSteadyBy<S, T>(source: () => S, at: (source: S, key: string) => T): (key: string) => T {
+  const held = new Map<string, Signal<T>>();
+  createComputed(() => {
+    const now = source();
+    held.forEach(([, hold], key) => hold(() => at(now, key)));
+  });
+  return key => {
+    if (!held.has(key)) {
+      held.set(key, createSignal(at(untrack(source), key), { equals }));
+    }
+    return held.get(key)?.[0]() as T;
+  };
+}
+
+/** What a row of either table reads of a player. */
+export function createPlayerReads(props: {
+  names: Map<string, string>;
+  decks: Record<string, string>;
+  listed?: ReadonlySet<string>;
+  me?: string | null;
+}) {
+  return {
+    me: createSteady(() => props.me),
+    nameOf: createSteadyBy(
+      () => props.names,
+      (names, id) => names.get(id) ?? id
+    ),
+    deckOf: createSteadyBy(
+      () => props.decks,
+      (decks, id): string | undefined => decks[id]
+    ),
+    isListed: createSteadyBy(
+      () => props.listed,
+      (listed, id) => listed?.has(id)
+    )
+  };
 }

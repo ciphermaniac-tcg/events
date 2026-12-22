@@ -11,12 +11,13 @@
  * to everyone; one note says so rather than every row.
  */
 
-import { createMemo, Index, type JSX, Show } from 'solid-js';
+import { createMemo, Index, type JSX, Show, untrack } from 'solid-js';
 import { percentLabel, recordLabel, type Standing } from '../../../shared/tournament/standings';
 import type { Division, Pod, Tournament } from '../../../shared/tournament/types';
-import { divisionHeading, podLabel, podStandings } from '../../lib/tournament/present';
+import { divisionHeading, type DivisionStandings, podLabel, podStandings } from '../../lib/tournament/present';
 import { cutSplit } from './cutSplit';
 import { DeckIcons } from './DeckIcons';
+import { createPlayerReads, createSteady, shared } from '../../lib/tournament/share';
 import { Tiebreaker } from './Tiebreaker';
 import { Icon } from '@ciphermaniac/design/components/Icon';
 import { t } from '../../lib/i18n';
@@ -49,8 +50,14 @@ interface TableProps {
 }
 
 export function StandingsTable(props: TableProps) {
-  const groups = createMemo(() => podStandings(props.tournament, props.pod, props.divisionOf));
-  const hasDecks = createMemo(() => Object.keys(props.decks).length > 0);
+  // A player who stands as they did keeps their row object (see share.ts).
+  const groups = createMemo<DivisionStandings[]>(before =>
+    shared(before, podStandings(props.tournament, props.pod, props.divisionOf))
+  );
+  const { me, nameOf, deckOf, isListed } = createPlayerReads(props);
+  const hasDecks = createSteady(() => Object.keys(props.decks).length > 0);
+  // The same for as long as the table is drawn, so no row keeps watch on it.
+  const tiebreakers = untrack(() => props.tiebreakers);
   const matches = (id: string) =>
     !props.query?.trim() || (props.names.get(id) ?? '').toLowerCase().includes(props.query.trim().toLowerCase());
   const several = () => groups().length > 1;
@@ -66,9 +73,12 @@ export function StandingsTable(props: TableProps) {
       <Index each={groups()}>
         {(group, index) => {
           // Each division its own: the cut it plays to, and whether it has started (see podStandings).
-          const cut = () => group().cut;
+          const cut = createSteady(() => group().cut);
           const cutStarted = () => group().cutStarted;
-          const hidden = (row: Standing) => Boolean(props.hideCutDecks) && cutStarted() && row.place <= cut();
+          /** The last place whose deck is held back, and the place the cut's line goes under; 0 for none. */
+          const hiddenTo = createSteady(() => (props.hideCutDecks && cutStarted() ? cut() : 0));
+          const lineAfter = createSteady(() => (group().rows.length > cut() && !props.query?.trim() ? cut() : 0));
+          const hidden = (row: Standing) => row.place <= hiddenTo();
           const split = () => (props.tiebreakers && !cutStarted() ? cutSplit(group().rows, cut()) : null);
           return (
             <section class='tm-standings' classList={{ 'has-decks': hasDecks() }}>
@@ -127,7 +137,7 @@ export function StandingsTable(props: TableProps) {
                       <Index each={group().rows.filter(row => matches(row.playerId))}>
                         {row => (
                           <>
-                            <tr classList={{ 'is-me': row().playerId === props.me, 'is-in': row().place <= cut() }}>
+                            <tr classList={{ 'is-me': row().playerId === me(), 'is-in': row().place <= cut() }}>
                               <td class='num tm-table-col tm-place'>{row().place}</td>
                               <td>
                                 <button
@@ -135,37 +145,35 @@ export function StandingsTable(props: TableProps) {
                                   class='tm-seat-link'
                                   onClick={() => props.onPlayer?.(row().playerId)}
                                 >
-                                  <DeckIcons label={hidden(row()) ? undefined : props.decks[row().playerId]} />
+                                  <DeckIcons label={hidden(row()) ? undefined : deckOf(row().playerId)} />
                                   <span class='tm-who'>
                                     <span class='tm-who-name'>
-                                      <span class='tm-name'>{props.names.get(row().playerId) ?? row().playerId}</span>
-                                      <Show when={row().playerId === props.me}>
-                                        <span class='tm-flag is-you'>{t('You')}</span>
-                                      </Show>
-                                      <Show when={props.listed?.has(row().playerId)}>
+                                      <span class='tm-name'>{nameOf(row().playerId)}</span>
+                                      {row().playerId === me() ? <span class='tm-flag is-you'>{t('You')}</span> : null}
+                                      {isListed(row().playerId) ? (
                                         <span class='tm-list-mark'>
                                           <Icon name='list' label={t('Decklist')} />
                                         </span>
-                                      </Show>
+                                      ) : null}
                                       {/* Beside the name while it fits, and under it when it does not. */}
-                                      <Show when={row().dropped}>
-                                        <span class='tm-flag'>{t('Dropped')}</span>
-                                      </Show>
+                                      {row().dropped ? <span class='tm-flag'>{t('Dropped')}</span> : null}
                                     </span>
-                                    <Show when={hasDecks() && !hidden(row())}>
-                                      <span class='tm-who-sub'>{props.decks[row().playerId] ?? t('No deck')}</span>
-                                    </Show>
+                                    {hasDecks() && !hidden(row()) ? (
+                                      <span class='tm-who-sub'>{deckOf(row().playerId) ?? t('No deck')}</span>
+                                    ) : null}
                                   </span>
                                 </button>
                               </td>
                               <td class='num'>{recordLabel(row().record)}</td>
                               <td class='num tm-points'>{row().points}</td>
-                              <Show when={props.tiebreakers}>
-                                <td class='num muted-cell tm-wide-col'>{percentLabel(row().owp)}</td>
-                                <td class='num muted-cell tm-wide-col'>{percentLabel(row().oowp)}</td>
-                              </Show>
+                              {tiebreakers && (
+                                <>
+                                  <td class='num muted-cell tm-wide-col'>{percentLabel(row().owp)}</td>
+                                  <td class='num muted-cell tm-wide-col'>{percentLabel(row().oowp)}</td>
+                                </>
+                              )}
                             </tr>
-                            <Show when={row().place === cut() && group().rows.length > cut() && !props.query?.trim()}>
+                            <Show when={row().place === lineAfter()}>
                               <tr class='tm-cut-line'>
                                 {/* The tiebreakers' two columns get a cell of their own, hidden with them on a
                                     phone: spanned by this one, they kept their width in a fixed table and
@@ -174,9 +182,7 @@ export function StandingsTable(props: TableProps) {
                                   <span class='tm-cut-top'>{t('Top {n}', { n: cut() })}</span>
                                   <Show when={split()}>{text => <span class='muted'>{text()}</span>}</Show>
                                 </td>
-                                <Show when={props.tiebreakers}>
-                                  <td class='tm-wide-col' colSpan={2} />
-                                </Show>
+                                {tiebreakers && <td class='tm-wide-col' colSpan={2} />}
                               </tr>
                             </Show>
                           </>

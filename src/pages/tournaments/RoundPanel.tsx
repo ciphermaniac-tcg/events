@@ -32,7 +32,8 @@ import {
   onCleanup,
   onMount,
   Show,
-  Suspense
+  Suspense,
+  untrack
 } from 'solid-js';
 import { lazyPanel } from './lazyPanel';
 import { warmChunks } from '../../lib/preloadRecovery';
@@ -68,7 +69,8 @@ import { ExtensionClock } from './ExtensionClock';
 import type { ExtensionSelection } from './TimeExtensionDialog';
 import type { PenaltySelection } from './PenaltyDialog';
 import { RoundPicker, RoundStepper } from './RoundStepper';
-import { MatchTable } from './MatchTable';
+import { matchKey, MatchTable } from './MatchTable';
+import { createSteady, createSteadyBy } from '../../lib/tournament/share';
 import { ChampionLine, ClockControls, DeleteRound, RepairControl } from './RoundControls';
 import { createResultEntry, type ResultEntry } from './resultEntry';
 import { type CorrectableCell, CorrectableResult, createRoundCorrections } from './Corrections';
@@ -97,10 +99,8 @@ interface ResultProps {
   takesResults: boolean;
   pod: Pod;
   round: Round;
-  /** The result that stands for the match, TOM's or one entered on the site (see shownOutcome). */
-  shown: Shown;
-  /** What the players reported for the match while it is open (see tableState). */
-  reports: readonly PlayerReport[];
+  /** What stands for the match, and what its players reported while it is open (see createTables). */
+  row: TableState;
   /** The result sent for the match and not answered yet. */
   sent: Outcome | undefined;
   /** The result the server did not take, held in the row until it is retried or discarded. */
@@ -127,7 +127,7 @@ interface ResultProps {
 }
 
 /** What the row shows standing for the match: the result on its way, or the one that stands. */
-const standing = (row: ResultProps): Outcome => row.sent ?? row.shown.outcome;
+const standing = (row: ResultProps): Outcome => row.sent ?? row.row.shown.outcome;
 
 /** The confirm button's word: Clear, Change for a result that stands, or Record. */
 function confirmWord(from: Outcome, to: Outcome): string {
@@ -223,8 +223,11 @@ const loneReport = (reports: readonly PlayerReport[]): Outcome | null =>
 type Shown = ReturnType<typeof shownOutcome>;
 
 interface TableState {
+  /** The result that stands for the match, TOM's or one entered on the site (see shownOutcome). */
   shown: Shown;
+  /** What the players reported for the match while it is open. */
   reports: readonly PlayerReport[];
+  /** Those reports as staff read them. */
   staff: ReturnType<typeof staffReport>;
 }
 
@@ -246,11 +249,11 @@ function reportsByTable(reports: readonly PlayerReport[], pod: Pod, round: Round
  */
 function StandingResult(props: ResultProps) {
   // A result on its way shows as sent, so the row does not read Open for as long as the answer takes.
-  const shown = () => (props.sent ? { outcome: props.sent, unconfirmed: false } : props.shown);
+  const shown = () => (props.sent ? { outcome: props.sent, unconfirmed: false } : props.row.shown);
   const open = () => shown().outcome === 'pending';
   /** Tie and Double loss: results a Swiss table takes, where results are entered here. */
   const even = () => props.takesResults && props.round.kind !== 'elimination';
-  const report = createMemo(() => staffReport(props.reports, props.match, props.names));
+  const report = () => props.row.staff;
   return (
     <div class='tm-result' data-table={props.match.table}>
       <span
@@ -284,33 +287,36 @@ function StandingResult(props: ResultProps) {
           <Icon name='chevron-right' />
         </button>
       </Show>
-      <Show when={props.takesResults}>
-        <ResultSlot {...props} open={open()} />
+      {/* Where the row opens the table's sheet, the sheet has these. */}
+      <Show when={!props.onOpen}>
+        <Show when={props.takesResults}>
+          <ResultSlot {...props} open={open()} />
+        </Show>
+        <span class='tm-result-acts' classList={{ 'is-locked': props.locked }}>
+          <OptionsMenu name={t('table {table}', { table: props.match.table })} busy={props.locked} closeOnSelect>
+            <SeatResets {...props.menu} match={props.match} />
+            <Show when={even()}>
+              <button type='button' class='tm-menu-item' onClick={() => props.onReport('tie')}>
+                {t('Tie')}
+              </button>
+              <button type='button' class='tm-menu-item' onClick={() => props.onReport('double-loss')}>
+                {t('Double loss')}
+              </button>
+            </Show>
+            <Show when={props.onTimeExtension}>
+              <button type='button' class='tm-menu-item' onClick={() => props.onTimeExtension?.()}>
+                {t('Time extension')}…
+              </button>
+            </Show>
+            <Show when={props.onPenalty}>
+              <button type='button' class='tm-menu-item' onClick={() => props.onPenalty?.()}>
+                {t('Penalty')}…
+              </button>
+            </Show>
+            <StreamLink {...props.menu} pod={props.pod} table={props.match.table} />
+          </OptionsMenu>
+        </span>
       </Show>
-      <span class='tm-result-acts' classList={{ 'is-locked': props.locked || Boolean(props.onOpen) }}>
-        <OptionsMenu name={t('table {table}', { table: props.match.table })} busy={props.locked} closeOnSelect>
-          <SeatResets {...props.menu} match={props.match} />
-          <Show when={even()}>
-            <button type='button' class='tm-menu-item' onClick={() => props.onReport('tie')}>
-              {t('Tie')}
-            </button>
-            <button type='button' class='tm-menu-item' onClick={() => props.onReport('double-loss')}>
-              {t('Double loss')}
-            </button>
-          </Show>
-          <Show when={props.onTimeExtension}>
-            <button type='button' class='tm-menu-item' onClick={() => props.onTimeExtension?.()}>
-              {t('Time extension')}…
-            </button>
-          </Show>
-          <Show when={props.onPenalty}>
-            <button type='button' class='tm-menu-item' onClick={() => props.onPenalty?.()}>
-              {t('Penalty')}…
-            </button>
-          </Show>
-          <StreamLink {...props.menu} pod={props.pod} table={props.match.table} />
-        </OptionsMenu>
-      </span>
     </div>
   );
 }
@@ -318,7 +324,7 @@ function StandingResult(props: ResultProps) {
 /** The row's last control: Clear once a result stands, or Accept while one report waits. */
 function ResultSlot(props: ResultProps & { open: boolean }) {
   return (
-    <span class='tm-result-slot' classList={{ 'is-locked': props.locked || Boolean(props.onOpen) }}>
+    <span class='tm-result-slot' classList={{ 'is-locked': props.locked }}>
       <Show
         when={props.open}
         fallback={
@@ -327,7 +333,7 @@ function ResultSlot(props: ResultProps & { open: boolean }) {
           </button>
         }
       >
-        <Show when={loneReport(props.reports)}>
+        <Show when={loneReport(props.row.reports)}>
           {outcome => (
             <button type='button' class='btn tm-small tm-accept' onClick={() => props.onAccept(outcome())}>
               {t('Accept')}
@@ -781,9 +787,14 @@ function createTables(
   }
   const tables = createMemo(() => {
     const r = round();
-    return new Map((r?.matches ?? []).map(match => [match, tableState(match, r as Round)]));
+    return new Map((r?.matches ?? []).map(match => [matchKey(match), tableState(match, r as Round)]));
   });
-  return (match: Match) => tables().get(match) ?? tableState(match, round() as Round);
+  const held = createSteadyBy(tables, (now, key) => now.get(key));
+  return {
+    tableOf: (match: Match) => tables().get(matchKey(match)) ?? tableState(match, round() as Round),
+    /** The same for a table's own row, which hears of it only when it would read differently. */
+    rowOf: (match: Match) => held(matchKey(match)) ?? tableState(match, round() as Round)
+  };
 }
 
 /**
@@ -868,10 +879,8 @@ function createOnlineRetry(state: () => ManageState, entry: ResultEntry) {
 }
 
 export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod; locked?: boolean }) {
-  const tom = () => props.manage.mode === 'tom';
+  const tom = createSteady(() => props.manage.mode === 'tom');
   const ended = () => props.manage.settings.finished;
-  /** Nothing can be entered: a watching Admin, a TOM file to reconnect, an event that has ended, or a round past (see PastNote). */
-  const locked = () => props.locked === true || ended() || !isLatest();
   const latest = () => latestRound(props.pod);
   const [picked, setPicked] = createSignal<number | null>(null);
   const [asking, setAsking] = createSignal<Asking | null>(null);
@@ -894,7 +903,9 @@ export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod
   const waiting = createMemo(() =>
     tom() || ended() || latest()?.kind !== 'swiss' ? [] : unseated(props.manage.tournament, props.pod)
   );
-  const isLatest = () => round()?.number === latest()?.number;
+  const isLatest = createSteady(() => round()?.number === latest()?.number);
+  /** Nothing can be entered: a watching Admin, a TOM file to reconnect, an event that has ended, or a round past (see PastNote). */
+  const locked = createSteady(() => props.locked === true || ended() || !isLatest());
   const pastLabel = () => {
     const r = round();
     return r && !isLatest() ? roundLabel(r, props.pod) : null;
@@ -916,10 +927,10 @@ export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod
   // Only the table asked about, and the one asked before it, draw again as the question moves.
   const askingAt = createSelector(() => {
     const choice = asking();
-    return choice ? `${choice.table}|${choice.p1}` : null;
+    return choice ? matchKey(choice) : null;
   });
-  const isAsking = (match: Match) => askingAt(`${match.table}|${match.p1}`);
-  const tableOf = createTables(props, round, names);
+  const isAsking = (match: Match) => askingAt(matchKey(match));
+  const { tableOf, rowOf } = createTables(props, round, names);
   const isOpen = (match: Match) => tableOf(match).shown.outcome === 'pending';
   const counts = createMemo(() => roundCounts(round(), isOpen));
   const plain = createPlain(
@@ -1017,8 +1028,8 @@ export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod
                 onRow={opens() ? openSheet : undefined}
                 inProgress={openOnly() ? undefined : isOpen}
                 confirming={asking()}
-                sent={match => entry.sentFor(r(), match) ?? entry.failedFor(r(), match)}
-                tag={(match, id) => tableOf(match).staff?.tags.get(id) ?? null}
+                sent={match => entry.sentFor(untrack(r), match) ?? entry.failedFor(untrack(r), match)}
+                tag={(match, id) => rowOf(match).staff?.tags[id] ?? null}
                 extra={match => (
                   <Result
                     locked={locked()}
@@ -1026,11 +1037,11 @@ export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod
                     match={match}
                     pod={props.pod}
                     round={r()}
-                    shown={tableOf(match).shown}
-                    reports={tableOf(match).reports}
-                    sent={entry.sentFor(r(), match)}
-                    failed={entry.failedFor(r(), match)}
-                    conflict={entry.conflictFor(r(), match)}
+                    row={rowOf(match)}
+                    // A match keeps its round's number, all these read of it, so a result elsewhere asks nothing here.
+                    sent={entry.sentFor(untrack(r), match)}
+                    failed={entry.failedFor(untrack(r), match)}
+                    conflict={entry.conflictFor(untrack(r), match)}
                     onRetry={() => void entry.retry(r(), match)}
                     onDiscard={() => entry.discard(r(), match)}
                     names={names()}
@@ -1041,7 +1052,7 @@ export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod
                     onOpen={opens() ? () => openSheet(match) : undefined}
                     onTimeExtension={canExtend(match) ? () => dialogs.extend(match, r()) : undefined}
                     onPenalty={dialogs.penalty(match, r())}
-                    past={fixes.cell(match, r())}
+                    past={isLatest() ? null : fixes.cell(match, r())}
                     menu={props}
                     onKeep={() => {
                       setAsking(null);
