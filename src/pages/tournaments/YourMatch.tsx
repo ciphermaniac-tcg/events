@@ -820,7 +820,7 @@ function WhoLine(props: Props & { me: string; division: string; record: string |
               question={t('Unlink from your account?')}
               confirmLabel={t('Unlink')}
               danger
-              onConfirm={() => void unlink()}
+              onConfirm={() => unlink()}
             />
           </Match>
         </Switch>
