@@ -70,9 +70,15 @@ test('bundles and fonts retain an unambiguous year-long policy', () => {
   }
 });
 
-test('a missing bundle is a 404, not the app shell under a year-long policy', () => {
-  assert.ok(existsSync(new URL('../../static/assets/404.html', import.meta.url)));
+test('no path the app shell can answer keeps a year-long copy or loses a policy', () => {
+  // Pages answers a missing file with the nearest 404.html above it, or else the shell.
   assert.ok(!existsSync(new URL('../../static/404.html', import.meta.url)));
+  for (const { path, directives } of parseRules(headers)) {
+    if (directives.some(directive => directive.startsWith('!') || directive.includes('immutable'))) {
+      const [, folder] = /^\/([\w-]+)\//.exec(path) ?? [];
+      assert.ok(folder && existsSync(new URL(`../../static/${folder}/404.html`, import.meta.url)), path);
+    }
+  }
 });
 
 test('matching Pages rules merge values unless explicitly detached', () => {
