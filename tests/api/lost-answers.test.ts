@@ -1,14 +1,15 @@
 /**
  * A player's writes over a bad signal: ones that arrive late, or land with
  * their answer lost and are sent again. What must hold: a report counts only
- * for the pairing its page showed, and sending one again changes nothing.
+ * for the pairing its page showed, sending one again changes nothing, and one
+ * sent before the player's last word never undoes it.
  */
 
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
 
 import * as report from '../../functions/api/tournaments/[code]/report.ts';
-import { REPORT_WINDOW_MS } from '../../shared/tournament/reports.ts';
+import { type PlayerReport, REPORT_WINDOW_MS } from '../../shared/tournament/reports.ts';
 import { apiSuite, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import type { Match } from '../../shared/tournament/types.ts';
@@ -92,4 +93,64 @@ test('taking back a report twice writes once', async () => {
   const again = await phone.says({ withdraw: true });
   assert.deepEqual([again.status, again.json.view.reports], [200, []]);
   assert.equal((await view(code)).version, taken.json.view.version);
+});
+
+/** A round where players report, and what each phone sends for a tap: what its page shows then goes with it. */
+async function tapping() {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-18T17:00:00Z') });
+  const { code, first, phoneOf } = await reportingRound();
+  const phones = [await phoneOf(first.p1), await phoneOf(first.p2 as string)] as const;
+  const tapOf = (me: number) => async (body: object) => {
+    const { version, reports } = await view(code);
+    const own = reports.find((report: PlayerReport) => report.by === phones[me]!.key);
+    const opponent = phones[1 - me]!.key;
+    const match = { pod: 'masters', round: 1, table: first.table, opponent, reported: own?.at ?? 0, version };
+    return () => phones[me]!.says({ ...body, match });
+  };
+  /** A copy that lands late: refused, with the event left as it was. */
+  const late = async (send: Awaited<ReturnType<ReturnType<typeof tapOf>>>) => {
+    const before = await view(code);
+    const answer = await send();
+    assert.equal(answer.status, 409, JSON.stringify(answer.json));
+    assert.match(answer.json.error, /match has changed/);
+    assert.deepEqual(await view(code), before);
+  };
+  const outcomes = async () => {
+    const { reports, tournament } = await view(code);
+    return [reports.map((report: PlayerReport) => report.outcome), tournament.pods[0].rounds[0].matches[0].outcome];
+  };
+  return { tap: tapOf(0), opponentTaps: tapOf(1), late, outcomes };
+}
+
+test('what a player sent before their last word never undoes it', async () => {
+  const { tap, late, outcomes } = await tapping();
+  const win = await tap({ result: 'win' });
+  assert.equal((await win()).status, 200);
+  const takeBackWin = await tap({ withdraw: true });
+  // Changed within the same millisecond: the two reports carry one time.
+  const loss = await tap({ result: 'loss' });
+  assert.equal((await loss()).status, 200);
+  await late(takeBackWin);
+  await late(win);
+  assert.equal((await loss()).status, 200, 'the last word, sent again');
+  assert.deepEqual(await outcomes(), [['p2'], 'pending']);
+  mock.timers.tick(1000);
+  // A tie that never landed, then the loss taken back: no report stands, nor is one filed since.
+  const tie = await tap({ result: 'tie' });
+  assert.equal((await (await tap({ withdraw: true }))()).status, 200);
+  await late(tie);
+  assert.deepEqual(await outcomes(), [[], 'pending']);
+});
+
+test('a report taken back stays taken back when a late copy of it would agree with the opponent’s', async () => {
+  const { tap, opponentTaps, late, outcomes } = await tapping();
+  const win = await tap({ result: 'win' });
+  assert.equal((await win()).status, 200);
+  assert.equal((await (await tap({ withdraw: true }))()).status, 200);
+  await late(win);
+  assert.equal((await (await opponentTaps({ result: 'loss' }))()).status, 200);
+  await late(win);
+  assert.deepEqual(await outcomes(), [['p1'], 'pending'], 'only the opponent has reported, and nothing is settled');
+  assert.equal((await (await tap({ result: 'win' }))()).status, 200, 'reporting it again is theirs to do');
+  assert.deepEqual((await outcomes())[1], 'p1');
 });

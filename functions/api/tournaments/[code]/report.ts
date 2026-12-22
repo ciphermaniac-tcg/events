@@ -58,10 +58,21 @@ import {
   seatHeld,
   type SeatRead
 } from '../../../lib/tournaments/reporters.js';
-import { reportEvidence, reportEvidenceQuery } from '../../../lib/tournaments/reportHistory.js';
+import {
+  filersSince,
+  filersSinceQuery,
+  reportEvidence,
+  reportEvidenceQuery
+} from '../../../lib/tournaments/reportHistory.js';
 import { playerRequestChanges } from '../../../lib/tournaments/requests.js';
 import { admission, admitTry, clearFailures, LOCKED_OUT } from '../../../lib/tournaments/attempts.js';
-import { type Changes, type Held, mutateHeld, type TournamentRow } from '../../../lib/tournaments/store.js';
+import {
+  type Changes,
+  type Held,
+  mutateHeld,
+  type Refused,
+  type TournamentRow
+} from '../../../lib/tournaments/store.js';
 import type { D1Statement } from '../../../lib/types.js';
 import { msg } from '../../../../shared/i18n.js';
 
@@ -80,14 +91,31 @@ function claimOf(body: Body): PlayerClaim {
 
 const NOT_REPORTER = msg('Someone else is already reporting for this player. Ask staff if that’s wrong.');
 
-/** The match the player's page showed them; a page from before it named the opponent leaves them out. */
-type Shown = ShownMatch & { opponent?: string | undefined };
+/**
+ * What the player's page showed them: the match, when their report that stood
+ * there was filed, 0 for none, and the event's version. A page from before it
+ * named the opponent, or what it showed, leaves them out.
+ */
+type Shown = ShownMatch & {
+  opponent?: string | undefined;
+  reported?: number | undefined;
+  version?: number | undefined;
+};
+
+const count = (value: unknown) => (typeof value === 'number' ? value : undefined);
 
 function shownOf(value: unknown): Shown | undefined {
   const shown = typeof value === 'object' && value ? (value as Record<string, unknown>) : {};
   const { pod, round, table } = shown;
   return typeof pod === 'string' && typeof round === 'number' && typeof table === 'number'
-    ? { pod: pod as PodCategory, round, table, opponent: text(shown.opponent) }
+    ? {
+        pod: pod as PodCategory,
+        round,
+        table,
+        opponent: text(shown.opponent),
+        reported: count(shown.reported),
+        version: count(shown.version)
+      }
     : undefined;
 }
 
@@ -96,6 +124,8 @@ interface Filing {
   /** Null takes back the player's report (see withdrawReport). */
   result: PlayerResult | null;
   shown: Shown | undefined;
+  /** Whether they have filed a report since the version their page showed, whatever became of it. */
+  filedSince: boolean;
   device: string;
   account: string | null;
   claimedAt: number;
@@ -151,20 +181,37 @@ function settledAsSaid(row: TournamentRow, { claim, result, shown }: Filing): bo
 const standsAlready = (reports: readonly PlayerReport[], { by, device, outcome, ...match }: PlayerReport): boolean =>
   reports.some(own => own.by === by && own.device === device && own.outcome === outcome && sameMatch(own, match));
 
+/**
+ * Whether the player has reported, changed or taken back since what their page
+ * showed: what they sent from it, late or sent again, is not their last word.
+ * The report standing tells most of it; one filed and taken back since leaves
+ * none, as none may have stood before, and only its record tells.
+ */
+function movedOn(own: PlayerReport | undefined, { shown, filedSince }: Filing): boolean {
+  return filedSince || (shown?.reported !== undefined && shown.reported !== (own?.at ?? 0));
+}
+
+/** A 409, so the page reads the event again: one too far behind to report from catches up. */
+const MOVED_ON = { error: msg('That match has changed. Look again.'), status: 409 };
+
 /** The player's report taken back, while it can still change. */
-function withdrawnChanges(row: TournamentRow, filing: Filing): Changes | string {
+function withdrawnChanges(row: TournamentRow, filing: Filing): Changes | string | Refused {
   const filed = filedMatch(row, filing);
   if (typeof filed === 'string') {
     return filed;
   }
   const { pod, round, match } = filed.open;
   const key = { pod: pod.category, round: round.number, table: match.table, p1: match.p1, p2: match.p2 };
-  const reports = withdrawReport(row.reports, { ...key, by: filed.id }, Date.now());
-  if (typeof reports === 'string') {
-    return reports;
-  }
+  const own = row.reports.find(report => report.by === filed.id && sameMatch(report, key));
   // Taken back already: again, it changes nothing.
-  return reports.length === row.reports.length ? {} : { reports };
+  if (!own) {
+    return {};
+  }
+  if (movedOn(own, filing)) {
+    return MOVED_ON;
+  }
+  const reports = withdrawReport(row.reports, own, Date.now());
+  return typeof reports === 'string' ? reports : { reports };
 }
 
 /** Why players cannot report here, or null when they can. */
@@ -198,7 +245,7 @@ function agreedResult(row: TournamentRow, report: PlayerReport, reports: readonl
 }
 
 /** A report, rechecked against the event on each mutation attempt: waiting for staff, or settling an agreed match. */
-function reportChanges(row: TournamentRow, filing: Filing): Changes | string {
+function reportChanges(row: TournamentRow, filing: Filing): Changes | string | Refused {
   const closed = closedToReports(row.settings);
   if (closed) {
     return closed;
@@ -210,9 +257,16 @@ function reportChanges(row: TournamentRow, filing: Filing): Changes | string {
   if (typeof report === 'string' ? settledAsSaid(row, filing) : standsAlready(row.reports, report)) {
     return {};
   }
-  const reports = typeof report === 'string' ? report : fileReport(row.reports, report);
-  return typeof reports === 'string' || typeof report === 'string'
-    ? String(reports)
+  if (typeof report === 'string') {
+    return report;
+  }
+  const own = row.reports.find(other => other.by === report.by && sameMatch(other, report));
+  if (movedOn(own, filing)) {
+    return MOVED_ON;
+  }
+  const reports = fileReport(row.reports, report);
+  return typeof reports === 'string'
+    ? reports
     : {
         reports,
         reportEvidence: { report, account: filing.account, claimedAt: filing.claimedAt },
@@ -242,7 +296,14 @@ async function reachable(context: Context<'code'>): Promise<{ access: Access; bo
   }
   const body: Body = (await readJsonObject(context.request, 1024)) ?? {};
   const popId = claimOf(body).popId?.trim();
-  const access = await open(context, popId ? { along: (db, code) => [readAlong(db, code, popId)] } : {});
+  const version = shownOf(body.match)?.version;
+  // What the player filed since their page's version goes last (see report).
+  const access = await open(context, {
+    along: (db, code) => [
+      ...(popId ? [readAlong(db, code, popId)] : []),
+      ...(version === undefined ? [] : [filersSinceQuery(db, code, version)])
+    ]
+  });
   return access instanceof Response ? access : { access, body };
 }
 
@@ -315,6 +376,7 @@ const answer = (row: TournamentRow, id: string, claim: Claim) =>
 
 /** Files the report, from the device that reports for the player, and publishes what it changed. */
 async function report(context: Context<'code'>, access: Access, body: Body, who: Found & { claim: PlayerClaim }) {
+  const shown = shownOf(body.match);
   // { withdraw: true } takes the report back, as pressing its answer again does.
   const result = body.withdraw === true ? null : (body.result as PlayerResult);
   if (result !== null && !PLAYER_RESULTS.includes(result)) {
@@ -328,7 +390,8 @@ async function report(context: Context<'code'>, access: Access, body: Body, who:
   const filing = {
     claim: who.claim,
     result,
-    shown: shownOf(body.match),
+    shown,
+    filedSince: shown?.version !== undefined && filersSince(access.along.at(-1)).includes(who.id),
     device: standing.device ?? '',
     account: standing.account,
     claimedAt: standing.claimedAt

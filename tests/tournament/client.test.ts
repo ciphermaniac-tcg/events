@@ -310,7 +310,7 @@ test('every call goes to its endpoint with its body', async () => {
 test('a player identifies and reports through one endpoint, carrying no clock since nothing settles there', async () => {
   answer(200, { key: '4' });
   await identifyPlayer('ABC', { lastName: 'Oak' });
-  const match = { pod: 'masters' as const, round: 2, table: 5, opponent: '7' };
+  const match = { pod: 'masters' as const, round: 2, table: 5, opponent: '7', reported: 0, version: 1 };
   await reportAsPlayer('ABC', { popId: '12' }, { result: 'win', match }, 'seat-token');
   assert.deepEqual(
     sent.map(s => `${s.method} ${s.url}`),

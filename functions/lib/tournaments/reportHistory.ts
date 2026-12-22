@@ -33,6 +33,14 @@ export function reportEvidenceWrites(
   ];
 }
 
+/** Whose reports were filed after the event stood at `version`: a few rows, by the table's own key. */
+export const filersSinceQuery = (db: D1Like, code: string, version: number): D1Statement =>
+  db.prepare('SELECT player_id FROM report_history WHERE code = ? AND version > ?').bind(code, version);
+
+/** What `filersSinceQuery` read, as the players' IDs. */
+export const filersSince = (read: { results?: unknown[] } | undefined): string[] =>
+  rows<{ player_id: string }>(read).map(row => row.player_id);
+
 /** Staff-only history, including each prior version of a player's report (see `reportEvidence`). */
 export function reportEvidenceQuery(db: D1Like, code: string, guard?: Guard): D1Statement {
   const key = keyHeldTo(code, guard);

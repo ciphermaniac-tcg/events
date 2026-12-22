@@ -33,7 +33,7 @@ import {
 import { createMedia } from '../../lib/media';
 import { lazyPanel } from './lazyPanel';
 import type { PlayerClaim } from '../../../shared/tournament/identify';
-import { type PlayerResult, REPORT_WINDOW_MS } from '../../../shared/tournament/reports';
+import { type PlayerResult, REPORT_WINDOW_MS, reportsFor } from '../../../shared/tournament/reports';
 import { isBye, matchPoints, recordLabel, sideResult } from '../../../shared/tournament/standings';
 import { hasStarted, podOf, withSwiss } from '../../../shared/tournament/rounds';
 import type { Pod, Round, Match as TableMatch } from '../../../shared/tournament/types';
@@ -246,21 +246,33 @@ function createReport(props: Props & { me: string }, found: () => Found | null) 
       ? reportState(f, { pending: props.view.pending, reports: props.view.reports ?? [] }, props.me, now())
       : null;
   };
+  /** The match and the report of it that the page shows, as a report names them. */
+  const shown = () => {
+    const f = found();
+    const opponent = f && opponentOf(f.match, props.me);
+    if (!opponent) {
+      return null;
+    }
+    const pod = f.pod.category;
+    const round = f.round.number;
+    const own = reportsFor(props.view.reports ?? [], pod, round, f.match).find(report => report.by === props.me);
+    return { pod, round, table: f.match.table, opponent, reported: own?.at ?? 0 };
+  };
 
   /** Sends the answer, or with null takes the report back, which starts its window to change again. */
   async function send(result: PlayerResult | null) {
     const { claim } = props;
-    const shown = found();
-    const opponent = shown && opponentOf(shown.match, props.me);
-    if (!claim || !opponent) {
+    const { code, version } = props.view;
+    const seen = shown();
+    if (!claim || !seen) {
       return;
     }
-    const match = { pod: shown.pod.category, round: shown.round.number, table: shown.match.table, opponent };
+    const match = { ...seen, version };
     setSending(result ?? 'none');
     setError(null);
     try {
       const body = result ? { result, match } : { withdraw: true as const, match };
-      props.onView((await reportAsPlayer(props.view.code, claim, body, props.reportToken)).view);
+      props.onView((await reportAsPlayer(code, claim, body, props.reportToken)).view);
     } catch (err) {
       setError(errorText(err));
       // Not theirs to report (released, or linked elsewhere since), or the event moved on.
