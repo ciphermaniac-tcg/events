@@ -303,3 +303,27 @@ test('a stylesheet that failed before the app ran does not hold it back', async 
   release();
   await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(4);
 });
+
+for (const { link, late } of [
+  { link: 'quick', late: false },
+  { link: 'slow', late: true }
+]) {
+  test(`on a ${link} connection the font ${late ? 'waits for' : 'comes beside'} the shared code`, async ({ page }) => {
+    await mockEvent(page);
+    const asked = requests(page);
+    if (late) {
+      await page.route(`**/t/${CODE}`, async route => {
+        await page.waitForTimeout(1600);
+        await route.continue();
+      });
+    }
+    const release = await openHeld(page, `/t/${CODE}`);
+    await expect(page.locator('main .skeleton').first()).toBeVisible();
+    const fonts = () => asked.filter(url => url.endsWith('.woff2')).length;
+    await expect.poll(() => asked.some(url => url.endsWith('/api/me'))).toBe(true);
+    await page.waitForTimeout(200);
+    expect(fonts()).toBe(late ? 0 : 1);
+    release();
+    await expect.poll(fonts).toBe(1);
+  });
+}

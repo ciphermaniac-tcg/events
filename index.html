@@ -10,12 +10,6 @@
 
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
 
-  <!-- Inter is self-hosted (see src/styles/fonts.css): one variable file draws every
-       weight, so preloading it brings the headings and the body text together. Low priority: text
-       paints in the matched fallback meanwhile, and ahead of the code it held a slow connection's
-       first page back by its whole 60 KB. -->
-  <link rel="preload" fetchpriority="low" as="font" type="font/woff2" href="/fonts/inter-latin.woff2" crossorigin>
-
   <!-- An event link asks for its published copy now, beside the app's code rather than after it. The
        read gives up when no answer has started 5 s after asking (a stalled host), or when the whole answer
        is not in 15 s after asking, the limit the app's own reads keep. The body is read here, so a page
@@ -55,20 +49,27 @@
   <!-- The page's own code, beside the shell's rather than a round trip after it, and the stylesheet, which
        asked for from a script doesn't hold the first paint; main.tsx waits for it before the app draws. The
        build fills in the files (vite.config.ts), which leaves the script, and so its hash in _headers, the
-       same in every build. A chunk that fails here is asked for again when the page imports it. -->
+       same in every build. A chunk that fails here is asked for again when the page imports it.
+       Then Inter (src/styles/fonts.css), one file for every weight. Text paints in its matched fallback
+       meanwhile. When this page took over 1.5 s to arrive, the font waits for the shared code to run: even at
+       low priority, its 47 KB were on their way before the code was asked for. -->
   <script data-css="%STYLESHEET%" data-home="%FILES_home%" data-t="%FILES_t%" data-host="%FILES_host%">
     (function (page, files) {
-      var own = page ? files[page[1] || 'home'] : '';
-      ((files.css + ' ' + own).match(/\S+/g) || []).forEach(function (file) {
+      function ask(rel, file, as) {
         var link = document.createElement('link');
-        var style = /css$/.test(file);
-        link.rel = file === files.css ? 'stylesheet' : style ? 'preload' : 'modulepreload';
-        if (style) { link.as = 'style'; }
-        if (file === files.css) { link.onerror = function () { link.dataset.failed = ''; }; }
+        link.rel = rel;
+        if (as) { link.as = as; }
+        if (as === 'font') { link.fetchPriority = 'low'; }
         link.crossOrigin = '';
         link.href = '/' + file;
-        document.head.appendChild(link);
+        return document.head.appendChild(link);
+      }
+      function font() { ask('preload', 'fonts/inter-latin.woff2', 'font'); }
+      if (files.css) { ask('stylesheet', files.css).onerror = function () { this.dataset.failed = ''; }; }
+      ((page && files[page[1] || 'home'] || '').match(/\S+/g) || []).forEach(function (file) {
+        if (/css$/.test(file)) { ask('preload', file, 'style'); } else { ask('modulepreload', file); }
       });
+      if (performance.now() < 1500) { font(); } else { addEventListener('DOMContentLoaded', font); }
     })(/^\/(?:(t|host)\/\w|$)/.exec(location.pathname), document.currentScript.dataset);
   </script>
 </head>
