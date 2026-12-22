@@ -493,14 +493,15 @@ export const identifyPlayer = (code: string, claim: PlayerClaim, reportToken?: s
 /**
  * A player reports the match their page shows, or takes their report back
  * ({ withdraw: true }), with the token of the device that reports for them.
- * Refused when they have reported or taken one back since what `match` says the page showed.
+ * `tap` is when they tapped, the same on every copy: a copy that arrives after a later tap's is refused.
  */
 export const reportAsPlayer = (
   code: string,
   claim: PlayerClaim,
   report: ({ result: PlayerResult } | { withdraw: true }) & {
-    /** What the page showed: `reported`, when the player's own report was filed, 0 for none, and the event's `version`. */
-    match: ShownMatch & { opponent: string; reported: number; version: number };
+    /** What the page showed, and the event's `version`. */
+    match: ShownMatch & { opponent: string; version: number };
+    tap: number;
   },
   reportToken: string | null
 ) => asPlayer(code, claim, report, reportToken);

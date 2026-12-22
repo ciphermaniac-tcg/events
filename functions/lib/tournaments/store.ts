@@ -36,7 +36,7 @@ import type { D1Like, D1Statement } from '../types.js';
 import { deleteWrites, firstIndexWrites, rosterWrites } from './rosterWrites.js';
 import { correctionGuard, type CorrectionWrite, correctionWrites } from './corrections.js';
 import { type PairedThrough, pairedThrough } from '../../../shared/tournament/corrections.js';
-import { type ReportEvidence, reportEvidenceWrites } from './reportHistory.js';
+import { type FiledEvidence, reportEvidenceWrites } from './reportHistory.js';
 import { type Asker, askerValues, asksStill, onStaff, roleSql } from './roles.js';
 import { winWrites } from './winWrites.js';
 import { msg } from '../../../shared/i18n.js';
@@ -437,7 +437,7 @@ export interface Changes {
   reports?: PlayerReport[];
   requests?: PlayerRequest[];
   /** Claimant evidence for a successful player filing, kept in the same transaction. */
-  reportEvidence?: Omit<ReportEvidence, 'version'>;
+  reportEvidence?: FiledEvidence;
   /** A result correction's audit entry, written only where the event's own write lands (see corrections.ts). */
   correction?: CorrectionWrite;
   settings?: TournamentSettings;
@@ -710,6 +710,8 @@ export function mutate(db: D1Like, read: TournamentRow, change: Change, asker?: 
 export interface Held {
   standing: Guard;
   refusal: Refused;
+  /** What else the change is judged by, read again with the event after a miss, and what takes it. */
+  along?: { read: D1Statement; take: (read: { results?: unknown[] } | undefined) => void };
 }
 
 /**
@@ -721,10 +723,14 @@ export function mutateHeld(db: D1Like, read: TournamentRow, change: Change, held
   const writer = { role: null, standing: held.standing };
   return retried(db, { row: read, ...writer }, change, async () => {
     // The event only where the standing still holds, in one read: no row is the refusal.
-    const raw = await db
-      .prepare(`SELECT * FROM tournaments WHERE code = ? AND ${held.standing.sql}`)
-      .bind(read.code, ...held.standing.values)
-      .first<RawRow>();
+    const [event, along] = await db.batch([
+      db
+        .prepare(`SELECT * FROM tournaments WHERE code = ? AND ${held.standing.sql}`)
+        .bind(read.code, ...held.standing.values),
+      ...(held.along ? [held.along.read] : [])
+    ]);
+    held.along?.take(along);
+    const raw = firstRow<RawRow>(event);
     return raw ? { row: fromRaw(raw), ...writer } : held.refusal;
   });
 }

@@ -1095,6 +1095,19 @@ async function mockEvent(
   return {
     code,
     asks,
+    /** An answer of Ash's lands without their page hearing of it but by the event's next update. */
+    land: (result: PlayerResult) => {
+      fileReport({ result });
+      published.version++;
+    },
+    /** Staff enter a tie for Ash's match. */
+    settle: () => {
+      const match = published.tournament.pods[0]?.rounds[0]?.matches.find(
+        m => m.p1 === keys[ash] || m.p2 === keys[ash]
+      );
+      match!.outcome = 'tie';
+      published.version++;
+    },
     /** Staff release the player, or the account's Claim is made on another device. */
     setLinked: (value: boolean) => {
       linked = value;
@@ -1356,6 +1369,95 @@ test('a report filed stays on the strip after a reload, and pressing it again as
   await ask.getByRole('button', { name: 'Take back' }).click();
   await expect(won).toHaveAttribute('aria-pressed', 'false');
   expect(asks.filter(a => (a.body as { withdraw?: boolean } | null)?.withdraw)).toHaveLength(1);
+});
+
+test('a report whose answer is lost stays pressed and is sent again by itself', async ({ page }) => {
+  const { code, asks } = await mockEvent(page, roundOne(true), {
+    sanctioned: true,
+    user: { ...ME, popId: '1001' },
+    tokenless: true
+  });
+  let lost = 0;
+  const sent = new Set<unknown>();
+  await page.route(`**/api/tournaments/${code}/report`, route => {
+    const { result, tap } = route.request().postDataJSON() as { result?: string; tap?: number };
+    if (result) {
+      sent.add(tap);
+    }
+    return result && lost++ < 2 ? route.abort('connectionreset') : route.fallback();
+  });
+  await page.goto(`/t/${code}`);
+  await page.getByRole('button', { name: 'Report result' }).click();
+  const won = page.getByRole('button', { name: 'I won' });
+  await won.click();
+  await expect.poll(() => lost).toBe(2);
+  await expect(won).toHaveAttribute('aria-pressed', 'true');
+  await expect(won).toBeDisabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'You reported a win' })).toBeVisible();
+  expect(asks.filter(a => (a.body as { result?: string } | null)?.result)).toHaveLength(1);
+  expect(sent.size, 'every copy names the one tap').toBe(1);
+});
+
+test('an earlier answer that lands neither stops the last tap nor clears why it was refused', async ({ page }) => {
+  await page.clock.install();
+  const { code, land } = await mockEvent(page, roundOne(true), {
+    sanctioned: true,
+    user: { ...ME, popId: '1001' },
+    tokenless: true
+  });
+  let server: 'silent' | 'refusing' | 'up' = 'silent';
+  const refusal = { status: 409, json: { error: 'That match has changed. Look again.' } };
+  await page.route(`**/api/tournaments/${code}/report`, route =>
+    server === 'up' || !(route.request().postDataJSON() as { result?: string }).result
+      ? route.fallback()
+      : server === 'silent'
+        ? route.abort('connectionreset')
+        : route.fulfill(refusal)
+  );
+  await page.goto(`/t/${code}`);
+  await page.getByRole('button', { name: 'Report result' }).click();
+  const won = page.getByRole('button', { name: 'I won' });
+  const status = page.locator('.tm-you-status');
+  await won.click();
+  land('loss');
+  await page.clock.runFor(11_000);
+  await expect(status).toHaveText('You reported a loss');
+  await expect(won, 'still on its way').toHaveAttribute('aria-pressed', 'true');
+  server = 'refusing';
+  await page.clock.runFor(5000);
+  const refused = page.getByRole('alert').filter({ hasText: 'That match has changed' });
+  await expect(refused).toBeVisible();
+  land('tie');
+  await page.clock.runFor(11_000);
+  await expect(status).toHaveText('You reported a tie');
+  await expect(refused).toBeVisible();
+  server = 'up';
+  await won.click();
+  await expect(status).toHaveText('You reported a win');
+  await expect(refused).toHaveCount(0);
+});
+
+test('a report that never got through leaves no error once staff enter the result', async ({ page }) => {
+  await page.clock.install();
+  const { code, settle } = await mockEvent(page, roundOne(true), {
+    sanctioned: true,
+    user: { ...ME, popId: '1001' },
+    tokenless: true
+  });
+  await page.route(`**/api/tournaments/${code}/report`, route =>
+    (route.request().postDataJSON() as { result?: string }).result ? route.abort('connectionreset') : route.fallback()
+  );
+  await page.goto(`/t/${code}`);
+  await page.getByRole('button', { name: 'Report result' }).click();
+  await page.getByRole('button', { name: 'I won' }).click();
+  await page.clock.runFor(61_000);
+  const strip = page.locator('.tm-you');
+  await expect(strip.getByRole('alert')).toBeVisible();
+  settle();
+  await page.clock.runFor(31_000);
+  await expect(strip).toContainText('You tied');
+  await expect(strip.getByRole('alert')).toHaveCount(0);
 });
 
 test('a player staff dropped sees Dropped and the round on their strip, and nothing left to ask staff', async ({

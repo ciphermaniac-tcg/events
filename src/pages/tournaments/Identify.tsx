@@ -11,6 +11,7 @@ import type { PlayerClaim } from '../../../shared/tournament/identify';
 import { isSanctioned, type PublishedView, type TournamentView } from '../../../shared/tournament/view';
 import { ApiError, errorText, identifyPlayer, type LookupCandidate, lookupPlayer } from '../../lib/tournament/api';
 import { currentMatchOf, playerDivision } from '../../lib/tournament/present';
+import { createSender } from './untilAnswered';
 import { ErrorLine, Field } from './Field';
 import { BirthYearInput, PlayerIdInput } from './ProfileFields';
 import { t, tn } from '../../lib/i18n';
@@ -57,6 +58,7 @@ function ClaimForm(props: IdentifyProps) {
   const [ambiguous, setAmbiguous] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const untilAnswered = createSender();
   const focusOpening = (el: HTMLInputElement) => {
     if (props.autofocus) {
       queueMicrotask(() => el.focus());
@@ -86,7 +88,9 @@ function ClaimForm(props: IdentifyProps) {
     setBusy(true);
     setError(null);
     try {
-      const found = await identifyPlayer(props.view.code, claim, undefined, props.expect);
+      const ask = () => identifyPlayer(props.view.code, claim, undefined, props.expect);
+      // A wrong birth year counts against the Player ID each time it lands: trying that again is the player's to do.
+      const found = await (sanctioned() ? ask() : untilAnswered(ask));
       if (!found.key || (props.expect !== undefined && found.key !== props.expect)) {
         setError(wrong());
         return;
@@ -163,6 +167,7 @@ function LookupForm(props: IdentifyProps) {
   const [answer, setAnswer] = createSignal<{ candidates: LookupCandidate[]; view: PublishedView } | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  const untilAnswered = createSender();
   /** Each search's number: an answer for a search since replaced or edited is dropped. */
   let asked = 0;
   async function find(event: Event) {
@@ -172,7 +177,12 @@ function LookupForm(props: IdentifyProps) {
     setAnswer(null);
     setError(null);
     try {
-      const found = await lookupPlayer(props.view.code, { lastName: last().trim(), firstName: first().trim() });
+      const { code } = props.view;
+      const names = { lastName: last().trim(), firstName: first().trim() };
+      const found = await untilAnswered(
+        () => lookupPlayer(code, names),
+        () => ask !== asked
+      );
       if (ask !== asked) {
         return;
       }

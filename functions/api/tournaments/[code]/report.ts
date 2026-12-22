@@ -19,6 +19,7 @@ import { findPlayer, type PlayerClaim } from '../../../../shared/tournament/iden
 import {
   agreedOutcome,
   fileReport,
+  isLocked,
   PLAYER_RESULTS,
   type PlayerReport,
   playerReport,
@@ -52,6 +53,7 @@ import {
   type Asker,
   type Claim,
   claimReporter,
+  deviceOf,
   type Elsewhere,
   readAlong,
   releaseReporter,
@@ -59,10 +61,13 @@ import {
   type SeatRead
 } from '../../../lib/tournaments/reporters.js';
 import {
-  filersSince,
-  filersSinceQuery,
+  type Filed,
+  type FiledSince,
+  filedSince,
+  filedSinceQuery,
   reportEvidence,
-  reportEvidenceQuery
+  reportEvidenceQuery,
+  type Tap
 } from '../../../lib/tournaments/reportHistory.js';
 import { playerRequestChanges } from '../../../lib/tournaments/requests.js';
 import { admission, admitTry, clearFailures, LOCKED_OUT } from '../../../lib/tournaments/attempts.js';
@@ -92,15 +97,10 @@ function claimOf(body: Body): PlayerClaim {
 const NOT_REPORTER = msg('Someone else is already reporting for this player. Ask staff if that’s wrong.');
 
 /**
- * What the player's page showed them: the match, when their report that stood
- * there was filed, 0 for none, and the event's version. A page from before it
- * named the opponent, or what it showed, leaves them out.
+ * What the player's page showed them: the match, and the event's version. A
+ * page from before it named the opponent or the version leaves them out.
  */
-type Shown = ShownMatch & {
-  opponent?: string | undefined;
-  reported?: number | undefined;
-  version?: number | undefined;
-};
+type Shown = ShownMatch & { opponent?: string | undefined; version?: number | undefined };
 
 const count = (value: unknown) => (typeof value === 'number' ? value : undefined);
 
@@ -113,7 +113,6 @@ function shownOf(value: unknown): Shown | undefined {
         round,
         table,
         opponent: text(shown.opponent),
-        reported: count(shown.reported),
         version: count(shown.version)
       }
     : undefined;
@@ -124,8 +123,10 @@ interface Filing {
   /** Null takes back the player's report (see withdrawReport). */
   result: PlayerResult | null;
   shown: Shown | undefined;
-  /** Whether they have filed a report since the version their page showed, whatever became of it. */
-  filedSince: boolean;
+  /** The tap that sent this, which a copy sent again shares; none from a page that does not say. */
+  tap?: Tap;
+  /** What was filed for them since the version their page showed, read with the event. */
+  since: FiledSince;
   device: string;
   account: string | null;
   claimedAt: number;
@@ -177,19 +178,33 @@ function settledAsSaid(row: TournamentRow, { claim, result, shown }: Filing): bo
   return Boolean(match && sameOpponent(row, match, id, shown) && match.outcome === reportedOutcome(match, id, result));
 }
 
-/** Whether this very report stands already, from this device: again, it keeps its time and leaves no second record. */
-const standsAlready = (reports: readonly PlayerReport[], { by, device, outcome, ...match }: PlayerReport): boolean =>
-  reports.some(own => own.by === by && own.device === device && own.outcome === outcome && sameMatch(own, match));
+/**
+ * Whether the tap is the player's last word: later than all this device sent
+ * that has landed, seen on its page or not, with nothing filed from another
+ * device since what the page showed. If it is not, it is a copy that came
+ * late, or its page is behind. One from a page that names no tap always is.
+ */
+const lastWord = ({ tap, since }: Filing): boolean => !tap || (!since.elsewhere && tap.at > since.latest);
 
 /**
- * Whether the player has reported, changed or taken back since what their page
- * showed: what they sent from it, late or sent again, is not their last word.
- * The report standing tells most of it; one filed and taken back since leaves
- * none, as none may have stood before, and only its record tells.
+ * Whether this very report stands already, from this device: again, it keeps
+ * its time and leaves no second record. Tapped anew it is filed anew, while
+ * it can change: what was sent between the two taps may still arrive.
  */
-function movedOn(own: PlayerReport | undefined, { shown, filedSince }: Filing): boolean {
-  return filedSince || (shown?.reported !== undefined && shown.reported !== (own?.at ?? 0));
+function standsAlready(reports: readonly PlayerReport[], report: PlayerReport, filing: Filing): boolean {
+  const { by, device, outcome, at } = report;
+  const own = reports.find(other => other.by === by && sameMatch(other, report));
+  return own?.device === device && own?.outcome === outcome && (!filing.tap || !lastWord(filing) || isLocked(own, at));
 }
+
+/** What a tap leaves in the event's report history, which tells any copy of an earlier one that it is late. */
+const record = (filing: Filing, report: Filed) => ({
+  reportEvidence: {
+    report: { ...report, ...(filing.tap ? { tap: filing.tap } : {}) },
+    account: filing.account,
+    claimedAt: filing.claimedAt
+  }
+});
 
 /** A 409, so the page reads the event again: one too far behind to report from catches up. */
 const MOVED_ON = { error: msg('That match has changed. Look again.'), status: 409 };
@@ -203,15 +218,18 @@ function withdrawnChanges(row: TournamentRow, filing: Filing): Changes | string 
   const { pod, round, match } = filed.open;
   const key = { pod: pod.category, round: round.number, table: match.table, p1: match.p1, p2: match.p2 };
   const own = row.reports.find(report => report.by === filed.id && sameMatch(report, key));
-  // Taken back already: again, it changes nothing.
+  const last = lastWord(filing);
+  const taken =
+    filing.tap && last ? record({ ...filing, account: null }, { ...key, by: filed.id, at: Date.now() }) : {};
+  // None stands: nothing to take back, only the word that nothing sent before may stand.
   if (!own) {
-    return {};
+    return taken;
   }
-  if (movedOn(own, filing)) {
+  if (!last) {
     return MOVED_ON;
   }
   const reports = withdrawReport(row.reports, own, Date.now());
-  return typeof reports === 'string' ? reports : { reports };
+  return typeof reports === 'string' ? reports : { reports, ...taken };
 }
 
 /** Why players cannot report here, or null when they can. */
@@ -254,14 +272,13 @@ function reportChanges(row: TournamentRow, filing: Filing): Changes | string | R
     return withdrawnChanges(row, filing);
   }
   const report = readReport(row, filing, filing.result);
-  if (typeof report === 'string' ? settledAsSaid(row, filing) : standsAlready(row.reports, report)) {
+  if (typeof report === 'string' ? settledAsSaid(row, filing) : standsAlready(row.reports, report, filing)) {
     return {};
   }
   if (typeof report === 'string') {
     return report;
   }
-  const own = row.reports.find(other => other.by === report.by && sameMatch(other, report));
-  if (movedOn(own, filing)) {
+  if (!lastWord(filing)) {
     return MOVED_ON;
   }
   const reports = fileReport(row.reports, report);
@@ -269,7 +286,7 @@ function reportChanges(row: TournamentRow, filing: Filing): Changes | string | R
     ? reports
     : {
         reports,
-        reportEvidence: { report, account: filing.account, claimedAt: filing.claimedAt },
+        ...record(filing, report),
         ...agreedResult(row, report, reports)
       };
 }
@@ -297,11 +314,11 @@ async function reachable(context: Context<'code'>): Promise<{ access: Access; bo
   const body: Body = (await readJsonObject(context.request, 1024)) ?? {};
   const popId = claimOf(body).popId?.trim();
   const version = shownOf(body.match)?.version;
-  // What the player filed since their page's version goes last (see report).
+  // What was filed since the page's version goes last (see report).
   const access = await open(context, {
     along: (db, code) => [
       ...(popId ? [readAlong(db, code, popId)] : []),
-      ...(version === undefined ? [] : [filersSinceQuery(db, code, version)])
+      ...(version === undefined ? [] : [filedSinceQuery(db, code, version)])
     ]
   });
   return access instanceof Response ? access : { access, body };
@@ -374,9 +391,30 @@ const standingOf = (claim: Claim) => ({
 const answer = (row: TournamentRow, id: string, claim: Claim) =>
   privateJson({ key: row.keys[id] ?? null, view: publicViewOf(row), ...standingOf(claim) });
 
+type Read = Parameters<typeof filedSince>[0];
+
+interface Again {
+  again?: { read: D1Statement; since: (read: Read) => FiledSince };
+}
+
+/**
+ * The tap a page says sent the body, what was filed for player `id` since the
+ * version that page showed, and how to read that `again`.
+ */
+async function tapIn(access: Access, body: Body, id: string): Promise<Pick<Filing, 'tap' | 'since'> & Again> {
+  const { tap, device } = body;
+  const version = shownOf(body.match)?.version;
+  if (typeof tap !== 'number' || typeof device !== 'string' || version === undefined) {
+    return { since: { latest: 0, elsewhere: false } };
+  }
+  const from = await deviceOf(device);
+  const since = (read: Read) => filedSince(read, id, from);
+  const again = { read: filedSinceQuery(access.db, access.row.code, version), since };
+  return { tap: { at: tap, from }, since: since(access.along.at(-1)), again };
+}
+
 /** Files the report, from the device that reports for the player, and publishes what it changed. */
 async function report(context: Context<'code'>, access: Access, body: Body, who: Found & { claim: PlayerClaim }) {
-  const shown = shownOf(body.match);
   // { withdraw: true } takes the report back, as pressing its answer again does.
   const result = body.withdraw === true ? null : (body.result as PlayerResult);
   if (result !== null && !PLAYER_RESULTS.includes(result)) {
@@ -387,16 +425,27 @@ async function report(context: Context<'code'>, access: Access, body: Body, who:
   if (standing instanceof Response) {
     return standing;
   }
+  const { again, ...tapped } = await tapIn(access, body, who.id);
   const filing = {
     claim: who.claim,
     result,
-    shown,
-    filedSince: shown?.version !== undefined && filersSince(access.along.at(-1)).includes(who.id),
+    shown: shownOf(body.match),
+    ...tapped,
     device: standing.device ?? '',
     account: standing.account,
     claimedAt: standing.claimedAt
   };
-  const outcome = await mutateHeld(db, row, r => reportChanges(r, filing), heldBy(access, who.id, standing));
+  const held = heldBy(access, who.id, standing);
+  if (again) {
+    // Held up between its read and its write, a copy may have been overtaken by the player's next tap.
+    held.along = {
+      read: again.read,
+      take: read => {
+        filing.since = again.since(read);
+      }
+    };
+  }
+  const outcome = await mutateHeld(db, row, r => reportChanges(r, filing), held);
   if ('error' in outcome) {
     return jsonError(outcome.error, outcome.status);
   }

@@ -33,7 +33,7 @@ import {
 import { createMedia } from '../../lib/media';
 import { lazyPanel } from './lazyPanel';
 import type { PlayerClaim } from '../../../shared/tournament/identify';
-import { type PlayerResult, REPORT_WINDOW_MS, reportsFor } from '../../../shared/tournament/reports';
+import { type PlayerResult, REPORT_WINDOW_MS } from '../../../shared/tournament/reports';
 import { isBye, matchPoints, recordLabel, sideResult } from '../../../shared/tournament/standings';
 import { hasStarted, podOf, withSwiss } from '../../../shared/tournament/rounds';
 import type { Pod, Round, Match as TableMatch } from '../../../shared/tournament/types';
@@ -57,6 +57,7 @@ import {
 import { Icon } from '@ciphermaniac/design/components/Icon';
 import { Clock } from './Clock';
 import { ConfirmAction } from './ConfirmAction';
+import { createSender } from './untilAnswered';
 import { ErrorLine } from './Field';
 import { type Identified, IdentifyForm } from './Identify';
 import { createNow } from './now';
@@ -229,58 +230,82 @@ const CHOICES: { result: PlayerResult; label: string }[] = [
   { result: 'tie', label: msg('Tie') }
 ];
 
+let tapped = 0;
+/** When a tap was made: later than the one before it, even as the clock is set back. */
+const tapNow = () => (tapped = Math.max(tapped + 1, Date.now()));
+
 /** The viewer's report of their match: where it stands and sending it; staff accept it. */
 function createReport(props: Props & { me: string }, found: () => Found | null) {
   const now = createNow();
-  /**
-   * The answer on its way to the server: its button reads as pressed from the
-   * press, not from the reply. 'none' is a report being taken back, which
-   * reads as no answer pressed.
-   */
-  const [sending, setSending] = createSignal<PlayerResult | 'none' | null>(null);
-  const busy = () => sending() !== null;
-  const [error, setError] = createSignal<string | null>(null);
+  const untilAnswered = createSender();
   const state = () => {
     const f = found();
     return props.claim && f && f.match.p2 !== null
       ? reportState(f, { pending: props.view.pending, reports: props.view.reports ?? [] }, props.me, now())
       : null;
   };
-  /** The match and the report of it that the page shows, as a report names them. */
+  /** The match the page shows, as a report names it. */
   const shown = () => {
     const f = found();
     const opponent = f && opponentOf(f.match, props.me);
-    if (!opponent) {
-      return null;
-    }
-    const pod = f.pod.category;
-    const round = f.round.number;
-    const own = reportsFor(props.view.reports ?? [], pod, round, f.match).find(report => report.by === props.me);
-    return { pod, round, table: f.match.table, opponent, reported: own?.at ?? 0 };
+    return opponent ? { pod: f.pod.category, round: f.round.number, table: f.match.table, opponent } : null;
   };
+  /** The last tap: the answer, or null to take it back, and the match it was for. */
+  const [last, setLast] = createSignal<{ result: PlayerResult | null; match: string } | null>(null);
+  const [out, setOut] = createSignal(false);
+  const [failed, setFailed] = createSignal<string | null>(null);
+  const over = (tap: { match: string }) => () => last() !== tap || tap.match !== JSON.stringify(shown());
+  /** The last tap, until what the event holds is what it said: only then is there nothing left to show of it. */
+  const unmet = () => {
+    const tap = last();
+    return tap && !over(tap)() && tap.result !== (state()?.chosen ?? null) ? tap : null;
+  };
+  /**
+   * The answer on its way to the server: its button reads as pressed from the
+   * press, not from the reply. 'none' is a report being taken back, which
+   * reads as no answer pressed.
+   */
+  const sending = () => {
+    const tap = out() && unmet();
+    return tap ? (tap.result ?? 'none') : null;
+  };
+  const busy = () => sending() !== null;
+  // A result that is final leaves nothing to send again.
+  const error = () => (state()?.final || !unmet() ? null : failed());
 
   /** Sends the answer, or with null takes the report back, which starts its window to change again. */
   async function send(result: PlayerResult | null) {
-    const { claim } = props;
+    const { claim, reportToken } = props;
     const { code, version } = props.view;
-    const seen = shown();
-    if (!claim || !seen) {
+    const match = shown();
+    if (!claim || !match) {
       return;
     }
-    const match = { ...seen, version };
-    setSending(result ?? 'none');
-    setError(null);
+    const tap = { result, match: JSON.stringify(match) };
+    setLast(tap);
+    setOut(true);
+    setFailed(null);
+    const body = {
+      ...(result ? { result } : { withdraw: true as const }),
+      match: { ...match, version },
+      tap: tapNow()
+    };
     try {
-      const body = result ? { result, match } : { withdraw: true as const, match };
-      props.onView((await reportAsPlayer(code, claim, body, props.reportToken)).view);
+      // Sent until it is answered, even once the event shows it: an earlier answer still on its way must find this one.
+      const report = () => reportAsPlayer(code, claim, body, reportToken);
+      props.onView((await untilAnswered(report, over(tap))).view);
     } catch (err) {
-      setError(errorText(err));
+      if (last() === tap) {
+        setFailed(errorText(err));
+      }
       // Not theirs to report (released, or linked elsewhere since), or the event moved on.
       if (err instanceof ApiError && (err.status === 403 || err.status === 409)) {
         props.onStale();
       }
     } finally {
-      setSending(null);
+      if (last() === tap) {
+        setOut(false);
+      }
     }
   }
 
@@ -708,7 +733,18 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
           </button>
         </div>
       </Show>
-      <Show when={panel() && found()}>
+      <Show
+        when={panel() && found()}
+        fallback={
+          <Show when={report.error()}>
+            {message => (
+              <div class='tm-you-panel'>
+                <ErrorLine message={message()} />
+              </div>
+            )}
+          </Show>
+        }
+      >
         {f => <ReportPanel report={report} found={f()} settles={settles(props.view)} />}
       </Show>
       <Show when={!props.unconfirmed && !props.view.settings.finished && !dropped() && props.askAs}>

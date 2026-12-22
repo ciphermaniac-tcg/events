@@ -100,12 +100,13 @@ async function tapping() {
   mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-18T17:00:00Z') });
   const { code, first, phoneOf } = await reportingRound();
   const phones = [await phoneOf(first.p1), await phoneOf(first.p2 as string)] as const;
+  let taps = 0;
   const tapOf = (me: number) => async (body: object) => {
-    const { version, reports } = await view(code);
-    const own = reports.find((report: PlayerReport) => report.by === phones[me]!.key);
+    const { version } = await view(code);
     const opponent = phones[1 - me]!.key;
-    const match = { pod: 'masters', round: 1, table: first.table, opponent, reported: own?.at ?? 0, version };
-    return () => phones[me]!.says({ ...body, match });
+    const match = { pod: 'masters', round: 1, table: first.table, opponent, version };
+    const tap = ++taps;
+    return () => phones[me]!.says({ ...body, match, tap });
   };
   /** A copy that lands late: refused, with the event left as it was. */
   const late = async (send: Awaited<ReturnType<ReturnType<typeof tapOf>>>) => {
