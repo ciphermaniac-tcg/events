@@ -8,6 +8,7 @@
  */
 
 import { expect, type Page, type Route } from '@playwright/test';
+import { holdRoute } from './held-route';
 import { test } from './network-guard';
 
 import type { Command } from '../../shared/tournament/commands';
@@ -285,4 +286,46 @@ test('the organizer names a head judge from the staff in Settings', async ({ pag
   await select.selectOption({ label: 'None' });
   await expect(select).toHaveValue('');
   await expect.poll(() => puts).toEqual([{ userId: 'u2' }, { userId: null }]);
+  // One refused is not left standing as the choice.
+  await page.route('**/api/tournaments/*/head-judge', route =>
+    route.fulfill({ status: 503, json: { error: 'Try again later' } })
+  );
+  await select.selectOption({ label: 'Sam Lee' });
+  await expect(page.getByText('Try again later')).toBeVisible();
+  await expect(select).toHaveValue('');
+});
+
+test('a head judge picked while another is being saved goes after it, whatever that one is answered', async ({
+  page
+}) => {
+  const staff = [
+    { id: 'u2', name: 'Dana Kim' },
+    { id: 'u3', name: 'Sam Lee' }
+  ];
+  const puts: unknown[] = [];
+  await mockConsole(page, inRound2(), 'organizer');
+  await page.route('**/api/tournaments/*/staff', route => route.fulfill({ json: { staff: [] } }));
+  const url = '**/api/tournaments/*/head-judge';
+  await page.route(url, route => {
+    if (route.request().method() !== 'PUT') {
+      return route.fulfill({ json: { headJudge: null, staff } });
+    }
+    const { userId } = route.request().postDataJSON() as Body;
+    puts.push(userId);
+    return userId === 'u2'
+      ? route.fulfill({ status: 503, json: { error: 'Try again later' } })
+      : route.fulfill({ json: { headJudge: staff[1], staff } });
+  });
+  const held = await holdRoute(page, url, 'PUT');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const select = page.getByLabel('Head judge');
+  await select.selectOption({ label: 'Dana Kim' });
+  await expect.poll(held.asks).toBe(1);
+  await select.selectOption({ label: 'None' });
+  await select.selectOption({ label: 'Sam Lee' });
+  expect(held.asks()).toBe(1);
+  held.release();
+  await expect.poll(() => puts).toEqual(['u2', 'u3']);
+  await expect(select).toHaveValue('u3');
+  await expect(page.getByText('Try again later')).toHaveCount(0);
 });

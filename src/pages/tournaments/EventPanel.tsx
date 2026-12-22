@@ -35,6 +35,7 @@ import { intlLocale, t, tn } from '../../lib/i18n';
 import { latestValue } from '../../lib/resource';
 import { downloadBlob } from '../../lib/download';
 import { createCopied } from './copied';
+import { createChoice } from './choice';
 import { ConfirmAction } from './ConfirmAction';
 import { registrantsSource, siteRegistrants } from './siteRegistrants';
 import { queueSave, type SettingsDraft, settingsDraft } from './settingsDrafts';
@@ -695,22 +696,17 @@ function HeadJudge(props: { manage: Manage; removals: number }) {
     () => `${props.manage.code} ${props.manage.staffToken ?? ''} ${props.removals}`,
     () => fetchHeadJudge(props.manage.code)
   );
-  const [error, setError] = createSignal<string | null>(null);
-  async function name(userId: string) {
-    setError(null);
-    const { code } = props.manage;
-    await nameHeadJudge(code, userId || null)
-      .then(mutate)
-      .catch((err: unknown) => setError(errorText(err)));
-  }
+  const { put, error, choose } = createChoice((id: string) =>
+    nameHeadJudge(props.manage.code, id || null).then(mutate)
+  );
   return (
     <SettingRow label={t('Head judge')} for='head-judge' note={t('May approve result corrections')}>
       <span class='tm-set-inline'>
         <select
           id='head-judge'
           class='select'
-          value={latestValue(choice)?.headJudge?.id ?? ''}
-          onChange={e => void name(e.currentTarget.value)}
+          value={put() ?? latestValue(choice)?.headJudge?.id ?? ''}
+          onChange={e => void choose(e.currentTarget.value)}
         >
           <option value=''>{t('None')}</option>
           <For each={latestValue(choice)?.staff ?? []}>
