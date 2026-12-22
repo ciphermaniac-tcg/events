@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type Rolldown } from 'vite';
 import solid from 'vite-plugin-solid';
 import { resolve } from 'node:path';
 
@@ -17,6 +17,55 @@ function eventsDataOrigin(): Plugin {
   };
 }
 
+/** The pages index.html asks for by address, and the modules each opens on. */
+const FIRST_PAGES = { home: ['HostIndex'], t: ['PublicEvent'], host: ['ManageEvent', 'RoundPanel'] };
+
+/** A chunk's own files and those of every chunk it imports, styles first. */
+function chunkFiles(bundle: Rolldown.OutputBundle, name: string, seen = new Set<string>()): Set<string> {
+  const chunk = bundle[name];
+  if (chunk?.type === 'chunk' && !seen.has(name)) {
+    chunk.viteMetadata?.importedCss.forEach(file => seen.add(file));
+    seen.add(name);
+    chunk.imports.forEach(file => chunkFiles(bundle, file, seen));
+  }
+  return seen;
+}
+
+/**
+ * Names in index.html the files each of those pages needs beyond the shell, so a page's code is asked for
+ * beside the shell's rather than after it has arrived and run. Its script asks for the stylesheet too, in
+ * place of Vite's tag, which would hold the first paint. Drops the file's comments, which every visitor
+ * would download.
+ */
+function pageFiles(): Plugin {
+  return {
+    name: 'page-files',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle = {}, chunk }) {
+        let sheet = '';
+        const chunks = Object.values(bundle).filter(file => file.type === 'chunk');
+        const shell = chunkFiles(bundle, chunk?.fileName ?? '');
+        const filesOf = (page: string) =>
+          chunks
+            .filter(file => file.facadeModuleId?.endsWith(`/tournaments/${page}.tsx`))
+            .flatMap(file => [...chunkFiles(bundle, file.fileName)]);
+        return Object.entries(FIRST_PAGES)
+          .reduce((out, [page, modules]) => {
+            const files = new Set(modules.flatMap(filesOf).filter(file => !shell.has(file)));
+            return out.replace(`%FILES_${page}%`, [...files].join(' '));
+          }, html)
+          .replace(/\s*<link rel="stylesheet"[^>]*href="\/([^"]+)">/, (_, file: string) => {
+            sheet = file;
+            return '';
+          })
+          .replace('%STYLESHEET%', () => sheet)
+          .replace(/\s*<!--[\s\S]*?-->/g, '');
+      }
+    }
+  };
+}
+
 /**
  * Ciphermaniac frontend — Vite + Solid.
  *
@@ -25,7 +74,7 @@ function eventsDataOrigin(): Plugin {
  * The `functions/` directory is untouched — Pages picks it up alongside the static build.
  */
 export default defineConfig({
-  plugins: [solid(), eventsDataOrigin()],
+  plugins: [solid(), eventsDataOrigin(), pageFiles()],
   publicDir: 'static',
   // Only the production deploy sets it. Unset, the build drops every Sentry call (src/lib/errorReport.ts).
   define: { 'globalThis.SENTRY_DSN': JSON.stringify(process?.env?.SENTRY_FRONTEND_DSN ?? '') },
@@ -50,12 +99,6 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
-              name: 'core',
-              priority: 2,
-              test: /src[\\/]lib[\\/](format|concurrency)\.ts$/,
-              includeDependenciesRecursively: false
-            },
-            {
               // Share the shell, controls and event helpers so route chunks do not repeat their wrappers. The TOM
               // file reader, writer and file link stay out: only organizer pages load them, the download on demand. So
               // does the Clerk sign-in client, which only the sign-in box uses, and the zoned event times and
@@ -69,12 +112,15 @@ export default defineConfig({
               // preview, nor the linked .tdf's read beat, sending and revisions, which only the console uses, nor
               // whether a correction can pair the next round again, which only the correction dialog asks. Nor the
               // row that leads back to the event someone is at, which only a signed-in or following device loads.
+              // Nor what a first visit never opens: the design system's combo box and tips, settings' controls, the
+              // rules for brackets, decklists, corrections, pods, seeds and staff records, and an event's
+              // reads, kept copies and sample schedule.
               // The rest of the folder stays, as splitting it costs more in total than it saves up front: each
               // export the shell loses renames the ones before it in every route's imports, so a cut that removes
               // as many exports as it adds is the one that stays cheap.
               name: 'tournament',
               priority: 1,
-              test: /(?:src[\\/]components[\\/](?!CurrentEvent)|src[\\/]main\.tsx$|tournaments[\\/](Field|SettingControls|OptionsMenu|Modal|ConfirmAction)\.tsx$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.))/,
+              test: /(?:src[\\/]components[\\/](?!CurrentEvent|Combo|InfoTip)|src[\\/]main\.tsx$|tournaments[\\/](Field|OptionsMenu|Modal|ConfirmAction|Hero|Trail|Squares|copied|action)\.tsx?$|src[\\/]lib[\\/](media|focusTrap|format|concurrency)\.ts$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.|bracket\.|decklist\.|corrections\.|penaltyNotes\.|podding\.|seeding\.|deckChecks\.|staffRecords\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.|viewPoll\.|eventCopies\.|sampleSchedule\.|historyCopies\.))/,
               includeDependenciesRecursively: true
             },
             // The Swiss engine runs in the browser only for the /host home page's sample event. Its own

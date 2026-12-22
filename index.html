@@ -10,21 +10,11 @@
 
   <link rel="icon" type="image/svg+xml" href="/logo.svg">
 
-  <!-- Overlap TLS handshakes with JS download: report data comes from the R2
-       custom domain and archetype icons from r2.limitlesstcg.net. On a 150ms-RTT mobile
-       connection each cold handshake costs ~300-500ms if it waits for app boot.
-       R2 gets two preconnects on purpose: browsers keep separate connection
-       pools for CORS vs non-CORS requests to the same origin. The `crossorigin`
-       line warms the pool used by the JSON `fetch()`es; the bare line warms the
-       pool `<img>` card art loads on (no-CORS) — without it, the first card pays
-       a fresh DNS+TLS handshake the JSON preconnect never shared. -->
-  <link rel="preconnect" href="https://r2.ciphermaniac.com" crossorigin>
-  <link rel="preconnect" href="https://r2.ciphermaniac.com">
-  <link rel="preconnect" href="https://r2.limitlesstcg.net">
-
   <!-- Inter is self-hosted (see src/styles/fonts.css): one variable file draws every
-       weight, so preloading it brings the headings and the body text together. -->
-  <link rel="preload" as="font" type="font/woff2" href="/fonts/inter-latin.woff2" crossorigin>
+       weight, so preloading it brings the headings and the body text together. Low priority: text
+       paints in the matched fallback meanwhile, and ahead of the code it held a slow connection's
+       first page back by its whole 60 KB. -->
+  <link rel="preload" fetchpriority="low" as="font" type="font/woff2" href="/fonts/inter-latin.woff2" crossorigin>
 
   <!-- An event link asks for its published copy now, beside the app's code rather than after it. The
        read gives up when no answer has started 5 s after asking (a stalled host), or when the whole answer
@@ -58,6 +48,29 @@
       };
     })(/^\/t\/(\w+)/.exec(location.pathname), document.currentScript.dataset.origin);
   </script>
+
+  <!-- Who is signed in, which every page reads first: asked for now, and handed to the app's own read. -->
+  <link rel="preload" as="fetch" href="/api/me" crossorigin>
+
+  <!-- The page's own code, beside the shell's rather than a round trip after it, and the stylesheet, which
+       asked for from a script doesn't hold the first paint; main.tsx waits for it before the app draws. The
+       build fills in the files (vite.config.ts), which leaves the script, and so its hash in _headers, the
+       same in every build. A chunk that fails here is asked for again when the page imports it. -->
+  <script data-css="%STYLESHEET%" data-home="%FILES_home%" data-t="%FILES_t%" data-host="%FILES_host%">
+    (function (page, files) {
+      var own = page ? files[page[1] || 'home'] : '';
+      ((files.css + ' ' + own).match(/\S+/g) || []).forEach(function (file) {
+        var link = document.createElement('link');
+        var style = /css$/.test(file);
+        link.rel = file === files.css ? 'stylesheet' : style ? 'preload' : 'modulepreload';
+        if (style) { link.as = 'style'; }
+        if (file === files.css) { link.onerror = function () { link.dataset.failed = ''; }; }
+        link.crossOrigin = '';
+        link.href = '/' + file;
+        document.head.appendChild(link);
+      });
+    })(/^\/(?:(t|host)\/\w|$)/.exec(location.pathname), document.currentScript.dataset);
+  </script>
 </head>
 <body>
   <!-- Theme before first paint. main.tsx sets the same attribute (lib/theme.ts),
@@ -71,7 +84,49 @@
       if (saved === 'light' || saved === 'dark') { document.body.dataset.mode = saved; }
     } catch (e) { /* storage unavailable: the CSS default stands */ }
   </script>
-  <div id="root"></div>
+  <!-- What the app draws first, the head and the loading blocks (src/app.tsx), painted before its code
+       arrives; main.tsx clears it as it renders. A big screen and a stream overlay have no head. -->
+  <div id="root">
+    <!-- The full stylesheet's own values (tokens.css, base.css, components.css) for these few elements, so the
+         first paint doesn't wait for it. They go with the rest of this as the app renders. -->
+    <style>
+      html { scrollbar-gutter: stable; }
+      body { --p: #ececea; --k: #e3e4e1; --h: #1c1d1b; --e: #4a4c47; --t: #20221f; margin: 0; background: var(--p); color: var(--t); }
+      body[data-mode='dark'] { --p: #161615; --k: #33332f; --h: #232422; --e: #4a4c48; --t: #f5f3eb; }
+      @media (prefers-color-scheme: dark) {
+        body:not([data-mode]) { --p: #161615; --k: #33332f; --h: #232422; --e: #4a4c48; --t: #f5f3eb; }
+      }
+      .site-head { border-bottom: 1px solid var(--e); background: var(--h); color: #f1f1ee; }
+      .site-head-row, .page { box-sizing: border-box; max-width: 1180px; margin: 0 auto; padding: 36px max(32px, env(safe-area-inset-right)) 64px max(32px, env(safe-area-inset-left)); }
+      .site-head-row { display: flex; align-items: center; height: 44px; padding-block: 0; }
+      .site-head-name { display: inline-flex; align-items: center; gap: 8px; color: inherit; font: 700 15px/1.5 system-ui, sans-serif; letter-spacing: -0.01em; text-decoration: none; }
+      .site-head-name small { margin-left: 1px; color: #b3b5b0; font-size: 15px; font-weight: 500; }
+      .skeleton { display: block; border-radius: 6px; background: var(--k); }
+      @media (max-width: 640px) {
+        .page { padding-block: 28px; }
+        .site-head-row, .page { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+      }
+    </style>
+    <header class="site-head head-bar">
+      <div class="site-head-row">
+        <a href="/" class="site-head-name">
+          <img src="/logo.svg" alt="" width="20" height="24">
+          <span>Ciphermaniac <small>Events</small></span>
+        </a>
+      </div>
+    </header>
+    <main class="page">
+      <div aria-hidden="true">
+        <span class="skeleton skeleton-block" style="width:220px;height:28px"></span>
+        <div><span class="skeleton skeleton-block" style="width:320px;height:13px"></span></div>
+      </div>
+    </main>
+  </div>
+  <script>
+    if (/^\/t\/.*[?&](screen|stream)=/.test(location.pathname + location.search)) {
+      document.getElementById('root').textContent = '';
+    }
+  </script>
   <!-- Recovery: if the entry bundle fails to load (a cached shell pointing at
        a hashed asset a deploy has since removed), reload once with a fresh
        network fetch instead of leaving a blank page. Session-scoped

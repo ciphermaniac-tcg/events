@@ -31,9 +31,21 @@ if (!rootEl) {
 initTheme();
 initEventMemory();
 
+// index.html doesn't hold its first paint for the stylesheet, so the app waits for it here. One that failed is marked.
+const sheet = document.querySelector<HTMLLinkElement>('link[rel=stylesheet]:not([data-failed])');
+const styled =
+  sheet &&
+  !sheet.sheet &&
+  new Promise(settled => {
+    sheet.onload = settled;
+    sheet.onerror = settled;
+  });
+
 // Language before render too: the catalog is read as each string renders, so
 // it has to be in hand first. English settles at once, with no request.
-void initLocale().then(() =>
+void Promise.all([initLocale(), styled]).then(() => {
+  // index.html's first paint gives way to the same head and loading blocks, now live.
+  rootEl.textContent = '';
   render(
     () => (
       <Router root={App}>
@@ -65,5 +77,5 @@ void initLocale().then(() =>
       </Router>
     ),
     rootEl
-  )
-);
+  );
+});

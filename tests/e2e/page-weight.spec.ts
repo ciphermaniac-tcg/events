@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { test } from './network-guard';
 import { chunkOf } from './build-manifest';
+import { deferred } from '../__utils__/deferred';
 
 import { parseTdf } from '../../shared/tournament/tdf';
 import {
@@ -191,4 +192,114 @@ test('a page draws every weight it sets from the one preloaded font file', async
   expect(asked.filter(url => url.endsWith('.woff2')).map(url => new URL(url).pathname)).toEqual([
     '/fonts/inter-latin.woff2'
   ]);
+});
+
+/** Opens a page with the shared code held back, as a slow connection does; the returned call lets it through. */
+async function openHeld(page: Page, path: string): Promise<() => void> {
+  const held = deferred<void>();
+  const shell = [
+    ...readFileSync(new URL('index.html', DIST), 'utf8').matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)
+  ];
+  expect(shell.length).toBeGreaterThan(0);
+  for (const [, file] of shell) {
+    await page.route(`**${file}`, async route => {
+      await held.promise;
+      await route.continue();
+    });
+  }
+  await page.goto(path, { waitUntil: 'commit' });
+  return () => held.resolve();
+}
+
+test('an event page asks for its own code and the session beside the shared code, each once @mobile', async ({
+  page
+}) => {
+  await mockEvent(page);
+  const asked = requests(page);
+  const release = await openHeld(page, `/t/${CODE}`);
+  const times = (path: string) => asked.filter(url => new URL(url).pathname === path).length;
+  const own = `/${chunkOf('src/pages/tournaments/PublicEvent.tsx')}`;
+  await expect.poll(() => [times(own), times('/api/me')]).toEqual([1, 1]);
+  // The head and the loading blocks stand before any code runs.
+  await expect(page.locator('.site-head-name')).toBeVisible();
+  await expect(page.locator('main .skeleton').first()).toBeVisible();
+  release();
+  await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(4);
+  await expect(page.locator('.site-head')).toHaveCount(1);
+  await expect(page.locator('main')).toHaveCount(1);
+  expect([times(own), times('/api/me')]).toEqual([1, 1]);
+});
+
+for (const query of ['screen=1', 'stream=table&table=1']) {
+  test(`a page on air with ?${query} shows no head while its code loads`, async ({ page }) => {
+    await mockEvent(page);
+    const release = await openHeld(page, `/t/${CODE}?${query}`);
+    await expect(page.locator('#root')).toBeAttached();
+    await page.waitForLoadState('load', { timeout: 1000 }).catch(() => undefined);
+    await expect(page.locator('#root > *')).toHaveCount(0);
+    release();
+    await expect(page.locator('#root > *').first()).toBeAttached();
+  });
+}
+
+/** Where the head and the loading blocks stand and how they are drawn. */
+const drawn = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('body, .site-head, .site-head-row, .site-head-name img, main, .skeleton')].map(
+      element => {
+        const { x, y, width } = element.getBoundingClientRect();
+        const { backgroundColor, borderBottom, borderRadius, paddingLeft, paddingTop } = getComputedStyle(element);
+        return { x, y, width, backgroundColor, borderBottom, borderRadius, paddingLeft, paddingTop };
+      }
+    )
+  );
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the ${colorScheme} first paint waits for no stylesheet and matches it, and the app waits for it @mobile`, async ({
+    page
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await mockEvent(page);
+    const styles = deferred<void>();
+    await page.route('**/*.css', async route => {
+      await styles.promise;
+      await route.continue();
+    });
+    const release = await openHeld(page, `/t/${CODE}`);
+    await expect(page.locator('main .skeleton').first()).toBeVisible();
+    const before = await drawn(page);
+    expect(before).toHaveLength(7);
+    styles.resolve();
+    await page.waitForFunction(() => document.querySelector<HTMLLinkElement>('link[rel=stylesheet]')?.sheet);
+    expect(await drawn(page)).toEqual(before);
+    release();
+    await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(4);
+  });
+}
+
+const sharedStyles = () => `**/${/assets\/\w+\.css/.exec(readFileSync(new URL('index.html', DIST), 'utf8'))?.[0]}`;
+
+test('the app draws nothing before its stylesheet, and draws without one that fails', async ({ page }) => {
+  await mockEvent(page);
+  const styles = deferred<void>();
+  await page.route(sharedStyles(), async route => {
+    await styles.promise;
+    await route.abort();
+  });
+  const loaded = page.waitForResponse(`**/${chunkOf('src/pages/tournaments/PublicEvent.tsx')}`);
+  await page.goto(`/t/${CODE}`, { waitUntil: 'commit' });
+  await loaded;
+  await page.waitForTimeout(300);
+  await expect(page.locator('.skip-link')).toHaveCount(0);
+  styles.resolve();
+  await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(4);
+});
+
+test('a stylesheet that failed before the app ran does not hold it back', async ({ page }) => {
+  await mockEvent(page);
+  await page.route(sharedStyles(), route => route.abort());
+  const release = await openHeld(page, `/t/${CODE}`);
+  await expect(page.locator('link[data-failed]')).toBeAttached();
+  release();
+  await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(4);
 });
