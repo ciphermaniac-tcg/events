@@ -778,6 +778,7 @@ test('Settings: the username is checked as it is typed, saved lowercased, and re
 
 test('Settings shows an admin the way to the admin page, and the account button offers History', async ({ page }) => {
   await mockSettings(page, { ...ME, role: 'admin' });
+  await page.route('**/api/history', route => route.fulfill({ json: { entries: [] } }));
   await page.goto('/settings?section=organizer');
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'History' }).click();

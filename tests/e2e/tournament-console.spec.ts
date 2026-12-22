@@ -1483,12 +1483,15 @@ test('an edit a colleague overtook is dropped when its field is left, not saved 
   await page.getByRole('tab', { name: 'Settings' }).click();
   const details = page.getByLabel('Event description');
   await details.fill('Doors at nine');
-  // A colleague saves another description meanwhile; the console's next look brings it in.
-  const changed = { ...consoleOf(event(4, 0, true), 9), settings: { ...settings, details: 'Doors at ten' } };
+  // A colleague saves another description meanwhile, and turns reporting on; the console's next look brings both in.
+  const changed = {
+    ...consoleOf(event(4, 0, true), 9),
+    settings: { ...settings, details: 'Doors at ten', playerReporting: true }
+  };
   await page.route(`**/api/tournaments/${CODE}/manage*`, route => route.fulfill({ json: changed }));
-  const looked = page.waitForResponse(response => response.url().includes('/manage'));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await looked;
+  const reporting = page.getByRole('radiogroup', { name: 'Mobile result reporting' });
+  await expect(reporting.getByRole('radio', { name: 'Enabled' })).toHaveAttribute('aria-checked', 'true');
   await details.blur();
   await expect(details).toHaveValue('Doors at ten');
   await expect(page.getByText('The event changed since you looked. Look again and try once more.')).toBeVisible();
