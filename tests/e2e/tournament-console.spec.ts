@@ -3708,3 +3708,40 @@ test('a round paired as the organizer leaves the console changes nothing where t
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(page).toHaveURL('/?tab=organizing');
 });
+
+test('one result from another device restyles its table on a phone, not the page @mobileOnly', async ({
+  page,
+  context
+}) => {
+  const t = event(64, 0, true);
+  const { table, p1, p2 } = firstMatch(t);
+  await mockConsole(page, t, settingsOf({}));
+  await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(32);
+  const reported = runCommands(t, { type: 'reportResult', pod: 'masters', round: 1, table, p1, p2, outcome: 'p1' });
+  let version = 3;
+  await page.route(`**/api/tournaments/${CODE}/manage*`, route =>
+    route.fulfill({ json: { ...manageOf(CODE, version % 2 ? t : reported, { settings: settingsOf({}) }), version } })
+  );
+  const cdp = await context.newCDPSession(page);
+  let restyled = 0;
+  cdp.on('Tracing.dataCollected', ({ value }) => {
+    for (const { args } of value as { args?: { elementCount?: number } }[]) {
+      restyled = Math.max(restyled, args?.elementCount ?? 0);
+    }
+  });
+  // The trace can start a moment late and miss a change, so the result comes and goes until one is seen.
+  await expect(async () => {
+    version += 1;
+    await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+    await page.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(page.locator('.tm-matches .tm-mark.is-win')).toHaveCount(version % 2 ? 0 : 1);
+    const complete = new Promise<void>(resolve => {
+      cdp.once('Tracing.tracingComplete', () => resolve());
+    });
+    await cdp.send('Tracing.end');
+    await complete;
+    expect(restyled).toBeGreaterThan(20);
+  }).toPass();
+  // A :has() rule that ends in an element with no class of its own has Chrome restyle every element of the page.
+  expect(restyled).toBeLessThan((await page.locator('main *').count()) / 3);
+});

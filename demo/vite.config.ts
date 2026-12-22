@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { withoutColumnRoles } from '../scripts/withoutColumnRoles';
 
 /**
  * The demo at demo.events.ciphermaniac.com: the site, built with its server
@@ -59,7 +60,7 @@ function demoHeaders(): Plugin {
 
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [solid(), demoHeaders()],
+  plugins: [solid(), demoHeaders(), withoutColumnRoles()],
   publicDir: resolve(repo, 'static'),
   define: {
     'import.meta.env.VITE_EVENTS_DATA_ORIGIN': JSON.stringify('/demo-data')

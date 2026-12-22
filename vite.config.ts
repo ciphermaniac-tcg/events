@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin, type Rolldown } from 'vite';
 import solid from 'vite-plugin-solid';
 import { resolve } from 'node:path';
+import { withoutColumnRoles } from './scripts/withoutColumnRoles';
 
 /**
  * Where index.html's early read of an event goes: where the app reads it (src/lib/constants.ts), taken
@@ -77,7 +78,7 @@ function pageFiles(): Plugin {
  * The `functions/` directory is untouched — Pages picks it up alongside the static build.
  */
 export default defineConfig({
-  plugins: [solid(), eventsDataOrigin(), pageFiles()],
+  plugins: [solid(), eventsDataOrigin(), pageFiles(), withoutColumnRoles()],
   publicDir: 'static',
   // Only the production deploy sets it. Unset, the build drops every Sentry call (src/lib/errorReport.ts).
   define: { 'globalThis.SENTRY_DSN': JSON.stringify(process?.env?.SENTRY_FRONTEND_DSN ?? '') },

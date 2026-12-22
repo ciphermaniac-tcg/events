@@ -837,7 +837,7 @@ body[data-mode='dark'] :is(.tm-input, .select) {
 }
 /* A decided table recedes: its loser and its result go to the secondary
    label, the winner keeps the ink and the weight; a tie loses no one. */
-.tm-matches .tm-seat:has(.tm-mark.is-loss) .tm-seat-link {
+.tm-matches .tm-seat .tm-mark.is-loss + .tm-seat-link {
   color: var(--muted);
 }
 /* What a player reported, beside their name: a marigold edge while it can be

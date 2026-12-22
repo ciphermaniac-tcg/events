@@ -518,7 +518,7 @@
   overflow-wrap: anywhere;
 }
 /* Two answers go under it together: with less than 24em for the row, the name takes the line. */
-.tm-lookup-match:has(.btn + .btn) > span {
+.tm-lookup-match > span:nth-last-child(3) {
   flex-basis: calc((24em - 100%) * 999);
 }
 .tm-lookup-match .btn {

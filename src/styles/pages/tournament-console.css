@@ -730,7 +730,7 @@
     display: none;
   }
   /* The row already reads "Bye", so the empty seat does not say it again. */
-  .tm-console .tm-matches .data tr:has(.tm-table-col.is-bye) td.tm-seat:has(> .muted-cell) {
+  .tm-console .tm-matches .data .tm-table-col.is-bye ~ td.is-empty {
     display: none;
   }
 }

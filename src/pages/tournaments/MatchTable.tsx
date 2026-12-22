@@ -108,7 +108,7 @@ function SeatCell(props: CellProps & { seat: 1 | 2; records: Map<string, string>
   // A double click records only on an open table: changing a result that stands always asks first.
   const open = () => (props.sent?.(props.match) ?? props.shownOf(props.match).outcome) === 'pending';
   return (
-    <td class='tm-seat'>
+    <td class='tm-seat' classList={{ 'is-empty': !id() }}>
       <Show
         when={id()}
         fallback={<span class='muted-cell'>{isBye(props.match.outcome) ? t('Bye') : t('Missed round')}</span>}
