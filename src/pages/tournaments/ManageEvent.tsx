@@ -15,6 +15,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  Suspense,
   Switch,
   untrack
 } from 'solid-js';
@@ -618,57 +619,66 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
       </Show>
       <ConsoleError message={props.state.error()} follow={tab() !== 'round'} />
       <TabPanel tabs='console' selected={tab()}>
-        <Show when={tab() === 'round'}>
-          <Show when={pod()} fallback={<p class='muted'>{t('Add players to start pairing.')}</p>}>
-            {p => <RoundPanel state={props.state} manage={props.manage} pod={p()} locked={watching || tom?.locked()} />}
-          </Show>
-        </Show>
-        <Show when={tab() === 'players'}>
-          <PlayersPanel state={props.state} manage={props.manage} onPlayer={setSheetId} />
-        </Show>
-        <Show when={tab() === 'standings'}>
-          <Show when={pod()}>
-            {p => {
-              // Worked out while Standings is open only, not on every refresh behind Pairings.
-              const names = createMemo(() => namesById(props.manage.tournament));
-              const divisionOf = createMemo(() => divisionLookup(props.manage.tournament));
-              return (
-                <StandingsTable
-                  tournament={props.manage.tournament}
-                  pod={p()}
-                  names={names()}
-                  decks={shownDecks(props.manage)}
-                  divisionOf={divisionOf()}
-                  tiebreakers
-                  onPlayer={setSheetId}
-                  hideCutDecks={props.manage.settings.deckVisibility !== 'always' && !props.manage.settings.finished}
-                />
-              );
-            }}
-          </Show>
-        </Show>
-        <Show when={tab() === 'decklists'}>
-          <DecklistsPanel
-            state={props.state}
-            manage={props.manage}
-            onPenalty={start => {
-              setPenaltyStart(start);
-              setTab('penalties');
-            }}
-          />
-        </Show>
-        <Show when={tab() === 'penalties'}>
-          <PenaltiesPanel
-            state={props.state}
-            manage={props.manage}
-            start={penaltyStart()}
-            onStarted={() => setPenaltyStart(null)}
-          />
-        </Show>
-        <Show when={tab() === 'event'}>
-          <fieldset class='tm-readonly' disabled={watching}>
-            <EventPanel state={props.state} manage={props.manage} tom={tom} />
-          </fieldset>
+        {/* A Suspense of its own for each tab opened, so one whose code is still on the way shows its skeleton at once. */}
+        <Show when={tab()} keyed>
+          <Suspense fallback={<Skeleton height='240px' />}>
+            <Show when={tab() === 'round'}>
+              <Show when={pod()} fallback={<p class='muted'>{t('Add players to start pairing.')}</p>}>
+                {p => (
+                  <RoundPanel state={props.state} manage={props.manage} pod={p()} locked={watching || tom?.locked()} />
+                )}
+              </Show>
+            </Show>
+            <Show when={tab() === 'players'}>
+              <PlayersPanel state={props.state} manage={props.manage} onPlayer={setSheetId} />
+            </Show>
+            <Show when={tab() === 'standings'}>
+              <Show when={pod()}>
+                {p => {
+                  // Worked out while Standings is open only, not on every refresh behind Pairings.
+                  const names = createMemo(() => namesById(props.manage.tournament));
+                  const divisionOf = createMemo(() => divisionLookup(props.manage.tournament));
+                  return (
+                    <StandingsTable
+                      tournament={props.manage.tournament}
+                      pod={p()}
+                      names={names()}
+                      decks={shownDecks(props.manage)}
+                      divisionOf={divisionOf()}
+                      tiebreakers
+                      onPlayer={setSheetId}
+                      hideCutDecks={
+                        props.manage.settings.deckVisibility !== 'always' && !props.manage.settings.finished
+                      }
+                    />
+                  );
+                }}
+              </Show>
+            </Show>
+            <Show when={tab() === 'decklists'}>
+              <DecklistsPanel
+                state={props.state}
+                manage={props.manage}
+                onPenalty={start => {
+                  setPenaltyStart(start);
+                  setTab('penalties');
+                }}
+              />
+            </Show>
+            <Show when={tab() === 'penalties'}>
+              <PenaltiesPanel
+                state={props.state}
+                manage={props.manage}
+                start={penaltyStart()}
+                onStarted={() => setPenaltyStart(null)}
+              />
+            </Show>
+            <Show when={tab() === 'event'}>
+              <fieldset class='tm-readonly' disabled={watching}>
+                <EventPanel state={props.state} manage={props.manage} tom={tom} />
+              </fieldset>
+            </Show>
+          </Suspense>
         </Show>
       </TabPanel>
       <Show when={sheetPlayer()}>

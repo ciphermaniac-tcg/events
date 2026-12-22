@@ -3119,6 +3119,23 @@ test('a cold console asks for the event while its own code is on the way, and it
   expect(asked.filter(path => path === read)).toHaveLength(1);
 });
 
+test('a tab opened before its code has arrived is selected at once, not after the wait', async ({ page }) => {
+  const code = deferred<void>();
+  await page.route(`**/${chunkOf('src/pages/tournaments/StandingsTable.tsx')}`, async route => {
+    await code.promise;
+    await route.continue();
+  });
+  await mockConsole(page, event(8, 1, true), settingsOf({}));
+  await expect(page.getByRole('button', { name: 'Report Player' }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Standings' });
+  await expect(page.getByRole('tab', { name: 'Standings' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.locator('.skeleton')).toBeVisible();
+  await expect(page.locator('.tm-matches')).toHaveCount(0);
+  code.resolve();
+  await expect(panel.locator('table')).toBeVisible();
+});
+
 test('a tab whose code fails with the Wi-Fi down costs that tab, not the console, and comes back on a retry', async ({
   page
 }) => {
