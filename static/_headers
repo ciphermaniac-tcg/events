@@ -42,7 +42,23 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The page's own policies do nothing on a script, stylesheet or font. Over
+# HTTP/3 Cloudflare sends every header in full with every file, so these and
+# the fonts leave them off. Anything a tab could open as a page keeps them.
+/assets/*.js
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  ! X-Frame-Options
+/assets/*.css
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  ! X-Frame-Options
+
 # Self-hosted Inter woff2 (P1.2): versionless filenames but the files are
 # effectively frozen; if we ever swap fonts we'll rename them.
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
+/fonts/*.woff2
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  ! X-Frame-Options

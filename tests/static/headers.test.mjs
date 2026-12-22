@@ -97,11 +97,36 @@ test('matching Pages rules merge values unless explicitly detached', () => {
   );
 });
 
-test('every page is HTTPS-only and refuses to be framed by another site', () => {
-  for (const path of ['/', '/settings', '/host/ABC123', '/t/ABC123', '/assets/app-hash.js']) {
+test('every page, and any file that could open as one or runs as a worker, is HTTPS-only and refuses to be framed', () => {
+  for (const path of [
+    '/',
+    '/settings',
+    '/host/ABC123',
+    '/t/ABC123',
+    '/sw.js',
+    '/logo.svg',
+    '/img/a.svg',
+    '/assets/404.html',
+    '/fonts/404.html',
+    '/fonts/missing'
+  ]) {
     assert.equal(headerValue(path, 'Strict-Transport-Security'), 'max-age=31536000', path);
     assert.ok(headerValue(path, 'Content-Security-Policy').includes("frame-ancestors 'self'"), path);
     assert.equal(headerValue(path, 'X-Frame-Options'), 'SAMEORIGIN', path);
+  }
+});
+
+test('no path has two rules, since Pages keeps only the last', () => {
+  const paths = parseRules(headers).map(rule => rule.path);
+  assert.deepEqual(paths, [...new Set(paths)]);
+});
+
+test('bundles and fonts leave off the policies only a page needs', () => {
+  for (const path of ['/assets/app-hash.js', '/assets/app-hash.css', '/fonts/inter.woff2']) {
+    for (const name of ['Content-Security-Policy', 'Permissions-Policy', 'X-Frame-Options']) {
+      assert.equal(headerValue(path, name), '', `${name} on ${path}`);
+    }
+    assert.equal(headerValue(path, 'X-Content-Type-Options'), 'nosniff', path);
   }
 });
 
