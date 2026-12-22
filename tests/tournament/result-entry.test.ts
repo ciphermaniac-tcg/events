@@ -13,7 +13,7 @@ import type { Command } from '../../shared/tournament/commands.ts';
 import type { Manage } from '../../src/lib/tournament/api.ts';
 import type { ManageState } from '../../src/pages/tournaments/manageState.ts';
 import { createResultEntry, type EnteredResult, reconcileResult } from '../../src/pages/tournaments/resultEntry.ts';
-import { commandRunner, freshContext } from '../__utils__/commands.ts';
+import { commandRunner, freshContext, pendingResults } from '../__utils__/commands.ts';
 
 const run = commandRunner(freshContext(3, '10/10/2026 10:00:00'));
 
@@ -48,7 +48,7 @@ test('a table paired anew, or a round since, is not the match the result was for
 });
 
 /** A console whose sends and reads answer only when the test says, recording what it sent and said. */
-function fakeConsole(manage: () => Pick<Manage, 'tournament' | 'pending'>) {
+function fakeConsole(manage: () => Pick<Manage, 'tournament' | 'pending'>, reachable = false) {
   const sends: { command: Command; answer: (ok: boolean | null) => void }[] = [];
   const reads: ((ok: boolean) => void)[] = [];
   const said: string[] = [];
@@ -62,7 +62,9 @@ function fakeConsole(manage: () => Pick<Manage, 'tournament' | 'pending'>) {
       new Promise<boolean>(answer => {
         reads.push(answer);
       }),
-    data: () => manage(),
+    data: () => ({ settings: { finished: false }, ...manage() }),
+    // Out of reach until the test says otherwise, so a lost result waits for settle.
+    loadError: () => (reachable ? null : new Error('offline')),
     fail: (message: string) => said.push(message),
     clearError: () => (cleared += 1)
   } as unknown as ManageState;
@@ -225,36 +227,7 @@ test('a retry whose read fails keeps the result as not saved, and one paired ane
   assert.match(fake.said[0] ?? '', /has changed since/);
 });
 
-test('back online, results that never reached the server go again one at a time, never over another device’s', async () => {
-  let shown = paired;
-  const fake = fakeConsole(() => ({ tournament: shown, pending: [] }));
-  const entry = createResultEntry(
-    () => fake.state,
-    () => pod
-  );
-  const [, second, third] = [table, round.matches[1]!, { ...table, table: 99 }];
-  entry.send(round, table, 'p1');
-  entry.send(round, second, 'p2');
-  await settle();
-  fake.sends.forEach(s => s.answer(null));
-  await settle();
-  // Meanwhile another judge records p2 at the first table.
-  shown = report(paired, 'p2');
-  const resent = entry.resendLost();
-  assert.equal(fake.reads.length, 3, 'one read for the reconnect, after the two that followed the failures');
-  fake.reads[2]!(true);
-  await settle();
-  assert.deepEqual(outcomes(fake), ['p1', 'p2', 'p2'], 'only the second table goes again');
-  assert.equal(expected(fake)[2], 'pending', 'against what it expected when entered');
-  fake.sends[2]!.answer(true);
-  await resent;
-  assert.equal(entry.failedFor(round, table), 'p1', 'the first stays for Retry or Discard');
-  assert.equal(entry.conflictFor(round, table), 'p2');
-  assert.equal(entry.failedFor(round, second), undefined);
-  assert.equal(entry.failedFor(round, third), undefined);
-});
-
-test('back online, a result the server refused is not sent again, and one that now stands counts as saved', async () => {
+test('a result the server refused is not sent again, and one that now stands counts as saved', async () => {
   let shown = paired;
   const fake = fakeConsole(() => ({ tournament: shown, pending: [] }));
   const entry = createResultEntry(
@@ -269,9 +242,7 @@ test('back online, a result the server refused is not sent again, and one that n
   fake.sends[1]!.answer(false);
   await settle();
   shown = report(paired, 'p1');
-  const resent = entry.resendLost();
-  fake.reads[2]!(true);
-  await resent;
+  entry.settle();
   assert.equal(fake.sends.length, 2, 'nothing sent again');
   assert.equal(entry.failedFor(round, table), undefined, 'the lost one landed after all');
   assert.equal(entry.failedFor(round, second), 'p2', 'the refused one waits for Retry');
@@ -393,4 +364,84 @@ test('a result that expected an earlier one from this console is no conflict whe
   await settle();
   assert.equal(entry.failedFor(round, table), 'p2');
   assert.equal(entry.conflictFor(round, table), undefined, 'p1 is this console’s own');
+});
+
+/** A lost result at the first table, its console and what the event shows, as `shown` or as set since. */
+async function lostResult() {
+  let shown: Pick<Manage, 'tournament' | 'pending'> & { settings?: unknown } = { tournament: paired, pending: [] };
+  const fake = fakeConsole(() => shown, true);
+  const entry = createResultEntry(
+    () => fake.state,
+    () => pod
+  );
+  entry.send(round, table, 'p1');
+  await settle();
+  return { fake, entry, show: (next: Partial<typeof shown>) => (shown = { ...shown, ...next }) };
+}
+
+test('a result whose answer was lost, cleared since by another judge, goes only when staff press Retry', async () => {
+  const { fake, entry, show } = await lostResult();
+  // It landed and was cleared: the table reads as if it had never arrived.
+  fake.sends[0]!.answer(null);
+  await settle();
+  entry.settle();
+  await settle();
+  assert.equal(fake.sends.length, 1);
+  assert.equal(entry.failedFor(round, table), 'p1');
+  show({ tournament: report(paired, 'p1') });
+  entry.settle();
+  assert.equal(entry.failedFor(round, table), undefined, 'let go of once the event shows it');
+});
+
+test('a lost result whose table was paired anew says so, and is let go of', async () => {
+  const { fake, entry, show } = await lostResult();
+  const repaired = structuredClone(paired);
+  repaired.pods[0]!.rounds[0]!.matches[0]!.p2 = 'someone else';
+  show({ tournament: repaired });
+  fake.sends[0]!.answer(null);
+  await settle();
+  assert.equal(fake.sends.length, 1);
+  assert.equal(entry.failedFor(round, table), undefined);
+  assert.match(fake.said[0] ?? '', /has changed since/);
+});
+
+/** A console that keeps its results in this tab, opened again as after a reload. */
+function reopened(fake: ReturnType<typeof fakeConsole>, key: string) {
+  return createResultEntry(
+    () => fake.state,
+    () => pod,
+    `cm-tournament-results:${key}`
+  );
+}
+
+test('after a reload, a result on its way or refused is shown, and never sent by itself', async () => {
+  const fake = fakeConsole(() => ({ tournament: paired, pending: [] }));
+  const second = round.matches[1]!;
+  const entry = reopened(fake, 'KEPT');
+  entry.send(round, table, 'p1');
+  entry.send(round, second, 'p2');
+  await settle();
+  fake.sends[1]!.answer(false);
+  await settle();
+  const reloaded = reopened(fake, 'KEPT');
+  reloaded.settle();
+  assert.equal(fake.sends.length, 2, 'nothing goes until staff press Retry');
+  assert.deepEqual([reloaded.failedFor(round, table), reloaded.failedFor(round, second)], ['p1', 'p2']);
+});
+
+test('after a reload, a result that stands is let go of, and one whose round is over with another standing says so', async () => {
+  let shown = paired;
+  const fake = fakeConsole(() => ({ tournament: shown, pending: [] }));
+  const second = round.matches[1]!;
+  const entry = reopened(fake, 'SETTLED');
+  entry.send(round, table, 'p1');
+  entry.send(round, second, 'p2');
+  shown = report(paired, 'p1');
+  const landed = reopened(fake, 'SETTLED');
+  landed.settle();
+  assert.deepEqual([landed.failedFor(round, table), landed.failedFor(round, second)], [undefined, 'p2']);
+  shown = run(shown, ...pendingResults(shown.pods[0]!), { type: 'pairRound', pod: 'masters' });
+  landed.settle();
+  assert.equal(reopened(fake, 'SETTLED').failedFor(round, second), undefined, 'and no longer kept');
+  assert.match(fake.said[0] ?? '', /Table 2 has changed since/, 'a different result stands in the round now over');
 });

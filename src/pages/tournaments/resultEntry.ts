@@ -22,15 +22,17 @@
  * again, and the row names the result now standing (see conflictFor); a
  * retry then sends against that one, on purpose.
  *
- * Back online, a result that never reached the server goes again against
- * what it expected when it was entered, so it never replaces one another
- * device saved meanwhile: that one stays in its row for Retry or Discard.
+ * None goes again by itself. One whose answer was lost may have landed and been
+ * cleared by another judge since, and a cleared table reads the same as one it
+ * never reached, so it waits in its row until the event shows it stands or staff
+ * press Retry or Discard.
  */
 
-import { createMemo, createSelector, createSignal } from 'solid-js';
+import { batch, createMemo, createSelector, createSignal } from 'solid-js';
 import { latestRound } from '../../../shared/tournament/rounds';
 import type { Match, Outcome, Pod, PodCategory, Round } from '../../../shared/tournament/types';
 import { t } from '../../lib/i18n';
+import { keepBrowserMemory, readBrowserMemory } from '../../lib/tournament/browserMemory';
 import type { Manage } from '../../lib/tournament/api';
 import { shownOutcome } from '../../lib/tournament/present';
 import type { ManageState } from './manageState';
@@ -45,44 +47,37 @@ export interface EnteredResult {
   outcome: Outcome;
   /** What stood when it was entered, as the console saw it (see the reportResult command). */
   expected?: Outcome;
-  /** Set when its send got no answer from the server, as when the connection was down. */
-  lost?: boolean;
 }
 
 /**
- * What a retry finds when it reads the event again: the result already
- * stands (`saved`), the table is no longer paired as it was (`changed`), or
+ * What the event, read again, says of a result not saved: it stands (`saved`),
+ * the table is no longer paired as it was or its round is over (`changed`), or
  * it is still to send (`send`).
  */
 export type Reconciled = 'saved' | 'changed' | 'send';
 
 type Event = Pick<Manage, 'tournament' | 'pending'>;
 
-/** The outcome standing for the match a result was entered for, in the latest round; null once it is paired anew. */
-function standingFor(manage: Event, entered: Omit<EnteredResult, 'outcome'>): Outcome | null {
-  const pod = manage.tournament.pods.find(p => p.category === entered.pod);
-  const round = latestRound(pod);
-  const match =
-    round?.number === entered.round
-      ? round.matches.find(m => m.table === entered.table && m.p1 === entered.p1 && m.p2 === entered.p2)
-      : undefined;
-  return pod && round && match ? shownOutcome(match, pod, round, manage.pending).outcome : null;
+const podIn = (manage: Event, category: PodCategory) => manage.tournament.pods.find(p => p.category === category);
+
+type Entered = Omit<EnteredResult, 'outcome'>;
+
+/** The outcome standing for the match a result was entered for, in its own round; undefined once it is paired anew. */
+function standingFor(manage: Event, entered: Entered): Outcome | undefined {
+  const pod = podIn(manage, entered.pod);
+  const round = pod?.rounds.find(r => r.number === entered.round);
+  const match = round?.matches.find(m => m.table === entered.table && m.p1 === entered.p1 && m.p2 === entered.p2);
+  return pod && round && match ? shownOutcome(match, pod, round, manage.pending).outcome : undefined;
 }
 
 export function reconcileResult(manage: Event, entered: EnteredResult): Reconciled {
   const standing = standingFor(manage, entered);
-  if (standing === null) {
-    return 'changed';
+  if (standing === entered.outcome) {
+    return 'saved';
   }
-  return standing === entered.outcome ? 'saved' : 'send';
+  const current = latestRound(podIn(manage, entered.pod))?.number === entered.round;
+  return standing && current ? 'send' : 'changed';
 }
-
-/**
- * Whether no other device's result stands at the table: what stood when the
- * result was entered, or the result itself, or the table is paired anew.
- */
-const untouched = (manage: Event, result: EnteredResult) =>
-  [result.expected, result.outcome, null].includes(standingFor(manage, result));
 
 export interface ResultEntry {
   /** The result sent for the match and not answered yet. */
@@ -96,9 +91,18 @@ export interface ResultEntry {
   /** Several results, each sent once the one before is answered, all for the pod they were entered in. */
   sendAll: (round: Round, results: readonly { match: Match; outcome: Outcome }[]) => Promise<void>;
   retry: (round: Round, match: Match) => Promise<void>;
-  /** Sends again, one after another, each result that got no answer, as when the connection comes back. */
-  resendLost: () => Promise<void>;
+  /**
+   * After a good look at the event: lets go of each result not saved that
+   * stands after all, and of each it finds changed, saying so (see Reconciled).
+   */
+  settle: () => void;
   discard: (round: Round, match: Match) => void;
+}
+
+/** The console's one ResultEntry, made by the first Pairings to open and kept while the console is, for the pod it shows. */
+export interface HeldEntry {
+  pod: () => Pod | undefined;
+  entry?: ResultEntry;
 }
 
 type Results<T> = ReadonlyMap<string, T>;
@@ -116,7 +120,7 @@ function createByKey<T>(results: () => Results<T>): (key: string) => T | undefin
   return key => (has(key) ? results().get(key) : undefined);
 }
 
-const keyOf = (entered: Omit<EnteredResult, 'outcome'>) =>
+const keyOf = (entered: Entered) =>
   `${entered.pod}|${entered.round}|${entered.table}|${entered.p1}|${entered.p2 ?? ''}`;
 
 /**
@@ -156,53 +160,69 @@ function createQueues() {
         }
       });
       return turn;
-    },
-    /** The match's last send, settled once it is answered. */
-    last: (key: string) => queues.get(key)
+    }
   };
 }
 
-/** Back online: one read for every result that got no answer, then each in turn (see retry). */
-async function resendAll(
-  state: ManageState,
-  failed: Results<EnteredResult>,
-  retry: (key: string, read: Promise<boolean>, untouchedOnly: boolean) => Promise<unknown>,
-  sent: (key: string) => Promise<unknown> | undefined
-) {
-  const lost = [...failed].filter(([, result]) => result.lost);
-  if (lost.length === 0) {
-    return;
+/**
+ * The results on their way and those not saved, by match, kept in this tab
+ * under `key` so a reload does not lose them. Read back, they are shown and
+ * never sent by themselves: how long the reload took, and what was decided at
+ * the table since, this console cannot know.
+ */
+function createResults(key: string | undefined) {
+  const held = key ? readBrowserMemory(key) : null;
+  const kept = held ? (JSON.parse(held) as EnteredResult[]) : [];
+  const [sent, setSent] = createSignal<Results<EnteredResult>>(new Map());
+  /** Each failed result with the match it was entered for, which a retry sends it for again. */
+  const [failed, setFailed] = createSignal<Results<EnteredResult>>(
+    new Map(kept.map(result => [keyOf(result), result]))
+  );
+  /** Shows the match's result as sent, as not saved, or as neither. */
+  function show(match: string, as: { sent?: EnteredResult; failed?: EnteredResult }) {
+    batch(() => {
+      setSent(results => (as.sent ? new Map(results).set(match, as.sent) : without(results, match)));
+      setFailed(results => (as.failed ? new Map(results).set(match, as.failed) : without(results, match)));
+    });
+    const all = [...sent().values(), ...failed().values()];
+    if (key) {
+      keepBrowserMemory(key, all.length > 0 ? JSON.stringify(all) : null);
+    }
   }
-  const read = state.load();
-  for (const [key] of lost) {
-    await retry(key, read, true);
-    await sent(key);
+  /** Lets go of each result not saved that is no longer to send, by the event as it is now. */
+  function letGo(manage: Event | null, changed: (result: EnteredResult) => void) {
+    for (const [match, result] of manage ? failed() : []) {
+      const found = reconcileResult(manage!, result);
+      if (found !== 'send') {
+        show(match, {});
+      }
+      if (found === 'changed') {
+        changed(result);
+      }
+    }
   }
+  return { failed, sentAt: createByKey(sent), failedAt: createByKey(failed), show, letGo };
 }
 
-export function createResultEntry(state: () => ManageState, pod: () => Pod): ResultEntry {
-  const [sent, setSent] = createSignal<Results<Outcome>>(new Map());
-  /** Each failed result with the match it was entered for, which a retry sends it for again. */
-  const [failed, setFailed] = createSignal<Results<EnteredResult>>(new Map());
-  const [sentAt, failedAt] = [createByKey(sent), createByKey(failed)];
+/** `key`: where the results not confirmed yet are kept over a reload; nowhere without one. */
+export function createResultEntry(state: () => ManageState, pod: () => Pod | undefined, key?: string): ResultEntry {
+  const { failed, sentAt, failedAt, show, letGo } = createResults(key);
   // The division alone, which a result leaves as it was, so a row's result does not follow every change to the pod.
-  const category = createMemo(() => pod().category);
+  const category = createMemo(() => pod()?.category);
   const at = (round: Round, match: Match) => {
     const { table, p1, p2 } = match;
-    return { pod: category(), round: round.number, table, p1, p2 };
+    return { pod: category() as PodCategory, round: round.number, table, p1, p2 };
   };
   /** The result with what must stand for it: `expected`, or what stands in the console's copy now. */
   const entered = (round: Round, match: Match, outcome: Outcome, expected?: Outcome): EnteredResult => {
     const key = at(round, match);
     return { ...key, outcome, expected: expected ?? standingNow(key) };
   };
-  const standingNow = (key: Omit<EnteredResult, 'outcome'>) => {
+  const standingNow = (key: Entered) => {
     const data = state().data();
-    return (data && standingFor(data, key)) ?? undefined;
+    return data ? standingFor(data, key) : undefined;
   };
   const matchKey = (round: Round, match: Match) => keyOf(at(round, match));
-  const hold = (key: string, outcome: Outcome) => setSent(results => new Map(results).set(key, outcome));
-  const fail = (result: EnteredResult) => setFailed(results => new Map(results).set(keyOf(result), result));
   const { ticket, latest } = createTickets();
   const queues = createQueues();
 
@@ -210,9 +230,8 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod): Res
   function sendEntered(result: EnteredResult): Promise<unknown> {
     const key = keyOf(result);
     const mine = ticket(key);
-    const { pod: category, lost: _lost, ...command } = result;
-    setFailed(results => without(results, key));
-    hold(key, result.outcome);
+    const { pod: category, ...command } = result;
+    show(key, { sent: result });
     return queues.after(key, async landed => {
       if (!latest(key, mine)) {
         return landed;
@@ -223,61 +242,63 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod): Res
         now => standingFor(now, result) === result.outcome
       );
       if (latest(key, mine)) {
-        setSent(results => without(results, key));
-        afterSend({ ...result, expected }, ok);
+        void afterSend({ ...result, expected }, ok);
       }
       return ok ? result.outcome : landed;
     });
   }
 
   /** A result not taken stays in its row, with what it expected, and the event is read again to show what stands now. */
-  function afterSend(result: EnteredResult, ok: boolean | null) {
-    if (!ok) {
-      fail({ ...result, lost: ok === null });
-      void state().load();
+  async function afterSend(result: EnteredResult, ok: boolean | null) {
+    show(keyOf(result), ok ? {} : { failed: result });
+    // One that got no answer was read for already (see manageState).
+    if (ok === false) {
+      await state().load();
+    }
+    if (!ok && !state().loadError()) {
+      settle();
     }
   }
 
-  /** What a retry does once it has read the event (see reconcileResult); null when the read failed. */
-  function afterRead(result: EnteredResult, found: Reconciled | null) {
+  const changed = (result: EnteredResult) =>
+    state().fail(t('Table {table} has changed since; enter its result again.', { table: result.table }));
+
+  const settle = () => letGo(state().data(), changed);
+
+  /** What a retry does once it has read the event (see reconcileResult). */
+  function afterRead(result: EnteredResult, found: Reconciled) {
     if (found === 'send') {
       // Sent against what stands now: a retry after another device's change is meant to replace it.
       void sendEntered({ ...result, expected: standingNow(result) });
     } else if (found === 'changed') {
-      state().fail(t('Table {table} has changed since; enter its result again.', { table: result.table }));
-    } else if (found === 'saved') {
-      state().clearError();
+      changed(result);
     } else {
-      fail(result);
+      state().clearError();
     }
   }
 
-  /**
-   * Reads the event again, or takes `read` begun for several, then sends the
-   * failed result, for the match it was entered for, only if it is still to
-   * send. `untouchedOnly`: kept as not saved if another device changed it since.
-   */
-  async function retry(key: string, read?: Promise<boolean>, untouchedOnly = false) {
-    const result = failed().get(key);
-    if (!result) {
+  /** Reads the event again, then sends the failed result, for the match it was entered for, only if it is still to send. */
+  async function retry(key: string) {
+    const held = failed().get(key);
+    if (!held) {
       return;
     }
     const mine = ticket(key);
-    setFailed(results => without(results, key));
-    hold(key, result.outcome);
-    const loaded = await (read ?? state().load());
+    show(key, { sent: held });
+    const loaded = await state().load();
     // Something newer was entered for the match while the event was read: that stands.
     if (!latest(key, mine)) {
       return;
     }
-    setSent(results => without(results, key));
     const manage = state().data();
-    const replace = loaded && manage && (!untouchedOnly || untouched(manage, result));
-    afterRead(result, replace ? reconcileResult(manage, result) : null);
+    show(key, loaded ? {} : { failed: held });
+    if (loaded && manage) {
+      afterRead(held, reconcileResult(manage, held));
+    }
   }
 
   return {
-    sentFor: (round, match) => sentAt(matchKey(round, match)),
+    sentFor: (round, match) => sentAt(matchKey(round, match))?.outcome,
     failedFor: (round, match) => failedAt(matchKey(round, match))?.outcome,
     conflictFor: (round, match) => {
       const result = failedAt(matchKey(round, match));
@@ -292,7 +313,7 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod): Res
       }
     },
     retry: (round, match) => retry(matchKey(round, match)),
-    resendLost: () => resendAll(state(), failed(), retry, queues.last),
-    discard: (round, match) => setFailed(results => without(results, matchKey(round, match)))
+    settle,
+    discard: (round, match) => show(matchKey(round, match), {})
   };
 }

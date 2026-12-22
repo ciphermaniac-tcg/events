@@ -34,7 +34,10 @@ export interface ManageState {
   act: (request: Promise<unknown>) => Promise<boolean>;
   /** `shows`: what says it landed after all, when its answer was lost; without one it counts as failed. */
   send: (command: Command, shows?: Unanswered) => Promise<boolean>;
-  /** As send, but null when it can go again: no answer came, as when the connection is down, or the site was too busy. */
+  /**
+   * As send, but null when it can go again: no answer came, as when the
+   * connection is down, or the site was too busy.
+   */
   deliver: (command: Command, shows?: Unanswered) => Promise<boolean | null>;
   /** Shows why something the console tried did not happen, where no request failed to say so. */
   fail: (message: string) => void;

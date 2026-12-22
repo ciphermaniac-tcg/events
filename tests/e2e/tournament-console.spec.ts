@@ -558,6 +558,33 @@ test('a pairing whose answer is lost keeps its error until the round shows, what
   expect(pairings).toEqual([{ type: 'pairRound', pod: 'masters', after: 1 }]);
 });
 
+test('a result not saved is still in its row after another tab and after a reload', async ({ page }) => {
+  const t = event(8, 1, true);
+  const match = firstMatch(t);
+  await mockConsole(page, t, settingsOf({}));
+  await expect(rowOf(page, match)).toBeVisible();
+  let tries = 0;
+  await page.route(`**/api/tournaments/${CODE}/commands`, route => {
+    tries += 1;
+    return route.abort('internetdisconnected');
+  });
+  await rowOf(page, match).locator('.tm-seat-link').first().dblclick();
+  const unsaved = rowOf(page, match).getByRole('group', { name: 'Result not saved' });
+  await expect(unsaved).toBeVisible();
+  await page.getByRole('tab', { name: 'Standings' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Standings' }).locator('table')).toBeVisible();
+  await page.getByRole('tab', { name: 'Pairings' }).click();
+  await expect(unsaved).toBeVisible();
+  const before = tries;
+  await page.reload();
+  await expect(unsaved).toBeVisible();
+  // A page opened again sends nothing by itself.
+  expect(tries).toBe(before);
+  await unsaved.getByRole('button', { name: 'Discard' }).click();
+  await page.reload();
+  await expect(rowOf(page, match).locator('.tm-result-label')).toHaveText('In progress');
+});
+
 test('a failed result can be discarded, and the row reads as it stands', async ({ page }) => {
   const t = event(8, 0, true);
   const match = firstMatch(t);

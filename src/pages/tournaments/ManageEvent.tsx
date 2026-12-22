@@ -56,6 +56,7 @@ import { ErrorState } from '@ciphermaniac/design/components/ErrorState';
 import { consoleEvery, lookOnReturn, schedulePolls } from '../../lib/tournament/viewPoll';
 import { LiveDataStatus } from './LiveDataStatus';
 import { createManage, type ManageState } from './manageState';
+import type { HeldEntry } from './resultEntry';
 import '../../styles/pages/tournament-console.css';
 import { ClockControls } from './RoundControls';
 import { EndEventStep, type RoundEnd, RoundEndSplit } from './NextStep';
@@ -528,6 +529,8 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
   const pod = createMemo(
     () => pods().find(p => p.category === params.pod) ?? livePods(props.manage.tournament)[0] ?? pods()[0]
   );
+  // Pairings fills it when first opened, and the console keeps it: a result not saved is still there after another tab.
+  const held: HeldEntry = { pod };
   // A TOM event's file is linked for as long as the console is open, whatever the tab.
   // The other tabs, fetched while the venue's Wi-Fi holds rather than when one is opened.
   onMount(() =>
@@ -625,7 +628,13 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
             <Show when={tab() === 'round'}>
               <Show when={pod()} fallback={<p class='muted'>{t('Add players to start pairing.')}</p>}>
                 {p => (
-                  <RoundPanel state={props.state} manage={props.manage} pod={p()} locked={watching || tom?.locked()} />
+                  <RoundPanel
+                    state={props.state}
+                    manage={props.manage}
+                    pod={p()}
+                    held={held}
+                    locked={watching || tom?.locked()}
+                  />
                 )}
               </Show>
             </Show>

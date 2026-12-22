@@ -24,12 +24,12 @@ import { useSearchParams } from '@solidjs/router';
 import {
   createEffect,
   createMemo,
+  createRoot,
   createSelector,
   createSignal,
   For,
   type JSX,
   on,
-  onCleanup,
   onMount,
   Show,
   Suspense,
@@ -72,7 +72,7 @@ import { RoundPicker, RoundStepper } from './RoundStepper';
 import { matchKey, MatchTable } from './MatchTable';
 import { createSteady, createSteadyBy } from '../../lib/tournament/share';
 import { ChampionLine, ClockControls, DeleteRound, RepairControl } from './RoundControls';
-import { createResultEntry, type ResultEntry } from './resultEntry';
+import { createResultEntry, type HeldEntry } from './resultEntry';
 import { type CorrectableCell, CorrectableResult, createRoundCorrections } from './Corrections';
 import { SeatResets, StreamLink, type TableMenuOf } from './TableMenu';
 
@@ -868,27 +868,31 @@ function createTableDialogs(
   };
 }
 
-/** Back online, the console's line about the lost connection goes, and the results it couldn't send go again. */
-function createOnlineRetry(state: () => ManageState, entry: ResultEntry) {
-  const online = () => {
-    state().clearError();
-    void entry.resendLost();
-  };
-  addEventListener('online', online);
-  onCleanup(() => removeEventListener('online', online));
-}
+/** The console's results, which outlive this panel; its state is one object for as long as the console is open. */
+const consoleEntry = (props: { state: ManageState; manage: Manage; held: HeldEntry }) =>
+  untrack(() => {
+    const { state, manage, held } = props;
+    return (held.entry ??= createRoot(() => {
+      const entry = createResultEntry(() => state, held.pod, `cm-tournament-results:${manage.code}`);
+      createEffect(on(state.data, entry.settle));
+      return entry;
+    }));
+  });
 
-export function RoundPanel(props: { state: ManageState; manage: Manage; pod: Pod; locked?: boolean }) {
+export function RoundPanel(props: {
+  state: ManageState;
+  manage: Manage;
+  pod: Pod;
+  /** The results on their way, which outlive the tab. */
+  held: HeldEntry;
+  locked?: boolean;
+}) {
   const tom = createSteady(() => props.manage.mode === 'tom');
   const ended = () => props.manage.settings.finished;
   const latest = () => latestRound(props.pod);
   const [picked, setPicked] = createSignal<number | null>(null);
   const [asking, setAsking] = createSignal<Asking | null>(null);
-  const entry = createResultEntry(
-    () => props.state,
-    () => props.pod
-  );
-  createOnlineRetry(() => props.state, entry);
+  const entry = consoleEntry(props);
   const [query, setQuery] = createSignal('');
   const [openOnly, setOpenOnly] = createSignal(false);
   let filterInput: HTMLInputElement | undefined;
