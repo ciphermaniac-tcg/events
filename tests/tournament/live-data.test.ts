@@ -68,6 +68,15 @@ test('a page back in view stops its clocks once it falls behind after the return
 
 test('a kept copy is behind from the moment it shows, until a look answers', () => {
   const now = 1_000_000;
-  assert.equal(liveDataStale({ checkedAt: now, failure: 'network', kept: true }, now), true);
+  assert.equal(liveDataStale({ checkedAt: now, failure: 'network', kept: now }, now), true);
   assert.equal(liveDataStale({ checkedAt: now, failure: null }, now), false);
+});
+
+test('a kept copy’s clocks stand still from when it shows, or from when it fell behind before that', () => {
+  const kept = 1_000_000;
+  const later = kept + 60_000;
+  const recent = { checkedAt: kept - 5_000, failure: null, kept };
+  assert.equal(staleSince(recent, kept + 1_000)?.since, kept);
+  assert.equal(staleSince(recent, later)?.since, kept);
+  assert.equal(staleSince({ ...recent, checkedAt: kept - 60_000 }, later)?.since, kept - 60_000 + STALE_AFTER_MS);
 });

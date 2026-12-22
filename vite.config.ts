@@ -114,13 +114,13 @@ export default defineConfig({
               // row that leads back to the event someone is at, which only a signed-in or following device loads.
               // Nor what a first visit never opens: the design system's combo box and tips, settings' controls, the
               // rules for brackets, decklists, corrections, pods, seeds and staff records, and an event's
-              // reads, kept copies and sample schedule.
+              // reads, kept copies and sample schedule. Nor what only staff read of a player now and of marks still to come.
               // The rest of the folder stays, as splitting it costs more in total than it saves up front: each
               // export the shell loses renames the ones before it in every route's imports, so a cut that removes
               // as many exports as it adds is the one that stays cheap.
               name: 'tournament',
               priority: 1,
-              test: /(?:src[\\/]components[\\/](?!CurrentEvent|Combo|InfoTip)|src[\\/]main\.tsx$|tournaments[\\/](Field|OptionsMenu|Modal|ConfirmAction|Hero|Trail|Squares|copied|action)\.tsx?$|src[\\/]lib[\\/](media|focusTrap|format|concurrency)\.ts$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.|bracket\.|decklist\.|corrections\.|penaltyNotes\.|podding\.|seeding\.|deckChecks\.|staffRecords\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.|viewPoll\.|eventCopies\.|sampleSchedule\.|historyCopies\.))/,
+              test: /(?:src[\\/]components[\\/](?!CurrentEvent|Combo|InfoTip)|src[\\/]main\.tsx$|tournaments[\\/](Field|OptionsMenu|Modal|ConfirmAction|Hero|Trail|Squares|copied|action)\.tsx?$|src[\\/]lib[\\/](media|focusTrap|format|concurrency)\.ts$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.|bracket\.|decklist\.|corrections\.|penaltyNotes\.|podding\.|seeding\.|deckChecks\.|staffRecords\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.|viewPoll\.|eventCopies\.|sampleSchedule\.|historyCopies\.|playerNow\.|awaitingMarks\.))/,
               includeDependenciesRecursively: true
             },
             // The Swiss engine runs in the browser only for the /host home page's sample event. Its own

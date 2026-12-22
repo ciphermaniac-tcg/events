@@ -1843,6 +1843,109 @@ test('a reload with no signal shows the last copy this device saw, marked as beh
   await expect(page.locator('.tm-live-data')).toHaveCount(0);
 });
 
+test('a page reopened on a stalled link shows the kept table as last round’s, and offers no report until the event answers @mobile', async ({
+  page
+}) => {
+  const open = openTable();
+  await knownAs(page, open.p1);
+  await mockApi(page, { ...VIEW, settings: { ...VIEW.settings, playerReporting: true } });
+  await page.goto(`/t/${CODE}`);
+  const strip = page.locator('.tm-you');
+  await expect(strip.getByRole('button', { name: 'Report result' })).toBeVisible();
+  const next = afterOneResult();
+  let release: () => void = () => undefined;
+  const signal = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route(`**/${CODE}.json*`, () => undefined);
+  await page.route(`**/api/tournaments/${CODE}`, async route => {
+    await signal;
+    await route.fulfill({ json: { ...next, settings: { ...next.settings, playerReporting: true } } });
+  });
+  await page.reload();
+  await expect(strip.locator('.tm-you-big')).toHaveText(`Table${open.table}`);
+  await expect(strip.locator('.tm-you-end')).toHaveText(/^Round \d$/);
+  await expect(page.getByText('Updates delayed', { exact: true })).toBeVisible();
+  await expect(strip.getByRole('button', { name: 'Report result' })).toHaveCount(0);
+  release();
+  await expect(page.locator('.tm-live-data')).toHaveCount(0);
+  await expect(strip.locator('.tm-you-end')).not.toContainText('Round');
+});
+
+for (const [now, shows] of [
+  ['done', 'You won'],
+  ['a bye', 'Bye']
+] as const) {
+  test(`a kept table that is ${now} says which round it was, and pins nothing, until the event answers @mobile`, async ({
+    page
+  }) => {
+    const view = structuredClone(VIEW);
+    const mine = view.tournament.pods[0]?.rounds.at(-1)?.matches.find(match => match.outcome === 'pending');
+    if (!mine) {
+      throw new Error('the fixture has no open table');
+    }
+    const me = mine.p1;
+    Object.assign(mine, now === 'done' ? { outcome: 'p1' } : { outcome: 'bye', p2: null });
+    await page.setViewportSize({ width: 390, height: 500 });
+    await knownAs(page, me);
+    await mockApi(page, view);
+    await page.goto(`/t/${CODE}`);
+    const strip = page.locator('.tm-you');
+    await expect(strip).toContainText(shows);
+    await expect(strip.locator('.tm-you-end')).not.toContainText('Round');
+    await page.route(`**/${CODE}.json*`, () => undefined);
+    await page.route(`**/api/tournaments/${CODE}*`, () => undefined);
+    await page.reload();
+    await expect(page.getByText('Updates delayed', { exact: true })).toBeVisible();
+    await expect(strip).toContainText(shows);
+    await expect(strip.locator('.tm-you-end')).toContainText(/Round \d/);
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await expect(strip).not.toBeInViewport();
+    await expect(page.locator('.tm-you-pin')).toHaveCount(0);
+  });
+}
+
+test('a copy the edge has not caught up with never replaces the newer one this device kept', async ({ page }) => {
+  const next = afterOneResult();
+  let published: TournamentView = {
+    ...next,
+    tournament: { ...next.tournament, info: { ...VIEW.tournament.info, name: 'Newer' } }
+  };
+  await mockApi(page, published);
+  await publish(page, () => published);
+  await page.goto(`/t/${CODE}`);
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Newer');
+  const reads = countReads(page);
+  published = VIEW;
+  await page.reload();
+  await expect(title).toHaveText('Newer');
+  await expect(page.locator('.tm-live-data')).toHaveCount(0);
+  expect(reads.api).toBe(1);
+});
+
+test('decks only staff see yet are never kept on the device, whoever the page then says is looking', async ({
+  page
+}) => {
+  await mockApi(page, {
+    ...VIEW,
+    settings: { ...VIEW.settings, deckVisibility: 'after' },
+    viewer: { role: 'staff', me: null, via: null, signedIn: true }
+  });
+  await page.route('**/api/me', route => route.fulfill({ json: organizerMe() }));
+  await page.goto(`/t/${CODE}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fixture Challenge & Friends');
+  const home = page.getByRole('link', { name: 'Your events' });
+  await expect(home).toHaveAttribute('href', '/?tab=organizing');
+  // The staff copy is in hand; then an answer of the same version says the account is no longer staff.
+  await page.route(`**/api/tournaments/${CODE}*`, route =>
+    route.fulfill({ json: { ...VIEW, decks: {}, version: VIEW.version - 1 } })
+  );
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(home).not.toHaveAttribute('href', '/?tab=organizing');
+  expect(await page.evaluate(code => localStorage.getItem(`cm-event-copy:${code}`), CODE)).toBeNull();
+});
+
 test('a stream overlay never tells the audience its connection dropped: its clock stops and goes quiet', async ({
   page
 }) => {

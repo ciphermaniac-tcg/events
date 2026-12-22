@@ -7,14 +7,14 @@
  * When several copies meet, the newest version wins: a copy is only written
  * over an older one (two tabs, or answers out of order, never put an older
  * one back), and the page takes a fresh copy over a kept one only when it is
- * no older (see accept in PublicEvent). Nothing a player sends is kept or
+ * no older (see accept in eventView.ts). Nothing a player sends is kept or
  * queued here, so nothing they did offline comes back to collide with it.
  * Three events at most, each dropped a day after it finishes.
  */
 
 import { DAY_MS } from '../../../shared/tournament/limits';
 import { copyNow, type TournamentView, type Viewer } from '../../../shared/tournament/view';
-import { keepBrowserMemory, readBrowserMemory } from './browserMemory';
+import { keepBrowserMemory, readBrowserMemory, readStored } from './browserMemory';
 
 const PREFIX = 'cm-event-copy:';
 const INDEX = 'cm-event-copies';
@@ -29,7 +29,7 @@ interface EventCopy {
 
 function readJson<T>(key: string): T | null {
   try {
-    return JSON.parse(readBrowserMemory(key, true) ?? 'null') as T | null;
+    return JSON.parse(readStored(true, key) ?? readBrowserMemory(key, true) ?? 'null') as T | null;
   } catch {
     return null;
   }
@@ -39,7 +39,8 @@ const keptCodes = () => readJson<string[]>(INDEX) ?? [];
 
 const expired = (copy: EventCopy, now: number) => copy.view.settings.finished && now - copy.savedAt > DAY_MS;
 
-function drop(code: string): void {
+/** Drops the kept copy of `code`, if there is one. */
+export function dropEventCopy(code: string): void {
   keepBrowserMemory(PREFIX + code, null, true);
   keepBrowserMemory(INDEX, JSON.stringify(keptCodes().filter(kept => kept !== code)), true);
 }
@@ -48,7 +49,7 @@ function drop(code: string): void {
 export function readEventCopy(code: string, now: number): EventCopy | null {
   const copy = readJson<EventCopy>(PREFIX + code);
   if (copy && expired(copy, now)) {
-    drop(code);
+    dropEventCopy(code);
     return null;
   }
   return copy && { ...copy, view: copyNow(copy.view) };
@@ -64,6 +65,8 @@ export function keepEventCopy(view: TournamentView, now: number): void {
     return;
   }
   const copy: EventCopy = { view: { ...view, viewer: NOBODY }, savedAt: now };
+  // Out with the old one first: with no room for the new, storage would go on giving that.
+  keepBrowserMemory(PREFIX + view.code, null, true);
   keepBrowserMemory(PREFIX + view.code, JSON.stringify(copy), true);
   const codes = [...keptCodes().filter(code => code !== view.code), view.code];
   for (const old of codes.splice(0, Math.max(0, codes.length - MAX_KEPT))) {

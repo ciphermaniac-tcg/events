@@ -14,17 +14,17 @@ import { DEFAULT_SETTINGS, type PublishedView, type TournamentView } from '../..
 import {
   askOnReturn,
   consoleEvery,
-  createViewPoll,
   FALLBACK_MS,
+  firstCopy,
   firstView,
   lookOnReturn,
   POLL_MS,
   pollDelay,
   schedulePolls,
   SCREEN_POLL_MS,
-  seesMoreThanPublished,
-  type ViewSource
+  seesMoreThanPublished
 } from '../../src/lib/tournament/viewPoll.ts';
+import { createViewPoll, type ViewSource } from '../../src/pages/tournaments/eventPoll.ts';
 
 const viewAt = (version: number, role: 'owner' | 'staff' | null = null) =>
   ({ version, viewer: { role, me: null, signedIn: role !== null } }) as unknown as TournamentView;
@@ -434,7 +434,7 @@ test('a failed fallback stays failed while throttled; explicit retry checks imme
   assert.equal(s.calls.api, 2);
 });
 
-test('an ask the API never answered does not hold back the next, which may find the signal back', async () => {
+test('an ask the API never answered holds the next back a quarter minute, and not past a return', async () => {
   let dark = true;
   const s = source({
     shown: viewAt(3),
@@ -446,9 +446,86 @@ test('an ask the API never answered does not hold back the next, which may find 
     }
   });
   assert.equal(await s.poll(), true, 'and the next look keeps its pace');
+  await s.poll();
+  assert.equal(s.calls.api, 1, 'however often the page looks');
+  s.tick(15_000);
+  await s.poll();
+  assert.equal(s.calls.api, 2);
   dark = false;
+  s.poll.wary();
+  await s.poll();
+  assert.equal(s.calls.api, 2, 'a return asks at once only if the last ask was not a moment ago');
+  s.tick(3_000);
+  s.poll.wary();
   await s.poll();
   assert.equal(s.shown()?.version, 4);
+  s.tick(3_000);
+  s.poll.wary();
+  await s.poll();
+  assert.equal(s.calls.api, 3, 'while an answer holds for its half minute, return or not');
+});
+
+test('an API answer older than the page is no good check', async () => {
+  let checks = 0;
+  const s = source({
+    shown: viewAt(5),
+    api: async () => viewAt(4),
+    apply: () => undefined,
+    checked: () => {
+      checks += 1;
+    }
+  });
+  await s.poll();
+  assert.deepEqual([s.calls.api, checks], [1, 0]);
+});
+
+test('a look replaced as it waited on the file asks nothing, and an answer to one says nothing of the viewer', async () => {
+  let file: (published: PublishedView | null) => void = () => undefined;
+  let reads: Promise<PublishedView | null> = new Promise(resolve => {
+    file = resolve;
+  });
+  const s = source({ shown: viewAt(3), ownCopy: () => false, published: () => reads });
+  const before = s.poll();
+  reads = Promise.resolve({ version: 4 } as PublishedView);
+  await s.poll();
+  file(null);
+  assert.equal(await before, true);
+  assert.deepEqual([s.shown()?.version, s.calls.api], [4, 0]);
+
+  const answers: ((view: TournamentView) => void)[] = [];
+  const api = () =>
+    new Promise<TournamentView>(resolve => {
+      answers.push(resolve);
+    });
+  const own = source({ shown: viewAt(1, 'staff'), api });
+  const [first, second] = [own.poll(), own.poll()];
+  answers[1]?.(viewAt(3, 'staff'));
+  await second;
+  answers[0]?.(viewAt(2));
+  await first;
+  assert.deepEqual([own.shown()?.version, own.shown()?.viewer.role], [3, 'staff']);
+});
+
+test('a look replaced by a later one does not report its failure over what that one found', async () => {
+  const failures: unknown[] = [];
+  let fail: (error: Error) => void = () => undefined;
+  let file: PublishedView | null = null;
+  const s = source({
+    shown: viewAt(3),
+    published: async () => file,
+    api: () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    failed: error => failures.push(error)
+  });
+  const before = s.poll();
+  await settle();
+  file = { version: 4 } as PublishedView;
+  await s.poll();
+  fail(new Error('the old connection died'));
+  await before;
+  assert.deepEqual([s.shown()?.version, failures], [4, []]);
 });
 
 test('a published copy behind what another tab announced is no good check while the API fails', async () => {
@@ -546,6 +623,22 @@ test('a file older than the page is no good check until the API, asked once, say
   assert.deepEqual([checks, s.calls.api, s.shown()?.version], [2, 1, 12], 'and is not asked again for the same file');
 });
 
+/** `pods`: for each, whether its table's result is still open. */
+const eventAt = (version: number, state: { started?: boolean; finished?: boolean; pods?: boolean[] } = {}) =>
+  ({
+    ...viewAt(version),
+    pending: [],
+    settings: { ...DEFAULT_SETTINGS, finished: state.finished ?? false },
+    tournament: {
+      ...(state.started ? { startedAt: 1 } : {}),
+      pods: (state.pods ?? []).map((open, category) => ({
+        category,
+        rounds: [
+          { number: 1, kind: 'swiss', matches: [{ table: 1, p1: 'a', p2: 'b', outcome: open ? 'pending' : 'p1' }] }
+        ]
+      }))
+    }
+  }) as unknown as TournamentView;
 const never = () =>
   new Promise<never>(() => {
     // Never answers.
@@ -581,6 +674,43 @@ test('a slow file is not given up: the API is asked beside it, and the first to 
     assert.equal((await api).version, 7);
     const down = new ApiError('Down', 503);
     await assert.rejects(firstView({ published: async () => null, api: () => Promise.reject(down) }), down);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a kept copy shows once the read is late, and last round’s tables only once it is very late', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const shownAfter = async (kept: TournamentView, ms: number, age = 3_600_000) => {
+      let shown: TournamentView | undefined;
+      void firstCopy(never(), kept, age, () => false).then(view => {
+        shown = view;
+      });
+      mock.timers.tick(ms);
+      await settle();
+      return shown === kept;
+    };
+    assert.deepEqual([await shownAfter(eventAt(3), 499), await shownAfter(eventAt(3), 500)], [false, true]);
+    const playing = eventAt(3, { started: true });
+    assert.deepEqual([await shownAfter(playing, 3_999), await shownAfter(playing, 4_000)], [false, true]);
+    assert.equal(await shownAfter(eventAt(3, { started: true, finished: true }), 500), true);
+    const twoPods = (second: boolean) => eventAt(3, { started: true, pods: [true, second] });
+    assert.equal(await shownAfter(twoPods(true), 500, 59_000), true, 'heard a moment ago, every pod still playing');
+    assert.equal(await shownAfter(twoPods(true), 500, 60_000), false);
+    assert.equal(await shownAfter(twoPods(false), 500, 0), false, 'a pod that is done may have its next round');
+    const kept = eventAt(3);
+    const fresh = eventAt(4);
+    assert.equal(await firstCopy(Promise.resolve(fresh), kept, 0, () => false), fresh);
+    assert.equal(await firstCopy(Promise.reject(new Error('offline')), kept, 0, () => false), kept);
+    await assert.rejects(
+      firstCopy(Promise.reject(new Error('gone')), kept, 0, () => true),
+      /gone/
+    );
+    await assert.rejects(
+      firstCopy(Promise.reject(new Error('offline')), null, 0, () => false),
+      /offline/
+    );
   } finally {
     mock.timers.reset();
   }

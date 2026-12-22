@@ -8,8 +8,8 @@ export interface LiveData {
   failure: LiveFailure | null;
   /** When the page last came back into view: a hidden page does not check, so it is not behind for that. */
   shownAt?: number | null;
-  /** The page shows the copy this device kept, not one it heard from the event: behind until a look answers. */
-  kept?: boolean;
+  /** When the page took up the copy this device kept, not one it heard from the event: behind until a look answers. */
+  kept?: number;
 }
 
 export const EMPTY_LIVE_DATA: LiveData = { checkedAt: null, failure: null };
@@ -27,7 +27,7 @@ export function liveFailure(error: unknown): LiveFailure {
 export function liveDataStale(data: LiveData, now: number): boolean {
   const since = Math.max(data.checkedAt ?? 0, data.shownAt ?? 0);
   const waited = data.checkedAt === null ? data.failure !== null : now - since >= STALE_AFTER_MS;
-  return waited || data.failure === 'authorization' || data.kept === true;
+  return waited || data.failure === 'authorization' || data.kept !== undefined;
 }
 
 /** A stale page: `since` is when it fell behind, where its clocks stop, and `checkedAt` when it last heard from the event. */
@@ -40,13 +40,14 @@ export interface Stale {
  * Where the page stands while what it has is stale (see liveDataStale); null
  * while fresh. Clocks run on local time until the page falls behind, then
  * stop there: never back at the last check, which would add time to the round.
+ * On a kept copy they never run: the page was behind as it took the copy up.
  */
 export function staleSince(data: LiveData, now: number): Stale | null {
   if (!liveDataStale(data, now)) {
     return null;
   }
   const checkedAt = data.checkedAt ?? now;
-  return { since: Math.min(now, Math.max(checkedAt, data.shownAt ?? 0) + STALE_AFTER_MS), checkedAt };
+  return { since: Math.min(data.kept ?? now, Math.max(checkedAt, data.shownAt ?? 0) + STALE_AFTER_MS), checkedAt };
 }
 
 export const LIVE_FAILURE_LABELS: Record<LiveFailure, string> = {

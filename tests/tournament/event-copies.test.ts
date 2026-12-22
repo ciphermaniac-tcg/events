@@ -55,3 +55,42 @@ test('keeps three events at most, and drops one a day after it finishes', () => 
   assert.equal(readEventCopy('DDDDDD', DAY_MS + 1), null);
   assert.equal(readEventCopy('DDDDDD', 0), null, 'and stays dropped');
 });
+
+test('a page never writes its copy over a newer one another tab kept since', t => {
+  const stored = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key)
+    }
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
+  keepEventCopy(view('EEEEEE', 5), 1000);
+  const otherTab = JSON.stringify({ view: view('EEEEEE', 7), savedAt: 2000 });
+  stored.set('cm-event-copy:EEEEEE', otherTab);
+  keepEventCopy(view('EEEEEE', 5), 3000);
+  assert.equal(stored.get('cm-event-copy:EEEEEE'), otherTab);
+});
+
+test('a copy storage has no room for is still the one read, not the older one there', t => {
+  const stored = new Map<string, string>();
+  let full = false;
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (full) {
+          throw new Error('QuotaExceededError');
+        }
+        stored.set(key, value);
+      },
+      removeItem: (key: string) => stored.delete(key)
+    }
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
+  keepEventCopy(view('FFFFFF', 2), 1000);
+  full = true;
+  keepEventCopy(view('FFFFFF', 3), 2000);
+  assert.equal(readEventCopy('FFFFFF', 3000)?.view.version, 3);
+});

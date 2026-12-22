@@ -4,19 +4,19 @@
  * the page is.
  */
 
-import { createEffect, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { hasStarted, livePods } from '../../../shared/tournament/rounds';
 import type { PublishedView, TournamentView } from '../../../shared/tournament/view';
 import { latestValue } from '../../lib/resource';
 import { ApiError, fetchPublished, fetchView } from '../../lib/tournament/api';
 import { onChange } from '../../lib/tournament/changes';
-import { keepEventCopy, readEventCopy } from '../../lib/tournament/eventCopies';
+import { dropEventCopy, keepEventCopy, readEventCopy } from '../../lib/tournament/eventCopies';
 import { EMPTY_LIVE_DATA, type LiveData, liveFailure } from '../../lib/tournament/liveData';
 import { podProgress } from '../../lib/tournament/present';
 import { shared } from '../../lib/tournament/share';
 import {
   askOnReturn,
-  createViewPoll,
+  firstCopy,
   firstView,
   keepsPace,
   lookOnReturn,
@@ -25,9 +25,10 @@ import {
   seesMoreThanPublished,
   unanswered
 } from '../../lib/tournament/viewPoll';
+import { createViewPoll } from './eventPoll';
 
 /** No event has this code: asking again will not find one. */
-export const missing = (error: unknown) => error instanceof ApiError && error.status === 404;
+export const missing = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 404;
 
 /**
  * Whether the room waits on pairings: the event is under way and no table is
@@ -46,105 +47,194 @@ const sameViewer = (a: TournamentView['viewer'], b: TournamentView['viewer']) =>
 /** How fresh the page's copy is, as its reads report. */
 function createFreshness() {
   const [freshness, setFreshness] = createSignal<LiveData>(EMPTY_LIVE_DATA);
+  /** The newest version another tab of this browser announced: an answer asked before it, and older, confirms nothing. */
+  let announced = 0;
   return {
     freshness,
-    checked: () => setFreshness({ checkedAt: Date.now(), failure: null }),
+    announced: () => announced,
+    announce: (version: number) => {
+      announced = Math.max(announced, version);
+    },
+    /**
+     * The event answered with `version`, asked when `known` was the newest announced: with nothing
+     * newer to give by then, it has the last word. A first copy it cannot confirm stands as a kept one.
+     */
+    checked: (version: number, known = 0) => {
+      const now = Date.now();
+      if (Math.max(version, known) >= announced) {
+        setFreshness({ checkedAt: now, failure: null });
+      } else if (freshness().checkedAt === null) {
+        setFreshness({ checkedAt: now, failure: null, kept: now });
+      }
+    },
     failed: (error: unknown) => setFreshness(data => ({ ...data, failure: liveFailure(error) })),
     /** The page shows the copy this device kept, last heard from the event at `savedAt`. */
-    kept: (savedAt: number) => setFreshness({ checkedAt: savedAt, failure: null, kept: true }),
+    kept: (savedAt: number) => setFreshness({ checkedAt: savedAt, failure: null, kept: Date.now() }),
     /** Back in view, the page waits for the look it starts before calling itself behind. */
-    shown: () => setFreshness(data => ({ ...data, shownAt: Date.now() }))
+    shown: () => setFreshness(data => (data.kept ? data : { ...data, shownAt: Date.now() }))
   };
 }
 
 type Freshness = ReturnType<typeof createFreshness>;
 
-/** The copies the page holds, and who the viewer is; see createView for how it keeps up. */
-function createCopies(code: () => string, signedIn: () => boolean, fresh: Freshness) {
-  const { freshness, checked, failed } = fresh;
+/** Keeps the copy shown, as last heard from the event, for the next load; never what only staff may see. */
+function createKeeper(view: () => TournamentView | undefined, freshness: () => LiveData, staffVersion: () => number) {
+  function keep() {
+    const shown = view();
+    const { checkedAt, kept } = freshness();
+    if (shown && checkedAt && !kept && shown.version > staffVersion()) {
+      keepEventCopy(shown, checkedAt);
+    }
+  }
+  // Kept once a version, not on every look that finds nothing new (and as the page is hidden, see createView).
+  const version = createMemo(() => {
+    const shown = freshness().kept ? undefined : view();
+    return shown && `${shown.version}:${shown.viewer.role}`;
+  });
+  createEffect(on(version, keep));
+  return keep;
+}
+
+/**
+ * Asks the API who the viewer is: polls only ask when the event changes, and
+ * who the viewer is can change without it (their own action, another of their
+ * devices, staff).
+ */
+function createViewerCheck(view: () => TournamentView | undefined, ready: () => boolean, ask: () => Promise<void>) {
+  let asked = '';
+  const whoAmI = () => {
+    ask().catch((error: unknown) => {
+      asked = unanswered(error) ? '' : asked;
+    });
+  };
+  // The published file knows nobody. A signed-in viewer's copy comes from the API: staff see
+  // decks before the public does, and an account's Player ID marks its player.
+  createEffect(() => {
+    const shown = view();
+    // Asked once an event, and again once the signal is back if no answer came: one that still knows nobody stands.
+    if (ready() && shown && !shown.viewer.signedIn && asked !== shown.code) {
+      asked = shown.code;
+      whoAmI();
+    }
+  });
+  return whoAmI;
+}
+
+/** The page's reads of the API, and what they say of who is looking. */
+function createApiReads(code: () => string, held: () => TournamentView | undefined) {
   // Moved on by every read of who the viewer is, and by their own undo (see fromApi).
   let generation = 0;
+  /** The newest version the API gave staff: a copy no newer can show decks the public does not see yet. */
+  let staffVersion = -1;
+  let closed = false;
+  onCleanup(() => {
+    closed = true;
+  });
   /**
    * The API's copy, or null when nothing is newer than `since`. What it says
    * of the viewer counts only if nothing since it was asked knows better: a
    * later read of who they are, or their own undo. Its event counts either way.
    */
   async function fromApi(since?: number): Promise<TournamentView | null> {
+    if (closed) {
+      throw new Error('Closed');
+    }
     const asked = generation;
     const next = await fetchView(code(), since);
-    const shown = latestValue(view);
+    if (next?.viewer.role) {
+      staffVersion = Math.max(staffVersion, next.version);
+    }
+    const shown = held();
     return next && shown && asked !== generation ? { ...next, viewer: shown.viewer } : next;
   }
+  return {
+    fromApi,
+    /** Has the answers still on their way say nothing of the viewer. */
+    outdate: () => {
+      generation += 1;
+    },
+    staffVersion: () => staffVersion,
+    closed: () => closed
+  };
+}
+
+/** The copies the page holds, and who the viewer is; see createView for how it keeps up. */
+function createCopies(code: () => string, signedIn: () => boolean, fresh: Freshness) {
+  const { freshness, checked, failed } = fresh;
+  const { fromApi, outdate, staffVersion, closed } = createApiReads(code, () => held());
   const wholeFromApi = () => fromApi().then(next => next as TournamentView);
-  /** The event's first copy; with no signal, or no answer the page can use, the one this device last saw. */
-  async function load(c: string): Promise<TournamentView> {
-    try {
-      const next = await firstView({ published: () => fetchPublished(c), api: wholeFromApi });
-      checked();
-      return next;
-    } catch (error) {
-      const kept = missing(error) ? null : readEventCopy(c, Date.now());
-      if (kept) {
-        // Shown as behind, its clocks stopped, until a look finds the event.
-        fresh.kept(kept.savedAt);
-        return kept.view;
-      }
-      failed(error);
-      throw error;
+  /** The event's first copy (see firstCopy): a kept one shows as behind, its clocks stopped, until the event answers. */
+  async function load(c: string, { refetching }: { refetching: unknown }): Promise<TournamentView> {
+    if (missing(refetching)) {
+      throw refetching;
     }
+    const now = Date.now();
+    const kept = readEventCopy(c, now);
+    const read = firstView({ published: () => fetchPublished(c), api: wholeFromApi }, kept?.view.version);
+    const first = await firstCopy(read, kept && kept.view, now - (kept?.savedAt ?? 0), missing).catch(
+      (error: unknown) => {
+        failed(error);
+        throw error;
+      }
+    );
+    if (first !== kept?.view) {
+      checked(first.version);
+      return first;
+    }
+    fresh.kept(kept.savedAt);
+    // The read still lands, once the page holds the kept copy it lands on. The file knows nobody,
+    // and by then the page may know who is looking, and hold what only they see.
+    setTimeout(
+      () =>
+        void read.then(next => (next.viewer.signedIn ? land(next) : next.version > staffVersion() && take(next)), fail)
+    );
+    return first;
   }
   const [view, { mutate, refetch }] = createResource(code, load);
-  // Each copy taken is kept for the next load without a signal; an older one never goes back over a newer.
-  // Written once a version, not on every look that finds nothing new.
-  let keptVersion = '';
-  createEffect(() => {
-    const shown = latestValue(view);
-    const version = shown ? `${shown.code}:${shown.version}:${shown.viewer.role}` : '';
-    if (shown && !freshness().failure && !freshness().kept && version !== keptVersion) {
-      keptVersion = version;
-      keepEventCopy(shown, Date.now());
-    }
-  });
+  const held = () => latestValue(view);
+  const keep = createKeeper(held, freshness, staffVersion);
   /**
    * Takes a copy no older than the one shown, of the same event: answers can
    * land out of order. An older one still says who the viewer is, which the
    * copy shown may not know yet.
    */
   function accept(next: TournamentView) {
-    const current = latestValue(view);
+    const current = held();
     if (!current || (current.code === next.code && next.version >= current.version)) {
       mutate(shared(current, next));
     } else if (current.code === next.code && !sameViewer(current.viewer, next.viewer)) {
       mutate({ ...current, viewer: next.viewer });
     }
   }
-  /** Takes the event's own answer: the page is up to date with it. */
+  /** Takes the event's own answer: the page is up to date with it, unless it is older. */
   function land(next: TournamentView) {
     accept(next);
-    checked();
-  }
-  let asked = '';
-  /**
-   * Asks the API who the viewer is: polls only ask when the event changes, and
-   * who the viewer is can change without it (their own action, another of
-   * their devices, staff). The answer outdates every read asked before it.
-   */
-  function whoAmI() {
-    generation += 1;
-    wholeFromApi().then(land, (error: unknown) => {
-      asked = unanswered(error) ? '' : asked;
-    });
-  }
-  // The published file knows nobody. A signed-in viewer's copy comes from the API: staff see
-  // decks before the public does, and an account's Player ID marks its player.
-  createEffect(() => {
-    const shown = latestValue(view);
-    // Asked once an event, and again once the signal is back if no answer came: one that still knows nobody stands.
-    if (signedIn() && !freshness().failure && shown && !shown.viewer.signedIn && asked !== shown.code) {
-      asked = shown.code;
-      whoAmI();
+    if (next.version === held()?.version) {
+      checked(next.version);
     }
-  });
+  }
+  /** A read failed. An event that is gone takes the copy this device kept with it. */
+  function fail(error: unknown) {
+    if (closed()) {
+      return;
+    }
+    if (freshness().kept && missing(error)) {
+      // Told, not asked again: the edge may still have its file.
+      dropEventCopy(code());
+      void refetch(error);
+    } else {
+      failed(error);
+    }
+  }
+  const whoAmI = createViewerCheck(
+    held,
+    () => signedIn() && !freshness().failure,
+    () => {
+      // The answer outdates every read asked before it.
+      outdate();
+      return wholeFromApi().then(land);
+    }
+  );
   /** Loads the event again after its first load failed; whether the next try keeps its pace. */
   async function reload(): Promise<boolean> {
     if (missing(view.error)) {
@@ -157,21 +247,21 @@ function createCopies(code: () => string, signedIn: () => boolean, fresh: Freshn
   }
   /** Takes a fresher copy handed over by an action, such as a player's report. */
   function take(published: PublishedView) {
-    const current = latestValue(view);
+    const current = held();
     if (current) {
       land({ ...published, viewer: current.viewer });
     }
   }
   /** The account is no longer a player here, as its own undo just made it: no need to ask the API. */
   function unlinked() {
-    generation += 1;
-    const current = latestValue(view);
+    outdate();
+    const current = held();
     if (current) {
       const { role, signedIn: known } = current.viewer;
       mutate({ ...current, viewer: { role, me: null, via: null, signedIn: known } });
     }
   }
-  return { view, fromApi, accept, whoAmI, reload, take, unlinked };
+  return { view, fromApi, accept, whoAmI, reload, take, unlinked, keep, fail };
 }
 
 /**
@@ -187,19 +277,18 @@ export function createView(code: () => string, signedIn: () => boolean, options:
   const { view, whoAmI, reload } = copies;
   let retry: () => Promise<unknown> = reload;
   onMount(() => {
-    let announced = 0;
     const ownCopy = (shown: TournamentView) => options.decks && seesMoreThanPublished(shown);
     const poll = createViewPoll({
       current: () => latestValue(view),
       ownCopy,
-      announced: () => announced,
+      announced: fresh.announced,
       reload,
       published: () => fetchPublished(code()),
       api: copies.fromApi,
       apply: copies.accept,
       now: Date.now,
       checked: fresh.checked,
-      failed: fresh.failed
+      failed: copies.fail
     });
     // While the room waits on the next round's pairings, look as often as the big screen does. Only at the
     // published file, which costs the functions nothing: a copy of the viewer's own keeps its pace.
@@ -226,14 +315,17 @@ export function createView(code: () => string, signedIn: () => boolean, options:
       }
     }, Date.now);
     const shown = () => {
-      if (!document.hidden) {
+      if (document.hidden) {
+        // The phone may drop the page from here on: the copy it reopens with says when this was.
+        copies.keep();
+      } else {
         fresh.shown();
       }
     };
     document.addEventListener('visibilitychange', shown);
     const unsubscribe = onChange(code(), version => {
       if (version > (latestValue(view)?.version ?? 0)) {
-        announced = Math.max(announced, version);
+        fresh.announce(version);
         polls.soon();
       }
     });

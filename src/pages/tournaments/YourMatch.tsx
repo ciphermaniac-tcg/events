@@ -50,6 +50,7 @@ import {
   podStandings,
   recordsSoFar,
   reportState,
+  roundLabel,
   shownOutcome,
   talliesSoFar
 } from '../../lib/tournament/present';
@@ -116,6 +117,8 @@ interface Props {
   reportToken: string | null;
   /** Whether they report from here: this device holds the token, or their account holds the seat. */
   reports: boolean;
+  /** The page shows a copy kept on this device that no answer has confirmed yet, so nothing is sent from it. */
+  unconfirmed?: boolean;
   onIdentified: (found: Identified) => void;
   onForget: () => void;
   /** A spectator puts the question away for the event (see PublicEvent's createMe). */
@@ -424,7 +427,10 @@ function MatchLine(props: Props & { me: string; found: Found; report: Report; op
   const names = () => namesById(props.view.tournament);
   const opponent = () => (props.found.match.p1 === props.me ? props.found.match.p2 : props.found.match.p1);
   const result = () => decided(props.report, props.found, props.me, props.view);
-  const canReport = () => props.view.settings.playerReporting && !props.open && (props.reports || !props.claim);
+  const canReport = () =>
+    props.view.settings.playerReporting && !props.unconfirmed && !props.open && (props.reports || !props.claim);
+  /** Beside a table that may no longer be theirs, until the event answers: the round it was for. */
+  const round = () => <span class='muted'>{roundLabel(props.found.round, props.found.pod)}</span>;
   return (
     <Show
       when={opponent()}
@@ -434,6 +440,7 @@ function MatchLine(props: Props & { me: string; found: Found; report: Report; op
           <span class='tm-you-mid muted'>{isBye(props.found.match.outcome) ? t('Counts as a win') : ''}</span>
           <span class='tm-you-end'>
             <Clock round={props.found.round} />
+            <Show when={props.unconfirmed}>{round()}</Show>
           </span>
         </>
       }
@@ -476,9 +483,12 @@ function MatchLine(props: Props & { me: string; found: Found; report: Report; op
                   <Show
                     when={canReport()}
                     fallback={
-                      <Show when={!props.view.settings.playerReporting}>
-                        <span class='muted'>{t('Report your result to staff')}</span>
-                      </Show>
+                      <Switch>
+                        <Match when={props.unconfirmed}>{round()}</Match>
+                        <Match when={!props.view.settings.playerReporting}>
+                          <span class='muted'>{t('Report your result to staff')}</span>
+                        </Match>
+                      </Switch>
                     }
                   >
                     <ReportStart report={props.report} onOpen={props.onOpen} />
@@ -487,10 +497,13 @@ function MatchLine(props: Props & { me: string; found: Found; report: Report; op
               }
             >
               {r => (
-                <strong>
-                  {props.report.state() ? `${t('Result stands')} · ` : ''}
-                  {t(SAID[r()])}
-                </strong>
+                <>
+                  <Show when={props.unconfirmed}>{round()}</Show>
+                  <strong>
+                    {props.report.state() ? `${t('Result stands')} · ` : ''}
+                    {t(SAID[r()])}
+                  </strong>
+                </>
               )}
             </Show>
           </span>
@@ -587,7 +600,9 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
   const started = () => hasStarted(props.view.tournament);
   const panel = () => {
     const state = report.state();
-    return props.reports && state && !state.final && !dropped() && (open() || state.disputed) ? state : null;
+    return props.reports && !props.unconfirmed && state && !state.final && !dropped() && (open() || state.disputed)
+      ? state
+      : null;
   };
   /** Another device reports for this player: this one follows the table and says why it cannot report. */
   const followsOnly = () => {
@@ -607,7 +622,7 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
   const pinned = () => (props.pins && phone() && past() && !dropped() ? found() : null);
   return (
     <section ref={box} class='tm-box tm-you' aria-label={t('Your match')}>
-      <Show when={pinned()}>
+      <Show when={!props.unconfirmed && pinned()}>
         {f => (
           <PinnedMatch {...props} found={f()} report={report} onBack={() => box?.scrollIntoView({ block: 'start' })} />
         )}
@@ -681,7 +696,7 @@ function MatchBox(props: Props & { me: string; askAs: PlayerClaim | null }) {
       <Show when={panel() && found()}>
         {f => <ReportPanel report={report} found={f()} settles={settles(props.view)} />}
       </Show>
-      <Show when={!props.view.settings.finished && !dropped() && props.askAs}>
+      <Show when={!props.unconfirmed && !props.view.settings.finished && !dropped() && props.askAs}>
         {claim => (
           <PlayerRequests
             view={props.view}

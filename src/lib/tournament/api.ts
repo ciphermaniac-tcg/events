@@ -160,6 +160,7 @@ async function fetchWhole(url: string, init: RequestInit): Promise<Response> {
   moved();
   try {
     const response = await fetch(url, { signal: stop.signal, ...init });
+    moved();
     const reader = response.body?.getReader();
     const parts: Uint8Array<ArrayBuffer>[] = [];
     for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
@@ -168,7 +169,7 @@ async function fetchWhole(url: string, init: RequestInit): Promise<Response> {
     }
     return new Response(parts.length ? joined(parts) : null, response);
   } catch (err) {
-    throw stop.signal.aborted ? stop.signal.reason : err;
+    throw stop.signal.aborted && !init.signal ? stop.signal.reason : err;
   } finally {
     clearTimeout(timer);
   }
@@ -179,6 +180,9 @@ type EarlyRead = { cmE?: (url: string) => Promise<Response> | null };
 
 const wholeAnswer = (url: string, init: RequestInit): Promise<Response> =>
   (init.method ? null : (globalThis as EarlyRead).cmE?.(url)) ?? fetchWhole(url, init);
+
+const failed = (status: number, body: ({ error?: string } & Record<string, unknown>) | null = null) =>
+  new ApiError(body?.error ?? t('Request failed ({status})', { status }), status, body);
 
 /** A call that answered ok, or the ApiError it failed with. */
 async function answer(path: string, init: RequestInit): Promise<Response> {
@@ -191,11 +195,7 @@ async function answer(path: string, init: RequestInit): Promise<Response> {
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ({ error?: string } & Record<string, unknown>) | null;
-    throw new ApiError(
-      body?.error ?? t('Request failed ({status})', { status: response.status }),
-      response.status,
-      body
-    );
+    throw failed(response.status, body);
   }
   return response;
 }
@@ -203,7 +203,9 @@ async function answer(path: string, init: RequestInit): Promise<Response> {
 /** One call to the functions: a JSON body (see `json`) is sent as JSON; a file goes as it is. */
 export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await answer(path, init);
-  return (response.status === 204 ? null : await response.json()) as T;
+  // An answer nobody can read is still one: not to be taken for a lost signal.
+  const unread = () => Promise.reject(failed(response.status));
+  return (response.status === 204 ? null : await response.json().catch(unread)) as T;
 }
 
 export const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });

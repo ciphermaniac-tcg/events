@@ -19,7 +19,9 @@ import {
   type TournamentView,
   type Viewer
 } from '../../../shared/tournament/view';
+import { hasStarted, livePods } from '../../../shared/tournament/rounds';
 import { liveFailure } from './liveData';
+import { podProgress } from './present';
 
 export const POLL_MS = 10_000;
 /** The big screen's poll: it is what the room reads, and one per venue. The console's Pairings matches it. */
@@ -37,6 +39,8 @@ export const consoleEvery = (pairings: boolean, openTables: boolean): number =>
   pairings ? (openTables ? SCREEN_POLL_MS : CONSOLE_IDLE_MS) : CONSOLE_AWAY_MS;
 /** How often a player's page asks the API while the published file cannot be read. */
 export const FALLBACK_MS = 30_000;
+/** The same after an ask that got no answer, which may still have reached the server. */
+export const UNANSWERED_MS = 15_000;
 const MAX_WAIT_MS = 5 * 60_000;
 
 /** The wait before the next look, after `failures` failed looks in a row, for a page that looks every `every` ms. */
@@ -59,9 +63,9 @@ export const keepsPace = (error: unknown): boolean => unanswered(error) && navig
 const HEDGE_MS = 5_000;
 
 /** How long a look on a connection that may be dead waits on the file before the API is asked as well. */
-const WARY_MS = 3_000;
+export const WARY_MS = 3_000;
 
-const after = (ms: number) =>
+export const after = (ms: number) =>
   new Promise<null>(resolve => {
     setTimeout(() => resolve(null), ms);
   });
@@ -75,139 +79,78 @@ const NOBODY: Viewer = { role: null, me: null, via: null, signedIn: false };
  * cannot be read, or is slow to answer. Then the first of the two to arrive
  * is shown: on a weak signal, giving the file up would only start over. A
  * room opening the page at once asks the functions for nothing; a signed-in
- * viewer's page asks the API afterwards for who they are.
+ * viewer's page asks the API afterwards for who they are. The edge can be
+ * behind the version this device has `seen`, so then the API says which stands.
  */
-export async function firstView(source: {
-  published: () => Promise<PublishedView | null>;
-  api: () => Promise<TournamentView>;
-}): Promise<TournamentView> {
+export async function firstView(
+  source: {
+    published: () => Promise<PublishedView | null>;
+    api: () => Promise<TournamentView>;
+  },
+  seen = 0
+): Promise<TournamentView> {
   const file = source.published().then(
     published => published && { ...published, viewer: NOBODY },
     () => null
   );
   const api = Promise.race([file, after(HEDGE_MS)]).then(view => view ?? source.api());
-  return Promise.any([file.then(view => view ?? api), api]).catch(() => api);
+  const first = await Promise.any([file.then(view => view ?? api), api]).catch(() => api);
+  return first.version < seen ? source.api() : first;
+}
+
+/** How long the page waits on its first read before showing the copy this device kept (see eventCopies.ts). */
+const HEAD_START_MS = 500;
+const ROUNDS_HEAD_START_MS = 4_000;
+/** A copy heard this recently is no older than what an open page can show between looks. */
+const RECENT_MS = 60_000;
+
+/**
+ * Whether the tables a kept copy names may be a past round's, so it stands in
+ * only for a read that is very late. They hardly can be if it is recent and
+ * every pod was playing: TOM's events never say so (see awaitingPairings in
+ * eventView.ts).
+ */
+const mayBePast = (kept: TournamentView, age: number) =>
+  hasStarted(kept.tournament) &&
+  !kept.settings.finished &&
+  (age >= RECENT_MS ||
+    kept.mode === 'tom' ||
+    !livePods(kept.tournament).every(pod => podProgress(pod, kept.pending).open > 0));
+
+/**
+ * The event's first copy: the read's, unless it is late and this device kept
+ * one, which then shows, marked as behind, until the read lands. A kept copy
+ * with rounds under way waits far longer, past any read that is merely slow:
+ * a player opens the page to find their next table, and the copy they kept
+ * names the last one, unless they looked a moment ago and tables were still
+ * playing. `age` is how long ago the copy was heard from the event. A read
+ * that fails sooner, or brings an older copy, gives way to the kept one at
+ * once, unless the event is gone.
+ */
+export async function firstCopy(
+  read: Promise<TournamentView>,
+  kept: TournamentView | null,
+  age: number,
+  gone: (error: unknown) => boolean
+): Promise<TournamentView> {
+  if (!kept) {
+    return read;
+  }
+  const late = after(mayBePast(kept, age) ? ROUNDS_HEAD_START_MS : HEAD_START_MS).then(() => kept);
+  return Promise.race([read, late]).then(
+    first => (first.version < kept.version ? kept : first),
+    (error: unknown) => {
+      if (gone(error)) {
+        throw error;
+      }
+      return kept;
+    }
+  );
 }
 
 /** Whether the viewer's copy holds what the published file does not: decks staff see before the public does. */
 export function seesMoreThanPublished(view: TournamentView): boolean {
   return view.viewer.role !== null && decksEnabled(view.settings) && !decksVisible(view);
-}
-
-export interface ViewSource {
-  current: () => TournamentView | undefined;
-  /** Whether this page shows the viewer something the published file lacks, so only the API will do. */
-  ownCopy: (view: TournamentView) => boolean;
-  /** The newest version another tab of this browser announced (see changes.ts); 0 for none. */
-  announced: () => number;
-  /** Loads the page again when its first load failed; whether the page has its event now. */
-  reload: () => Promise<boolean>;
-  published: () => Promise<PublishedView | null>;
-  /** The view if it changed since `since`, or null; the whole view for 0. */
-  api: (since: number) => Promise<TournamentView | null>;
-  apply: (view: TournamentView) => void;
-  now: () => number;
-  checked?: () => void;
-  failed?: (error: unknown) => void;
-}
-
-/** One look at the event: false when it failed and the next should wait longer. */
-export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & { retry: () => void; wary: () => void } {
-  /** When the API last answered: an ask that never arrived cost it nothing, so it holds back no other. */
-  let answeredAt = Number.NEGATIVE_INFINITY;
-  /** The version of the last copy the API gave; a copy from anywhere else lacks what only the API has. */
-  let fromApi = -1;
-  /** The version the file last had, and whether it was then older than the page. */
-  let file = -1;
-  let behind = false;
-  /** The file and page versions as the API last answered: with nothing newer to give, that file may stay behind. */
-  let settled = '';
-  /**
-   * The last look failed, or the page was away: a connection that died with
-   * the signal stays silent for ten seconds or more after it returns, while
-   * the API's, being another, can answer. A link that is only slow never
-   * gets here, so a slow room does not turn to the API.
-   */
-  let wary = false;
-  const standing = () => `${file} ${source.current()?.version}`;
-
-  /**
-   * Asks the API: each time when `due`, otherwise no more than every half
-   * minute. `own` asks for the viewer's own copy, whole unless the one held
-   * came from the API.
-   */
-  async function askApi(current: TournamentView, due: boolean, own = false): Promise<boolean> {
-    if (!due && source.now() - answeredAt < FALLBACK_MS) {
-      return true;
-    }
-    try {
-      const next = await source.api(own && current.version !== fromApi ? 0 : current.version);
-      answeredAt = source.now();
-      if (next) {
-        fromApi = next.version;
-        source.apply(next);
-      }
-      settled = standing();
-      source.checked?.();
-      return true;
-    } catch (error) {
-      source.failed?.(error);
-      if (!unanswered(error)) {
-        answeredAt = source.now();
-      }
-      return keepsPace(error);
-    }
-  }
-
-  /** Takes the file's copy if it is newer, with the viewer as known now: that may have been learned as it was read. */
-  function take(published: PublishedView) {
-    const held = source.current();
-    if (held && published.version > held.version) {
-      source.apply({ ...published, viewer: held.viewer });
-    }
-  }
-
-  const look = async () => {
-    const current = source.current();
-    if (!current) {
-      return source.reload();
-    }
-    if (source.ownCopy(current)) {
-      return askApi(current, true, true);
-    }
-    const read = source.published().catch(() => null);
-    const published = await (wary ? Promise.race([read, after(WARY_MS)]) : read);
-    wary = !published;
-    if (!published) {
-      void read.then(late => late && take(late));
-      return askApi(current, false);
-    }
-    file = published.version;
-    take(published);
-    // The console's word arrives before its publish does; the API has the change already. Until
-    // the page holds what was announced, only the API's answer counts as a good check.
-    if (Math.max(file, current.version) < source.announced()) {
-      return askApi(current, true);
-    }
-    // A file older than the page says nothing of it. The edge is usually seconds behind, so the next look
-    // settles it; one still behind may stay so, since not every staff change is published, so the API is asked, once.
-    const again = behind;
-    behind = file < current.version && settled !== standing();
-    if (behind) {
-      return again ? askApi(current, true) : true;
-    }
-    source.checked?.();
-    return true;
-  };
-  return Object.assign(look, {
-    retry: () => {
-      wary = true;
-      answeredAt = Number.NEGATIVE_INFINITY;
-    },
-    wary: () => {
-      wary = true;
-    }
-  });
 }
 
 export interface Polls {

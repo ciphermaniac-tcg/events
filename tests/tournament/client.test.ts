@@ -197,6 +197,50 @@ test('API calls preserve an explicit caller abort signal', async () => {
   await call('/api/me', { signal: controller.signal });
 });
 
+test('a caller’s own abort is reported as theirs, however long the call waited', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const controller = new AbortController();
+  globalThis.fetch = ((_url: string, init: RequestInit = {}) =>
+    new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+    })) as typeof fetch;
+  const read = assert.rejects(call('/api/me', { signal: controller.signal }), /their own/);
+  t.mock.timers.tick(STALLED_MS);
+  controller.abort(new Error('their own'));
+  await read;
+});
+
+test('an answer’s head counts as progress: its body has the full wait from there', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () =>
+    new Promise<void>(resolve => {
+      setImmediate(resolve);
+    });
+  let head: (response: Response) => void = () => undefined;
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  globalThis.fetch = ((_url: string, init: RequestInit = {}) =>
+    new Promise(resolve => {
+      init.signal?.addEventListener('abort', () => body.error(new Error('aborted')));
+      head = resolve;
+    })) as typeof fetch;
+  const read = fetchView('ABC', 3);
+  t.mock.timers.tick(STALLED_MS - 1);
+  head(
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          body = controller;
+        }
+      })
+    )
+  );
+  await settle();
+  t.mock.timers.tick(STALLED_MS - 1);
+  body.enqueue(new TextEncoder().encode('{"version":4}'));
+  body.close();
+  assert.deepEqual(await read, { version: 4 });
+});
+
 test('every call goes to its endpoint with its body', async () => {
   answer(200, { ok: true });
   const profile = { popId: '1', firstName: 'A', lastName: 'B', birthDate: '02/27/2000' };
@@ -493,6 +537,8 @@ test('a failure carries the server’s message and status', async () => {
   });
   globalThis.fetch = (async () => new Response('not json', { status: 500 })) as unknown as typeof fetch;
   await assert.rejects(fetchManage('ABC'), /Request failed \(500\)/);
+  globalThis.fetch = (async () => new Response('not json')) as unknown as typeof fetch;
+  await assert.rejects(fetchManage('ABC'), { status: 200 }, 'answered, not a lost signal');
 });
 
 test('sign-in links carry where to return and the dev name', () => {

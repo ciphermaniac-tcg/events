@@ -9,7 +9,8 @@ function storage(persistent: boolean): Storage | null {
   }
 }
 
-function read(persistent: boolean, key: string): string | null {
+/** What storage holds now, which another tab may have written since this page last read it. */
+export function readStored(persistent: boolean, key: string): string | null {
   try {
     return storage(persistent)?.getItem(key) ?? null;
   } catch {
@@ -38,7 +39,7 @@ export function readBrowserMemory(key: string, persistent = false): string | nul
   if (memory.has(key)) {
     return memory.get(key) ?? null;
   }
-  const value = read(persistent, key) ?? (persistent ? read(false, key) : null);
+  const value = readStored(persistent, key) ?? (persistent ? readStored(false, key) : null);
   if (value !== null) {
     memory.set(key, value);
   }

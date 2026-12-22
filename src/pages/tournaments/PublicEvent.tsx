@@ -47,7 +47,7 @@ import { latestValue } from '../../lib/resource';
 import { holdsDecklist } from '../../lib/tournament/sessionMemory';
 import { readFollowing, toggleFollowing } from '../../lib/tournament/spectate';
 import { POLL_MS, SCREEN_POLL_MS } from '../../lib/tournament/viewPoll';
-import { dayLabel, playerResult } from '../../lib/tournament/history';
+import { playerResult } from '../../lib/tournament/history';
 import {
   eventStatus,
   firstRoundTime,
@@ -77,9 +77,9 @@ import { pageTitle } from '../../lib/title';
 import { RoundStepper } from './RoundStepper';
 import { ErrorState } from '@ciphermaniac/design/components/ErrorState';
 import { staleSince } from '../../lib/tournament/liveData';
-import { LiveDataStatus } from './LiveDataStatus';
+import { dayOrTime, LiveDataStatus } from './LiveDataStatus';
 import { MAIN_SITE } from '../../lib/constants';
-import { msg, t, timeOfDay, tn, tx } from '../../lib/i18n';
+import { msg, t, tn, tx } from '../../lib/i18n';
 import { DAY_MS } from '../../../shared/tournament/limits';
 import { createView, missing } from './eventView';
 
@@ -439,6 +439,8 @@ function EventBody(props: {
   /** Asks the API who the viewer is, when the page has reason to think it changed. */
   onWhoAmI: () => void;
   onUnlinked: () => void;
+  /** The copy is the one this device kept, which no answer has confirmed yet: nothing is sent from it. */
+  unconfirmed: boolean;
   /** Under the hero: how fresh the page's copy of the event is. */
   notice: JSX.Element;
 }) {
@@ -571,6 +573,7 @@ function EventBody(props: {
           claim={claim()}
           reportToken={reportToken()}
           reports={reports()}
+          unconfirmed={props.unconfirmed}
           onIdentified={identified}
           onForget={forget}
           onWatch={watch}
@@ -733,13 +736,6 @@ function EventSkeleton() {
   );
 }
 
-/** When the page last changed: a time today, a date before that. */
-function updatedLabel(at: number): string {
-  const date = new Date(at);
-  const today = new Date().toDateString() === date.toDateString();
-  return today ? timeOfDay(date) : dayLabel(date);
-}
-
 /** The dashboard tab an event's page goes back to: Organizing for its staff, Playing for its players. */
 function dashboardTab(viewer: TournamentView['viewer']): DashboardTab | undefined {
   if (viewer.role) {
@@ -802,7 +798,7 @@ function Hero(props: { view: TournamentView; prefer: (PodCategory | null)[]; min
       !settings().finished &&
         props.view.updatedAt > 0 &&
         !playing() &&
-        t('Updated {time}', { time: updatedLabel(props.view.updatedAt) })
+        t('Updated {time}', { time: dayOrTime(props.view.updatedAt) })
     ].filter(Boolean)
   );
   return (
@@ -955,6 +951,7 @@ export function PublicEvent(props: { code: string; session: Session | undefined 
                 onView={take}
                 onWhoAmI={whoAmI}
                 onUnlinked={unlinked}
+                unconfirmed={freshness().kept !== undefined}
                 notice={<LiveDataStatus data={freshness()} onRetry={retry} />}
               />
             </div>
