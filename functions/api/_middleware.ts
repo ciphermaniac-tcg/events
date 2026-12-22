@@ -6,6 +6,7 @@ import { type SentryEnv, sentryOptions } from '../lib/sentry';
 interface MiddlewareContext {
   request: Request;
   next: () => Promise<Response>;
+  waitUntil: (promise: Promise<unknown>) => void;
 }
 
 /** The one route the scheduled sweep calls at the Pages address, with its token (.github/workflows/tournament-idle.yml). */
@@ -20,10 +21,23 @@ export function offDomain(url: URL): boolean {
   return url.hostname.replace(/\.$/, '').endsWith('.pages.dev') && url.pathname !== SWEEP_PATH;
 }
 
+/**
+ * The route's answer. A change keeps running when the phone that asked for it
+ * drops off: Cloudflare otherwise cancels it between two steps, such as a
+ * saved round and the published copy the players' pages read.
+ */
+function answered({ request, next, waitUntil }: MiddlewareContext): Promise<Response> {
+  const answer = next();
+  if (request.method !== 'GET') {
+    waitUntil(answer.catch(() => undefined));
+  }
+  return answer;
+}
+
 export async function securityHeaders(context: MiddlewareContext): Promise<Response> {
   const response = offDomain(new URL(context.request.url))
     ? new Response('Not found', { status: 404 })
-    : await context.next();
+    : await answered(context);
   const headers = new Headers(response.headers);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
