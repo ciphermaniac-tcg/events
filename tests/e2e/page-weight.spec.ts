@@ -384,3 +384,16 @@ for (const { link, late } of [
     await expect.poll(times).toEqual([1, 1]);
   });
 }
+
+test('a font the page is already fetching is not asked for again', async ({ page }) => {
+  await mockEvent(page);
+  // As Safari has it once the stylesheet is in.
+  await page.addInitScript(() => Object.defineProperty(document.fonts, 'status', { value: 'loading' }));
+  await page.route(`**/t/${CODE}`, async route => {
+    await page.waitForTimeout(1600);
+    await route.continue();
+  });
+  await page.goto(`/t/${CODE}`);
+  await expect(page.locator('.tm-matches tbody tr:not(.tm-group-row)')).toHaveCount(4);
+  await expect(page.locator('link[as=font]')).toHaveCount(0);
+});

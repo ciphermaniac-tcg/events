@@ -52,7 +52,8 @@
        for again when the page imports it.
        Then what only a tap opens, the files after a +, and Inter (src/styles/fonts.css), one file for every
        weight. Text paints in its matched fallback meanwhile. When this page took over 1.5 s to arrive, both wait
-       for the shared code to run: even at low priority, they were on their way before the code was asked for. -->
+       for the shared code to run: even at low priority, they were on their way before the code was asked for.
+       Safari has the font on its way by then, for the stylesheet, and would fetch it twice. -->
   <script data-css="%STYLESHEET%" data-home="%FILES_home%" data-t="%FILES_t%" data-host="%FILES_host%">
     (function (page, files) {
       function ask(file, as, late) {
@@ -68,9 +69,9 @@
         (list || '').split(' ').forEach(function (file) { if (file) { ask(file, /css$/.test(file) ? 'style' : '', late); } });
       }
       var lists = (page && files[page[1] || 'home'] || '').split(' + ');
-      function behind() {
+      function behind(waited) {
         askAll(lists[1], true);
-        ask('fonts/inter-latin.woff2', 'font', true);
+        if (!waited || document.fonts.status !== 'loading') { ask('fonts/inter-latin.woff2', 'font', true); }
       }
       document.addEventListener('load', function (event) {
         var link = event.target;
