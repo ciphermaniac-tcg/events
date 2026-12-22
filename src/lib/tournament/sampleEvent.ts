@@ -12,19 +12,19 @@ import { type Random, shuffled } from '../../../shared/tournament/random';
 export const SAMPLE_CODE = 'K7RW2P';
 export const SAMPLE_QR = 'https://youtu.be/dQw4w9WgXcQ';
 
-/** The sample's eleven players, friends of the site who lent their names. */
+/** The sample's eleven players: made up, the same names the demo uses. */
 export const SAMPLE_PLAYERS: readonly string[] = [
-  'Annie Haberstroh',
-  'Olivia Battaglia',
-  'Lake Lubrano',
-  'Colby Rose',
-  'James Musser',
-  'Jasmine Dickinson',
-  'Reese Lundquist',
-  'Macey Marlowe',
-  'Cynthia Rodriguez',
-  'Jessie Espinoza',
-  'Kaycee Adams'
+  'Alice Smith',
+  'Judy King',
+  'Heidi Clark',
+  'Bob Jones',
+  'Dave Brown',
+  'Erin Green',
+  'Mike Young',
+  'Ivan Reed',
+  'Carol White',
+  'Frank Moore',
+  'Grace Hall'
 ];
 
 export interface SampleDeck {
@@ -37,17 +37,17 @@ const deck = (label: string, ...icons: string[]): SampleDeck => ({ label, icons 
 
 /** What each sample player is known to play: current decks, drawn the way the site draws them. */
 export const SAMPLE_DECKS: Readonly<Record<string, SampleDeck>> = {
-  'Annie Haberstroh': deck('Dragapult Dusknoir', 'dragapult', 'dusknoir'),
-  'Olivia Battaglia': deck('Slowking', 'slowking'),
-  'Lake Lubrano': deck("N's Zoroark", 'zoroark'),
-  'Colby Rose': deck('Lucario Hariyama', 'lucario-mega', 'hariyama'),
-  'James Musser': deck('Dhelmise', 'dhelmise', 'banette'),
-  'Jasmine Dickinson': deck('Ogerpon Meganium Hydrapple', 'ogerpon', 'hydrapple'),
-  'Reese Lundquist': deck('Basic Box', 'ogerpon', 'clefairy'),
-  'Macey Marlowe': deck('Lopunny Dudunsparce', 'lopunny-mega', 'dudunsparce'),
-  'Cynthia Rodriguez': deck('Festival Lead', 'dipplin', 'thwackey'),
-  'Jessie Espinoza': deck('Sharpedo Toxtricity', 'sharpedo-mega', 'toxtricity'),
-  'Kaycee Adams': deck('Cynthia’s Garchomp', 'garchomp')
+  'Alice Smith': deck('Dragapult Dusknoir', 'dragapult', 'dusknoir'),
+  'Judy King': deck('Slowking', 'slowking'),
+  'Heidi Clark': deck("N's Zoroark", 'zoroark'),
+  'Bob Jones': deck('Lucario Hariyama', 'lucario-mega', 'hariyama'),
+  'Dave Brown': deck('Dhelmise', 'dhelmise', 'banette'),
+  'Erin Green': deck('Ogerpon Meganium Hydrapple', 'ogerpon', 'hydrapple'),
+  'Mike Young': deck('Basic Box', 'ogerpon', 'clefairy'),
+  'Ivan Reed': deck('Lopunny Dudunsparce', 'lopunny-mega', 'dudunsparce'),
+  'Carol White': deck('Festival Lead', 'dipplin', 'thwackey'),
+  'Frank Moore': deck('Sharpedo Toxtricity', 'sharpedo-mega', 'toxtricity'),
+  'Grace Hall': deck('Cynthia’s Garchomp', 'garchomp')
 };
 
 export interface SampleTable {

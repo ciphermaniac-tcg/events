@@ -21,7 +21,7 @@ import { type SampleStep, scheduleRounds } from '../../lib/tournament/sampleSche
 
 export const SAMPLE_ROUNDS = 5;
 /** The player the phone and the profile follow. */
-export const SAMPLE_FOCUS = 'Reese Lundquist';
+export const SAMPLE_FOCUS = 'Mike Young';
 /** The page's pace: a result a beat, a read between rounds, a rest at the end. */
 const TIMING = { beat: 320, read: 1600, rest: 4500 };
 

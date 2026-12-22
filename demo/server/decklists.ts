@@ -76,20 +76,20 @@ export interface DemoEntrant {
 
 /** The sample event's players, in the order they register. */
 export const DEMO_ENTRANTS: readonly DemoEntrant[] = [
-  { name: 'Avery Quill', birthYear: 2003, list: '30712' },
-  { name: 'Blair Fenwick', birthYear: 2004, list: '30207' },
-  { name: 'Casey Thornbury', birthYear: 2005, list: '31102' },
-  { name: 'Dana Whitlock', birthYear: 2000, list: '29678' },
-  { name: 'Ellis Marrow', birthYear: 2006, list: '31086' },
-  { name: 'Finley Ashgrove', birthYear: 2005, list: '30207' },
-  { name: 'Gray Pemberton', birthYear: 2001, list: '31175' },
-  { name: 'Harper Vance', birthYear: 1987, list: '31096' },
-  { name: 'Indigo Sallow', birthYear: 1995, list: '31119' },
-  { name: 'Jordan Brightwater', birthYear: 2006, list: '31134' },
-  { name: 'Kit Larkspur', birthYear: 2002, list: '30351' },
-  { name: 'Logan Fairweather', birthYear: 2001, list: '30440' },
-  { name: 'Morgan Tidewell', birthYear: 1999, list: '30540' },
-  { name: 'Noel Kestrel', birthYear: 2002, list: '31102' },
-  { name: 'Parker Elmswood', birthYear: 2000, list: '30207' },
-  { name: 'Quinn Hollis', birthYear: 2003, list: '31089' }
+  { name: 'Alice Smith', birthYear: 2003, list: '30712' },
+  { name: 'Bob Jones', birthYear: 2004, list: '30207' },
+  { name: 'Carol White', birthYear: 2005, list: '31102' },
+  { name: 'Dave Brown', birthYear: 2000, list: '29678' },
+  { name: 'Erin Green', birthYear: 2006, list: '31086' },
+  { name: 'Frank Moore', birthYear: 2005, list: '30207' },
+  { name: 'Grace Hall', birthYear: 2001, list: '31175' },
+  { name: 'Heidi Clark', birthYear: 1987, list: '31096' },
+  { name: 'Ivan Reed', birthYear: 1995, list: '31119' },
+  { name: 'Judy King', birthYear: 2006, list: '31134' },
+  { name: 'Mike Young', birthYear: 2002, list: '30351' },
+  { name: 'Nina Scott', birthYear: 2001, list: '30440' },
+  { name: 'Oscar Lee', birthYear: 1999, list: '30540' },
+  { name: 'Peggy Wood', birthYear: 2002, list: '31102' },
+  { name: 'Trent Hill', birthYear: 2000, list: '30207' },
+  { name: 'Wendy Bell', birthYear: 2003, list: '31089' }
 ];

@@ -31,7 +31,7 @@ test('the home page plays a sample event on the big screen and a phone @mobile',
   const screen = page.locator('.tm-hs');
   await expect(screen.locator('.tm-hs-code')).toHaveText('K7RW2P');
   await expect(screen.locator('.tm-hs-tables li')).toHaveCount(6);
-  await expect(page.locator('.tm-hp-you')).toContainText('Reese Lundquist');
+  await expect(page.locator('.tm-hp-you')).toContainText('Mike Young');
 });
 
 /** Every way in the server can offer, on a page of its own. */
