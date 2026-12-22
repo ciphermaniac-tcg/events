@@ -131,8 +131,11 @@ export function CurrentEvent(props: { account: string | null }) {
   const device = createMemo(on([() => location.pathname, tick], deviceCandidates));
   const candidates = () =>
     account ? candidatesOf((history && latestValue(history)) ?? { entries: [] }, localDay(new Date())) : device();
+  // On the page of the only event it could lead to, the row is off and the page reads the event itself.
+  const elsewhere = () =>
+    candidates().some(({ code, key }) => key === null || location.pathname.toUpperCase() !== `/T/${code}`);
   // As text, so an unchanged list reads nothing again.
-  const asked = () => JSON.stringify([candidates(), tick()]);
+  const asked = () => elsewhere() && JSON.stringify([candidates(), tick()]);
   const [row] = createResource(
     asked,
     async () => {

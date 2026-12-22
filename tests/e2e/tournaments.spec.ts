@@ -490,6 +490,19 @@ function countReads(page: Page) {
   return count;
 }
 
+test('a page whose device plays in its event reads the event once, not again for the row that leads there', async ({
+  page
+}) => {
+  await knownAs(page, openTable().p1);
+  await mockApi(page);
+  await publish(page, () => VIEW);
+  const reads = countReads(page);
+  await page.goto(`/t/${CODE}`);
+  await expect(page.locator('.tm-you')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(reads).toEqual({ published: 1, api: 0 });
+});
+
 /** Holds the entry script until `release`, as a phone still downloading the app's code would. */
 async function holdEntry(page: Page) {
   const entry = deferred<void>();
