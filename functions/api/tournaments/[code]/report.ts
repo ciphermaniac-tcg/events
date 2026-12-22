@@ -5,6 +5,7 @@
  * the same result from two devices at a Swiss event that lets agreeing reports settle (agreedOutcome).
  * { expect } names the public key the page chose: a claim that resolves to anyone else is refused before
  * any seat or account write, so a fuzzy lookup's pick cannot become another player's seat.
+ * Sent again, a report that stands or already counted answers as it did and changes nothing.
  * With { withdraw: true }, the reporting device takes back its report before it locks (withdrawReport).
  * With { request: 'drop' }, the reporting device asks staff to drop the player (requests.ts).
  * A claim another device holds is refused, so one device is the player at a time.
@@ -23,6 +24,7 @@ import {
   playerReport,
   type PlayerResult,
   reportableMatch,
+  reportedOutcome,
   type ShownMatch,
   stillShown,
   withdrawReport
@@ -45,7 +47,7 @@ import {
 } from '../../../lib/tournaments/access.js';
 import { publishAfter } from '../../../lib/tournaments/publish.js';
 import { commandChanges } from '../../../lib/tournaments/results.js';
-import { sameMatch } from '../../../../shared/tournament/rounds.js';
+import { podOf, sameMatch } from '../../../../shared/tournament/rounds.js';
 import {
   type Asker,
   type Claim,
@@ -128,6 +130,27 @@ function readReport(row: TournamentRow, filing: Filing, result: PlayerResult) {
     : playerReport(filed.open, filed.id, result, { at: Date.now(), device: filing.device });
 }
 
+/**
+ * Whether the match the page showed already has the result this report says:
+ * one that counted, sent again because its answer was lost. Only a page that
+ * names the opponent is told so.
+ */
+function settledAsSaid(row: TournamentRow, { claim, result, shown }: Filing): boolean {
+  const found = findPlayer(row.tournament, isSanctioned(row), claim);
+  if (!found.ok || !result || !shown?.opponent) {
+    return false;
+  }
+  const { id } = found;
+  const match = podOf(applyPending(row.tournament, row.pending), id)
+    ?.rounds.find(round => round.number === shown.round)
+    ?.matches.find(({ table, p1, p2 }) => table === shown.table && (p1 === id || p2 === id));
+  return Boolean(match && sameOpponent(row, match, id, shown) && match.outcome === reportedOutcome(match, id, result));
+}
+
+/** Whether this very report stands already, from this device: again, it keeps its time and leaves no second record. */
+const standsAlready = (reports: readonly PlayerReport[], { by, device, outcome, ...match }: PlayerReport): boolean =>
+  reports.some(own => own.by === by && own.device === device && own.outcome === outcome && sameMatch(own, match));
+
 /** The player's report taken back, while it can still change. */
 function withdrawnChanges(row: TournamentRow, filing: Filing): Changes | string {
   const filed = filedMatch(row, filing);
@@ -137,7 +160,11 @@ function withdrawnChanges(row: TournamentRow, filing: Filing): Changes | string 
   const { pod, round, match } = filed.open;
   const key = { pod: pod.category, round: round.number, table: match.table, p1: match.p1, p2: match.p2 };
   const reports = withdrawReport(row.reports, { ...key, by: filed.id }, Date.now());
-  return typeof reports === 'string' ? reports : { reports };
+  if (typeof reports === 'string') {
+    return reports;
+  }
+  // Taken back already: again, it changes nothing.
+  return reports.length === row.reports.length ? {} : { reports };
 }
 
 /** Why players cannot report here, or null when they can. */
@@ -180,6 +207,9 @@ function reportChanges(row: TournamentRow, filing: Filing): Changes | string {
     return withdrawnChanges(row, filing);
   }
   const report = readReport(row, filing, filing.result);
+  if (typeof report === 'string' ? settledAsSaid(row, filing) : standsAlready(row.reports, report)) {
+    return {};
+  }
   const reports = typeof report === 'string' ? report : fileReport(row.reports, report);
   return typeof reports === 'string' || typeof report === 'string'
     ? String(reports)
