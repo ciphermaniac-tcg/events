@@ -52,6 +52,8 @@ import { msg, t } from '../../lib/i18n';
 import { ProfileLinksForm } from './ProfileLinksForm';
 import '../../styles/pages/tournament-auth.css';
 import { createAction } from './action';
+import { createChoice } from './choice';
+import { hold } from './waiting';
 
 /**
  * Takes in the fields one save changed, and only those: each answer carries
@@ -208,8 +210,7 @@ function SignedIn(props: { user: Me; providers: readonly Provider[] }) {
 function Username(props: { user: Me }) {
   // eslint-disable-next-line solid/reactivity -- the input edits a copy of the username it opened with
   const [handle, setHandle] = createSignal(props.user.handle);
-  const [error, setError] = createSignal<string | null>(null);
-  const [saved, setSaved] = createSignal(false);
+  const action = createAction();
   // A wipe hands the account a new username; the input follows it, and only when it changes.
   const current = createMemo(() => props.user.handle);
   createEffect(on(current, next => setHandle(next), { defer: true }));
@@ -218,23 +219,25 @@ function Username(props: { user: Me }) {
     const found = wanted() === props.user.handle ? null : handleProblem(wanted());
     return found === null ? null : t(found);
   };
-  async function save(event: Event) {
-    event.preventDefault();
+  async function save() {
     if (problem()) {
       return;
     }
-    try {
-      const result = await saveHandle(wanted());
-      mergeUser(result.user, 'handle');
-      setError(null);
-      setSaved(true);
-    } catch (err) {
-      setError(errorText(err));
+    const next = wanted();
+    const answer = await action.run(() => saveHandle(next));
+    if (answer) {
+      mergeUser(answer.user, 'handle');
     }
   }
   return (
     <section>
-      <form class='tm-box' onSubmit={event => void save(event)}>
+      <form
+        class='tm-box'
+        onSubmit={event => {
+          event.preventDefault();
+          void hold(event.submitter ?? event.currentTarget, save);
+        }}
+      >
         <div class='tm-box-bar'>
           <input
             class='tm-input tm-grow'
@@ -247,11 +250,10 @@ function Username(props: { user: Me }) {
             value={handle()}
             onInput={event => {
               setHandle(event.currentTarget.value);
-              setError(null);
-              setSaved(false);
+              action.clear();
             }}
           />
-          <Show when={saved()}>
+          <Show when={action.saved()}>
             <span class='muted' role='status'>
               {t('Saved')}
             </span>
@@ -265,7 +267,7 @@ function Username(props: { user: Me }) {
           </button>
         </div>
       </form>
-      <ErrorLine message={problem() ?? error()} />
+      <ErrorLine message={problem() ?? action.error()} />
     </section>
   );
 }
@@ -368,14 +370,13 @@ const profileUrl = (handle: string) => `${location.origin}/u/${handle}`;
  * profile is turned back on.
  */
 function HistorySection(props: { user: Me }) {
-  const action = createAction();
   const { copied, copy } = createCopied();
-  async function change(field: 'publicProfile' | 'profileName', ask: () => Promise<{ user: Me }>) {
-    const answer = await action.run(ask);
-    if (answer) {
-      mergeUser(answer.user, field);
-    }
-  }
+  const shared = createChoice((on: boolean) =>
+    setPublicProfile(on).then(({ user }) => mergeUser(user, 'publicProfile'))
+  );
+  const real = createChoice((on: boolean) =>
+    setProfileName(on ? 'real' : 'handle').then(({ user }) => mergeUser(user, 'profileName'))
+  );
   return (
     <section>
       <div class='tm-box'>
@@ -388,11 +389,11 @@ function HistorySection(props: { user: Me }) {
           label={t('Public profile')}
           info={<SettingInfo text={t('Enables a public profile page to share your performance at events.')} />}
         >
-          <span class='tm-set-inline' aria-busy={action.busy()}>
+          <span class='tm-set-inline' aria-busy={shared.put() !== undefined}>
             <Toggle
               label={t('Public profile')}
-              value={props.user.publicProfile}
-              onChange={on => void change('publicProfile', () => setPublicProfile(on))}
+              value={shared.put() ?? props.user.publicProfile}
+              onChange={on => void shared.choose(on)}
             />
           </span>
         </SettingRow>
@@ -401,13 +402,13 @@ function HistorySection(props: { user: Me }) {
             label={t('Name shown')}
             info={<SettingInfo text={t('Affects only what is shown on your profile page.')} />}
           >
-            <span class='tm-set-inline' aria-busy={action.busy()}>
+            <span class='tm-set-inline' aria-busy={real.put() !== undefined}>
               <Toggle
                 label={t('Name shown')}
-                value={props.user.profileName === 'real'}
+                value={real.put() ?? props.user.profileName === 'real'}
                 on={t('Real name')}
                 off={t('Username')}
-                onChange={real => void change('profileName', () => setProfileName(real ? 'real' : 'handle'))}
+                onChange={on => void real.choose(on)}
               />
             </span>
           </SettingRow>
@@ -423,7 +424,7 @@ function HistorySection(props: { user: Me }) {
           </SettingRow>
         </Show>
       </div>
-      <ErrorLine message={action.error()} />
+      <ErrorLine message={shared.error() ?? (props.user.publicProfile ? real.error() : null)} />
     </section>
   );
 }

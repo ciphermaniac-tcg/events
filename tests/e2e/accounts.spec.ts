@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { test } from './network-guard';
+import { holdRoute } from './held-route';
 
 import type { AccountRole } from '../../shared/accounts/roles';
 import type { HistoryEntry } from '../../shared/accounts/types';
@@ -774,6 +775,70 @@ test('Settings: the username is checked as it is typed, saved lowercased, and re
   await nav.getByRole('link', { name: 'History' }).click();
   await expect(page.getByRole('link', { name: /\/u\/mary\.j$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+});
+
+test('Settings: a save shows it is on its way, and a switch the server refuses goes back with the reason', async ({
+  page
+}) => {
+  await mockSettings(page, ME);
+  await page.goto('/settings?section=username');
+  const save = page.getByRole('button', { name: 'Save username' });
+  const username = await holdRoute(page, '**/api/me', 'PATCH');
+  await page.getByRole('textbox', { name: 'Username' }).fill('mary.j');
+  await save.press('Enter');
+  await expect(save).toBeDisabled();
+  await expect(save).toBeFocused();
+  username.release();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  expect(username.asks()).toBe(1);
+  await page.route('**/api/me', route => route.fulfill({ status: 503, json: { error: 'Try again later' } }));
+  const refused = await holdRoute(page, '**/api/me', 'PATCH');
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'History' }).click();
+  const profile = page.getByRole('radiogroup', { name: 'Public profile' });
+  await profile.getByRole('radio', { name: 'Enabled' }).click();
+  await expect(profile.getByRole('radio', { name: 'Enabled' })).toHaveAttribute('aria-checked', 'true');
+  // Nothing says the profile is public until the server has it.
+  await expect(page.getByRole('button', { name: 'Copy' })).toHaveCount(0);
+  await profile.getByRole('radio', { name: 'Disabled' }).click();
+  expect(refused.asks()).toBe(1);
+  refused.release();
+  await expect(page.getByRole('alert')).toHaveText('Try again later');
+  await expect(profile.getByRole('radio', { name: 'Disabled' })).toHaveAttribute('aria-checked', 'true');
+  // One at a time: the second press waited for the first one's answer.
+  expect(refused.asks()).toBe(2);
+});
+
+test('Settings: one profile switch pressed while the other is being saved is saved too', async ({ page }) => {
+  const sent = await mockSettings(page, { ...ME, publicProfile: true });
+  const held = await holdRoute(page, '**/api/me', 'PATCH');
+  await page.goto('/settings?section=history');
+  const profile = page.getByRole('radiogroup', { name: 'Public profile' });
+  const shown = page.getByRole('radiogroup', { name: 'Name shown' });
+  await shown.getByRole('radio', { name: 'Username' }).click();
+  await expect.poll(held.asks).toBe(1);
+  await profile.getByRole('radio', { name: 'Disabled' }).click();
+  await expect(profile.getByRole('radio', { name: 'Disabled' })).toHaveAttribute('aria-checked', 'true');
+  held.release();
+  await expect(shown).toHaveCount(0);
+  expect(sent.filter(s => s.method === 'PATCH').map(s => s.body)).toEqual([
+    { profileName: 'handle' },
+    { publicProfile: false }
+  ]);
+});
+
+test('Settings: a refused choice of name goes with the choice once the profile is private', async ({ page }) => {
+  await mockSettings(page, { ...ME, publicProfile: true });
+  await page.route('**/api/me', route =>
+    route.request().postData()?.includes('profileName')
+      ? route.fulfill({ status: 503, json: { error: 'Try again later' } })
+      : route.fallback()
+  );
+  await page.goto('/settings?section=history');
+  await page.getByRole('radiogroup', { name: 'Name shown' }).getByRole('radio', { name: 'Username' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Try again later');
+  await page.getByRole('radiogroup', { name: 'Public profile' }).getByRole('radio', { name: 'Disabled' }).click();
+  await expect(page.getByRole('radiogroup', { name: 'Name shown' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('Settings shows an admin the way to the admin page, and the account button offers History', async ({ page }) => {
