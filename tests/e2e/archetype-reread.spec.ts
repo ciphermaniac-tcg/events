@@ -4,6 +4,7 @@
  */
 import { expect } from '@playwright/test';
 import { test } from './network-guard';
+import { holdRoute } from './held-route';
 import type { Command } from '../../shared/tournament/commands';
 import { emptyTournament } from '../../shared/tournament/create';
 import { DEFAULT_SETTINGS, type TournamentSettings } from '../../shared/tournament/view';
@@ -67,6 +68,26 @@ test('staff re-read every list’s archetype and see how many changed', async ({
   await expect.poll(() => reads).toBeGreaterThan(before);
   await button.click();
   await expect(page.getByText('No lists changed.')).toBeVisible();
+});
+
+test('a list’s buttons wait on the change one of them sent', async ({ page }) => {
+  const settings = { ...DEFAULT_SETTINGS, sanctioned: false, decklists: 'open', deckVisibility: 'always' } as const;
+  const manage = manageOf(CODE, runCommands(emptyTournament({ name: 'Friday League' }), ...adds), { settings });
+  const lists = [list('Dragapult'), { ...list('Dragapult'), firstName: 'Player9' }];
+  await page.route('**/api/me', route => route.fulfill({ json: organizerMe() }));
+  await page.route(`**/api/tournaments/${CODE}/*`, route => {
+    const last = new URL(route.request().url()).pathname.split('/').at(-1);
+    return route.fulfill({ json: last === 'decklists' ? { decklists: lists, mine: null } : manage });
+  });
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/decks`, 'PUT');
+  await page.goto(`/host/${CODE}`);
+  await page.getByRole('tab', { name: 'Decklists' }).click();
+  const use = page.getByRole('button', { name: 'Use their deck' });
+  await use.click();
+  await expect(use).toBeDisabled();
+  held.release();
+  await expect(use).toBeEnabled();
+  expect(held.asks()).toBe(1);
 });
 
 test('an event with no pasted lists, or with archetypes off, has nothing to re-read', async ({ page }) => {

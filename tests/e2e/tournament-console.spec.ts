@@ -11,6 +11,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { chunkOf } from './build-manifest';
 import { test } from './network-guard';
+import { holdRoute } from './held-route';
 
 import { type CheckIns, type CheckMark, withMark } from '../../shared/tournament/checkins';
 import type { Command } from '../../shared/tournament/commands';
@@ -3468,6 +3469,162 @@ test('staff add a minute, or type the time left and see the change before it is 
   await expect.poll(() => sent.at(-1)).toMatchObject({ type: 'adjustClock', pod: 'masters' });
   expect((sent.at(-1) as { seconds: number }).seconds).toBeGreaterThan(300);
   await expect(field).toBeHidden();
+});
+
+test('a clock button waits for its answer, so a second press sends nothing, and Set keeps its field until then', async ({
+  page
+}) => {
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}));
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
+  await clock.getByRole('button', { name: 'Set the time left' }).click();
+  const field = clock.getByRole('textbox', { name: 'Time left' });
+  await field.fill('99:59');
+  await field.press('Enter');
+  await expect.poll(held.asks).toBe(1);
+  await expect(clock.getByRole('button', { name: 'Add a minute' })).toBeDisabled();
+  await field.press('Enter');
+  await expect(field).toHaveValue('99:59');
+  held.release();
+  await expect(field).toBeHidden();
+  await expect(clock.getByRole('button', { name: 'Set the time left' })).toBeFocused();
+  await expect(clock.getByRole('button', { name: 'Add a minute' })).toBeEnabled();
+  expect(held.asks()).toBe(1);
+});
+
+test('the time left can be set while a result is on its way', async ({ page }) => {
+  const t = partlyPlayed(8, 0, 2);
+  const sent = await mockConsole(page, t, settingsOf({}));
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  await rowOf(page, t.pods[0]!.rounds[0]!.matches[3]!).locator('.tm-seat-link').first().dblclick();
+  await expect.poll(held.asks).toBe(1);
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
+  await clock.getByRole('button', { name: 'Set the time left' }).click();
+  await clock.getByRole('textbox', { name: 'Time left' }).fill('99:59');
+  await clock.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect.poll(held.asks).toBe(2);
+  held.release();
+  await expect.poll(() => sent.map(command => command.type).sort()).toEqual(['adjustClock', 'reportResult']);
+});
+
+test('an answer that comes while the organizer reads further down does not scroll the page back', async ({ page }) => {
+  await mockConsole(page, event(64, 0, true), settingsOf({}));
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  await page.getByRole('button', { name: 'Re-pair round' }).click();
+  const asking = page.getByRole('group', { name: 'Re-pair the open tables?' });
+  await asking.getByRole('button', { name: 'Re-pair' }).click();
+  await expect.poll(held.asks).toBe(1);
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement).blur();
+    window.scrollTo(0, 1200);
+  });
+  held.release();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+  expect(await page.evaluate(() => window.scrollY)).toBe(1200);
+});
+
+test('a clock change answered late leaves the cursor where it went', async ({ page }) => {
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}));
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
+  const face = clock.getByRole('button', { name: 'Set the time left' });
+  const field = clock.getByRole('textbox', { name: 'Time left' });
+  const filter = page.getByPlaceholder('Table or player').first();
+  await face.click();
+  await field.fill('99:59');
+  await field.press('Enter');
+  await filter.focus();
+  held.release();
+  await expect(field).toBeHidden();
+  await expect(filter).toBeFocused();
+});
+
+test('a clock change cancelled while it was sent leaves the next one open', async ({ page }) => {
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}));
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
+  const face = clock.getByRole('button', { name: 'Set the time left' });
+  const field = clock.getByRole('textbox', { name: 'Time left' });
+  await face.click();
+  await field.fill('99:59');
+  await field.press('Enter');
+  await field.press('Escape');
+  await face.click();
+  await field.fill('20');
+  held.release();
+  await expect(clock.getByRole('button', { name: 'Add a minute' })).toBeEnabled();
+  await expect(field).toHaveValue('20');
+});
+
+test('a player’s Drop waits, disabled, from the answer given until the event has it', async ({ page }) => {
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}), [], true);
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  await page.getByRole('button', { name: 'More for Player1 Test' }).click();
+  const drop = page.getByRole('button', { name: 'Drop…' });
+  await drop.click();
+  await page.getByRole('button', { name: 'Drop', exact: true }).click();
+  await expect(drop).toBeDisabled();
+  await expect(drop).toBeFocused();
+  await expect(drop).toHaveAttribute('aria-busy', 'true');
+  await expect(drop).toHaveCSS('opacity', '0.4');
+  // Pressed again, it does not ask again.
+  await drop.press('Enter');
+  await expect(drop).toBeVisible();
+  held.release();
+  await expect(drop).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reinstate', exact: true })).toBeEnabled();
+});
+
+test('both answers to a drop request wait on the one given', async ({ page }) => {
+  const t = event(8, 0, true);
+  const asked: PlayerRequest = { id: 'request-1', player: t.players[0]!.id, kind: 'drop', at: 1, status: 'open' };
+  await mockConsole(page, t, settingsOf({}), [], false, [asked]);
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/requests`, 'PUT');
+  const ask = page.locator('.tm-console-steps .tm-drop-ask');
+  await ask.getByRole('button', { name: 'Decline' }).click();
+  await expect(ask.getByRole('button', { name: 'Decline' })).toBeDisabled();
+  await expect(ask.getByRole('button', { name: 'Confirm drop' })).toBeDisabled();
+  held.release();
+  await expect(ask).toHaveCount(0);
+  expect(held.asks()).toBe(1);
+});
+
+test('Set waits while another clock change is on its way, and then takes the time typed', async ({ page }) => {
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}), [], true);
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
+  await clock.getByRole('button', { name: 'Set the time left' }).click();
+  const field = clock.getByRole('textbox', { name: 'Time left' });
+  const set = clock.getByRole('button', { name: 'Set', exact: true });
+  await field.fill('40');
+  await clock.getByRole('button', { name: 'Add a minute' }).click();
+  await expect(set).toBeDisabled();
+  await expect(set).toHaveCSS('opacity', '0.4');
+  await field.press('Enter');
+  held.release();
+  await expect(set).toBeEnabled();
+  expect(held.asks()).toBe(1);
+  await set.click();
+  await expect(field).toBeHidden();
+  expect(held.asks()).toBe(2);
+});
+
+test('a waiting button keeps the focus and says it is busy', async ({ page }) => {
+  await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}), [], true);
+  const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');
+  const clock = page.locator('.tm-tab-clock').getByRole('group', { name: 'Round clock' });
+  const more = clock.getByRole('button', { name: 'Add a minute' });
+  await more.press('Enter');
+  await expect.poll(held.asks).toBe(1);
+  await expect(more).toBeFocused();
+  await expect(more).toBeDisabled();
+  await expect(clock.locator('[aria-busy="true"]')).toHaveCount(1);
+  await more.press('Enter');
+  held.release();
+  await expect(more).toBeEnabled();
+  await expect(more).toBeFocused();
+  expect(held.asks()).toBe(1);
 });
 
 /** The staff records a player's sheet reads, each with one entry about `id`: a list in, a warning and a passed deck check. */

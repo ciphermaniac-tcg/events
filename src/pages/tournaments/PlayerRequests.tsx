@@ -102,7 +102,7 @@ export function PlayerRequests(props: {
                   question={t('Ask staff to drop you?')}
                   confirmLabel={t('Ask staff')}
                   keepLabel={t('Keep playing')}
-                  onConfirm={() => void send(entry.kind)}
+                  onConfirm={() => send(entry.kind)}
                 />
               </Show>
             </>

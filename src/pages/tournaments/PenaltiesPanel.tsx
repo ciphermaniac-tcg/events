@@ -353,7 +353,7 @@ function PenaltyWord(props: { penalty: Penalty }) {
   );
 }
 
-function NoteRow(props: { note: PenaltyNote; readOnly: boolean; onEdit: () => void; onRemove: () => void }) {
+function NoteRow(props: { note: PenaltyNote; readOnly: boolean; onEdit: () => void; onRemove: () => unknown }) {
   return (
     <tr>
       <td class='num tm-table-col'>{props.note.round}</td>
@@ -417,7 +417,7 @@ function Log(props: {
   lines: Line[];
   readOnly: boolean;
   onEdit: (note: PenaltyNote) => void;
-  onRemove: (id: string) => void;
+  onRemove: (id: string) => unknown;
 }) {
   return (
     <div class='table-wrap'>
@@ -758,7 +758,7 @@ export function PenaltiesPanel(props: {
             }}
             onRemove={id => {
               const { code } = props.manage;
-              void write(
+              return write(
                 () => removePenaltyNote(code, id),
                 now => now.replaces === id
               );

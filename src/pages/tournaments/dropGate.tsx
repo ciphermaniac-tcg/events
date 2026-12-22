@@ -38,7 +38,10 @@ export function DropAsk(props: { state: ManageState; manage: Manage; pod: Pod | 
               name: <strong>{namesById(props.manage.tournament).get(request().player) ?? request().player}</strong>
             })}
           </span>
-          <Answers state={props.state} manage={props.manage} request={request()} />
+          {/* Afresh for each request: the last one's answer may still be on its way. */}
+          <Show when={request().id} keyed>
+            {_id => <Answers state={props.state} manage={props.manage} request={request()} />}
+          </Show>
         </div>
       )}
     </Show>

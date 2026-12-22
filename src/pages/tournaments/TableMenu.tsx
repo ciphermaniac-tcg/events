@@ -43,7 +43,7 @@ export function ReleaseAction(props: { state: ManageState; manage: Manage; playe
             : t('Unlink {name} from their account?', { name: name() })
         }
         confirmLabel={answer()}
-        onConfirm={() => void props.state.act(releaseReporter(props.manage.code, props.player.id))}
+        onConfirm={() => props.state.act(releaseReporter(props.manage.code, props.player.id))}
       />
     </Show>
   );

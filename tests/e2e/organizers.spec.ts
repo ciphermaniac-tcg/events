@@ -7,6 +7,7 @@
 
 import { expect, type Page } from '@playwright/test';
 import { test } from './network-guard';
+import { holdRoute } from './held-route';
 
 import type { AccountRole } from '../../shared/accounts/roles';
 import { emptyTournament } from '../../shared/tournament/create';
@@ -629,7 +630,13 @@ test('/host: Run again opens the setup on a finished event’s answers, named, w
   const row = page.locator('.tm-host-table tbody tr').first();
   await expect(row.getByRole('link', { name: 'Results' })).toBeVisible();
   await row.getByRole('button', { name: 'More for Thursday Locals' }).click();
+  const held = await holdRoute(page, '**/api/tournaments/OWNED1/manage', 'GET');
   await page.getByRole('button', { name: 'Run again' }).click();
+  const more = row.getByRole('button', { name: 'More for Thursday Locals' });
+  await expect(more).toBeDisabled();
+  await more.press('Enter');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  held.release();
   await expect(page.getByText('From Thursday Locals · Sep 24')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Event name' })).toHaveValue('Thursday Locals');
   const draft = await page.evaluate(() =>

@@ -1,6 +1,7 @@
 import { createSignal, type JSX, Show } from 'solid-js';
 import { t, tx } from '../../lib/i18n';
 import { Modal } from './Modal';
+import { hold } from './waiting';
 
 /** Whether what was typed is `word`, in any case and with any spaces either side. */
 const typedIs = (typed: string, word: string) => typed.trim().toLowerCase() === word.trim().toLowerCase();
@@ -82,7 +83,8 @@ export function ConfirmDialog(props: {
  * (ConfirmDialog). What costs the most, such as deleting an event, also
  * gives `typed`, a word to type before the answer is taken. A destructive
  * answer (`danger`) is drawn in the negative hue rather than as the page's
- * primary.
+ * primary. While the promise `onConfirm` returns is on its way, the button
+ * waits (see hold).
  */
 export function ConfirmAction(props: {
   label: string;
@@ -102,13 +104,17 @@ export function ConfirmAction(props: {
   typed?: string;
   /** Whether the answer would be refused: the dialog gives `scope` as why, with no answer to press. */
   refused?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => unknown;
 }) {
   const [asking, setAsking] = createSignal(false);
-  let trigger: HTMLButtonElement | undefined;
+  let trigger!: HTMLButtonElement;
   const back = () => {
     setAsking(false);
-    queueMicrotask(() => trigger?.focus());
+    queueMicrotask(() => trigger.focus());
+  };
+  const confirm = () => {
+    back();
+    void hold(trigger, props.onConfirm);
   };
   const inDialog = () => props.scope !== undefined || props.typed !== undefined;
   // The question's buttons keep the size of the button that asked it.
@@ -139,7 +145,7 @@ export function ConfirmAction(props: {
             typed={props.typed}
             busy={props.disabled}
             refused={props.refused}
-            onConfirm={() => props.onConfirm()}
+            onConfirm={confirm}
             onClose={back}
           />
         </>
@@ -162,10 +168,7 @@ export function ConfirmAction(props: {
             type='button'
             class={`${props.danger ? 'btn btn-secondary tm-danger' : 'btn btn-primary'}${size()}`}
             ref={el => queueMicrotask(() => el.focus())}
-            onClick={() => {
-              setAsking(false);
-              props.onConfirm();
-            }}
+            onClick={confirm}
           >
             {props.confirmLabel ?? props.label}
           </button>

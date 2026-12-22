@@ -61,6 +61,7 @@ import { OptionsMenu } from './OptionsMenu';
 import { TournamentHero } from './Hero';
 import { refreshSession, session } from './session';
 import { intlLocale, msg, t, tn } from '../../lib/i18n';
+import { hold } from './waiting';
 
 const shortDate = (startDate: string) =>
   parseTomDate(startDate)?.toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' }) ?? '';
@@ -116,6 +117,7 @@ function EventRow(props: { event: TournamentSummary; onRunAgain?: (event: Tourna
   const finished = () => props.event.finished;
   const name = () => props.event.name || props.event.code;
   const consoleHref = () => `/host/${props.event.code}${finished() ? '?tab=standings' : ''}`;
+  let more!: HTMLSpanElement;
   const consoleLabel = () => (finished() ? t('Results') : t('Console'));
   return (
     <tr>
@@ -142,7 +144,7 @@ function EventRow(props: { event: TournamentSummary; onRunAgain?: (event: Tourna
           <A class='btn btn-ghost tm-small tm-host-inline' href={`/t/${props.event.code}`}>
             {t('Public page')}
           </A>
-          <span class='tm-host-more' classList={{ 'has-run-again': Boolean(props.onRunAgain) }}>
+          <span ref={more} class='tm-host-more' classList={{ 'has-run-again': Boolean(props.onRunAgain) }}>
             <OptionsMenu name={name()} closeOnSelect>
               <A class='tm-menu-item tm-host-menu-link' href={consoleHref()}>
                 {consoleLabel()}
@@ -152,7 +154,11 @@ function EventRow(props: { event: TournamentSummary; onRunAgain?: (event: Tourna
               </A>
               <Show when={props.onRunAgain}>
                 {run => (
-                  <button type='button' class='tm-menu-item' onClick={() => void run()(props.event)}>
+                  <button
+                    type='button'
+                    class='tm-menu-item'
+                    onClick={() => void hold(more.querySelector('button')!, () => run()(props.event))}
+                  >
                     {t('Run again')}
                   </button>
                 )}

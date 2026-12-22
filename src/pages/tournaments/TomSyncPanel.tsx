@@ -775,7 +775,7 @@ function Reconnect(props: { link: TomLink }) {
         scope={scope()}
         confirmLabel={t('Replace')}
         danger
-        onConfirm={() => void props.link.reconnect()}
+        onConfirm={() => props.link.reconnect()}
       />
     </Show>
   );

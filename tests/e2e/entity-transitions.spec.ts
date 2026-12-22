@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './network-guard';
+import { holdRoute } from './held-route';
 import type { PublicProfile, PublicStore } from '../../shared/accounts/types';
 import { emptyTournament } from '../../shared/tournament/create';
 import { type Manage, type TournamentView } from '../../shared/tournament/view';
@@ -378,7 +379,14 @@ for (const failure of [
     await expect(page.getByText(/Last checked/)).toBeVisible();
     await expect(page.getByText(/not updating/)).toBeVisible();
     await page.route('**/api/tournaments/FIRST/manage*', route => route.fulfill({ status: 204 }));
-    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    const held = await holdRoute(page, '**/api/tournaments/FIRST/manage*', 'GET');
+    const retry = page.getByRole('button', { name: 'Retry', exact: true });
+    await retry.click();
+    await expect(retry).toBeDisabled();
+    // A read that says nothing for five seconds may never answer: another may.
+    await page.clock.fastForward(5_000);
+    await expect(retry).toBeEnabled();
+    held.release();
     await expect(page.locator('.tm-live-data')).toHaveCount(0);
     await expect(page.getByText(/not updating/)).toHaveCount(0);
   });

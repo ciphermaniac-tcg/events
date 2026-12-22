@@ -11,6 +11,7 @@ import { currentMatchOf, namesById } from '../../lib/tournament/present';
 import { t } from '../../lib/i18n';
 import { ConfirmAction } from './ConfirmAction';
 import type { ManageState } from './manageState';
+import { hold } from './waiting';
 
 /** Asked before a drop that takes away the player's table in a round not yet started, leaving the opponent to re-pair. */
 function repairQuestion(manage: Manage, player: string): string | null {
@@ -28,18 +29,20 @@ function repairQuestion(manage: Manage, player: string): string | null {
 
 /** The answers to one open request, by its ID: the server drops the player with a confirmed drop, in one write. */
 export function Answers(props: { state: ManageState; manage: Manage; request: PlayerRequest }) {
+  let both!: HTMLFieldSetElement;
   function answer(status: RequestAnswer) {
+    const { state } = props;
     const { code } = props.manage;
     const { id } = props.request;
-    void props.state.run(() => answerRequest(code, { id, status }));
+    return hold(both, () => state.run(() => answerRequest(code, { id, status })));
   }
   const confirm = (
-    <button type='button' class='btn btn-secondary tm-small' onClick={() => answer('accepted')}>
+    <button type='button' class='btn btn-secondary tm-small' onClick={() => void answer('accepted')}>
       {t('Confirm drop')}
     </button>
   );
   return (
-    <span class='tm-row-actions'>
+    <fieldset ref={both} class='tm-readonly tm-row-actions'>
       <Show when={repairQuestion(props.manage, props.request.player)} fallback={confirm}>
         {question => (
           <ConfirmAction
@@ -51,9 +54,9 @@ export function Answers(props: { state: ManageState; manage: Manage; request: Pl
           />
         )}
       </Show>
-      <button type='button' class='btn btn-ghost tm-small' onClick={() => answer('declined')}>
+      <button type='button' class='btn btn-ghost tm-small' onClick={() => void answer('declined')}>
         {t('Decline')}
       </button>
-    </span>
+    </fieldset>
   );
 }

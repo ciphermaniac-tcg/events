@@ -240,7 +240,7 @@ body.tm-stream-mode {
 /* A step that cannot be taken yet keeps its place and words, faded as every
    disabled button is but from a neutral fill: a faded marigold reads as a
    muddy brown in dark mode. */
-.tm-page .btn-primary:disabled {
+.tm-page .btn-primary:is(:disabled, [aria-busy='true']) {
   background: var(--surface-2);
   border-color: var(--border);
   color: var(--fg);
@@ -2092,6 +2092,13 @@ tr.is-in .tm-place {
   .tm-menu-item:hover {
     background: var(--surface-2);
   }
+}
+
+/* Waiting on what it sent (see hold), faded as every disabled button is. */
+button[aria-disabled='true'][aria-busy='true'],
+fieldset[aria-busy='true'] > button {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* ---------- Account ---------- */

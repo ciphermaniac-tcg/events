@@ -37,6 +37,7 @@ import { latestValue } from '../../lib/resource';
 import { intlLocale, t, tn } from '../../lib/i18n';
 import { shared } from '../../lib/tournament/share';
 import { ConfirmAction } from './ConfirmAction';
+import { hold } from './waiting';
 import { DecklistColumns } from './DecklistColumns';
 import { createDeckChecks, type DeckChecks, DeckCheckSide, LastCheck } from './DeckChecks';
 import type { PenaltyStart } from './PenaltiesPanel';
@@ -87,9 +88,7 @@ function DecklistRow(props: RowProps) {
     const { code } = props.manage;
     const id = playerId();
     const { archetype } = props.list;
-    if (id) {
-      void props.state.run(() => setDeck(code, id, archetype));
-    }
+    return id ? props.state.run(() => setDeck(code, id, archetype)) : undefined;
   }
   async function add() {
     const ok = await props.state.send({
@@ -174,12 +173,20 @@ function DecklistRow(props: RowProps) {
             <Show when={!props.manage.watching}>
               {/* An ended event's roster stands until it is reopened. */}
               <Show when={props.manage.mode === 'swiss' && !props.manage.settings.finished && !playerId()}>
-                <button type='button' class='btn btn-ghost tm-small' onClick={() => void add()}>
+                <button
+                  type='button'
+                  class='btn btn-ghost tm-small'
+                  onClick={event => void hold(event.currentTarget, add)}
+                >
                   {t('Add to event')}
                 </button>
               </Show>
               <Show when={canUseDeck()}>
-                <button type='button' class='btn btn-ghost tm-small' onClick={useDeck}>
+                <button
+                  type='button'
+                  class='btn btn-ghost tm-small'
+                  onClick={event => void hold(event.currentTarget, useDeck)}
+                >
                   {t('Use their deck')}
                 </button>
               </Show>
@@ -188,7 +195,7 @@ function DecklistRow(props: RowProps) {
                   label={t('Unlock')}
                   question={t('Let another device send this list?')}
                   confirmLabel={t('Unlock')}
-                  onConfirm={() => void unlock()}
+                  onConfirm={() => unlock()}
                 />
               </Show>
             </Show>

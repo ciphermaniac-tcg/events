@@ -3,6 +3,16 @@ import { t, timeOfDay, tx } from '../../lib/i18n';
 import { EMPTY_LIVE_DATA, LIVE_FAILURE_LABELS, type LiveData, liveDataStale } from '../../lib/tournament/liveData';
 import { dayLabel } from '../../lib/tournament/history';
 import { createNow } from './now';
+import { hold } from './waiting';
+
+/**
+ * How long Retry waits on its read: one whose connection died with the signal
+ * says nothing for far longer, while another press would get an answer.
+ */
+const pause = () =>
+  new Promise(done => {
+    setTimeout(done, 5_000);
+  });
 
 /** When something last happened: a time today, a date before that. */
 export function dayOrTime(at: number): string {
@@ -26,7 +36,11 @@ export function LiveDataStatus(props: { data?: LiveData; onRetry?: () => unknown
         <span>{tx('Last checked {time}', { time: <time>{time()}</time> })}</span>
         <Show when={props.onRetry}>
           {retry => (
-            <button type='button' class='btn btn-secondary' onClick={() => retry()()}>
+            <button
+              type='button'
+              class='btn btn-secondary'
+              onClick={event => void hold(event.currentTarget, () => Promise.race([retry()(), pause()]))}
+            >
               {t('Retry')}
             </button>
           )}

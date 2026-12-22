@@ -14,6 +14,7 @@ import { Clock } from './Clock';
 import { createNow } from './now';
 import { ConfirmAction } from './ConfirmAction';
 import type { ManageState } from './manageState';
+import { hold } from './waiting';
 
 /** A clock change in words, so a slip (50:00 for 05:00) shows before it is sent. */
 function changeWords(seconds: number): string {
@@ -29,8 +30,13 @@ function changeWords(seconds: number): string {
   return seconds > 0 ? t('Adds {time}', { time: parts.join(' ') }) : t('Takes off {time}', { time: parts.join(' ') });
 }
 
-/** Typing the time left: the field, the change it makes in words, Set and Cancel. */
-function ClockSetter(props: { round: Round; onSet: (seconds: number) => void; onClose: () => void }) {
+/** Typing the time left: the field, the change it makes in words, Set and Cancel. It stays until a change set is answered. */
+function ClockSetter(props: {
+  round: Round;
+  busy: boolean;
+  onSet: (seconds: number) => Promise<boolean>;
+  onClose: () => void;
+}) {
   const now = createNow();
   const left = () => clockState({ round: props.round, now: now(), set: true })?.left ?? 0;
   const [typed, setTyped] = createSignal('');
@@ -44,11 +50,11 @@ function ClockSetter(props: { round: Round; onSet: (seconds: number) => void; on
       class='tm-clock-setter'
       onSubmit={event => {
         event.preventDefault();
-        const seconds = change();
-        if (seconds !== null && seconds !== 0) {
-          props.onSet(seconds);
+        const { busy, onSet, onClose } = props;
+        const form = event.currentTarget;
+        if (!busy) {
+          void onSet(change() ?? 0).then(set => set && form.isConnected && onClose());
         }
-        props.onClose();
       }}
       onKeyDown={event => {
         if (event.key === 'Escape') {
@@ -75,7 +81,13 @@ function ClockSetter(props: { round: Round; onSet: (seconds: number) => void; on
         {change() === null ? (typed().trim() ? t('Type minutes, or m:ss.') : '') : changeWords(change()!)}
       </span>
       <span class='tm-clock-setter-acts'>
-        <button type='submit' class='btn btn-secondary tm-small' disabled={change() === null}>
+        <button
+          type='submit'
+          class='btn btn-secondary tm-small'
+          disabled={change() === null}
+          aria-busy={props.busy}
+          aria-disabled={props.busy}
+        >
           {t('Set')}
         </button>
         <button type='button' class='btn btn-ghost tm-small' onClick={() => props.onClose()}>
@@ -85,6 +97,9 @@ function ClockSetter(props: { round: Round; onSet: (seconds: number) => void; on
     </form>
   );
 }
+
+/** Clock changes not answered yet, from any of the page's clocks: the time set is worked out from the one shown. */
+const [changing, setChanging] = createSignal(0);
 
 /**
  * The clock as one control: time left (a press types a new one), then start
@@ -97,14 +112,24 @@ export function ClockControls(props: { state: ManageState; pod: Pod; round: Roun
     const name = named();
     return name ? t('{pod} round clock', { pod: name }) : t('Round clock');
   };
-  const send = (type: 'startClock' | 'stopClock') => void props.state.send({ type, pod: props.pod.category });
-  const adjust = (seconds: number) => void props.state.send({ type: 'adjustClock', pod: props.pod.category, seconds });
+  let acts!: HTMLFieldSetElement;
+  function send(change: { type: 'startClock' | 'stopClock' } | { type: 'adjustClock'; seconds: number }) {
+    const { state, pod } = props;
+    setChanging(count => count + 1);
+    return hold(acts, () => state.send({ ...change, pod: pod.category })).finally(() =>
+      setChanging(count => count - 1)
+    );
+  }
+  const adjust = async (seconds: number) => seconds === 0 || send({ type: 'adjustClock', seconds });
   const running = () => props.round.clockStartedAt != null;
   const [setting, setSetting] = createSignal(false);
   let face: HTMLButtonElement | undefined;
   const close = () => {
     setSetting(false);
-    face?.focus();
+    // The field took its focus with it; anywhere else, the organizer moved on while the change was sent.
+    if (document.activeElement === document.body) {
+      face?.focus();
+    }
   };
   return (
     <>
@@ -120,19 +145,19 @@ export function ClockControls(props: { state: ManageState; pod: Pod; round: Roun
           <Clock round={props.round} set />
         </button>
         {/* One unit, so a narrow screen moves the actions under the time together, never one alone. */}
-        <span class='tm-clock-acts'>
-          <button type='button' onClick={() => send(running() ? 'stopClock' : 'startClock')}>
+        <fieldset ref={acts} class='tm-readonly tm-clock-acts'>
+          <button type='button' onClick={() => void send({ type: running() ? 'stopClock' : 'startClock' })}>
             {running() ? t('Pause') : props.round.startTime ? t('Resume') : t('Start clock')}
           </button>
-          <button type='button' aria-label={t('Add a minute')} onClick={() => adjust(60)}>
+          <button type='button' aria-label={t('Add a minute')} onClick={() => void adjust(60)}>
             +1
           </button>
-          <button type='button' aria-label={t('Take a minute off')} onClick={() => adjust(-60)}>
+          <button type='button' aria-label={t('Take a minute off')} onClick={() => void adjust(-60)}>
             −1
           </button>
-        </span>
+        </fieldset>
         <Show when={setting()}>
-          <ClockSetter round={props.round} onSet={adjust} onClose={close} />
+          <ClockSetter round={props.round} busy={changing() > 0} onSet={adjust} onClose={close} />
         </Show>
       </span>
       <Show when={named()}>
@@ -163,7 +188,7 @@ export function RepairControl(props: { state: ManageState; pod: Pod; label: stri
       }
       confirmLabel={t('Re-pair')}
       disabled={props.state.busy()}
-      onConfirm={() => void props.state.send({ type: 'repairRound', pod: props.pod.category, keepReported: true })}
+      onConfirm={() => props.state.send({ type: 'repairRound', pod: props.pod.category, keepReported: true })}
     />
   );
 }
@@ -178,7 +203,7 @@ export function DeleteRound(props: { state: ManageState; pod: Pod; round: Round 
       confirmLabel={t('Delete')}
       danger
       disabled={props.state.busy()}
-      onConfirm={() => void props.state.send({ type: 'deleteRound', pod: props.pod.category })}
+      onConfirm={() => props.state.send({ type: 'deleteRound', pod: props.pod.category })}
     />
   );
 }

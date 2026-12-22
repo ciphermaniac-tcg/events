@@ -101,7 +101,7 @@ function Earlier(props: { entry: DeckCheckEntry }) {
 }
 
 /** One check: its round, result and checker, its notes, who wrote it down when, and its earlier versions. */
-function CheckLine(props: { check: DeckCheck; onEdit: () => void; onRemove: () => void }) {
+function CheckLine(props: { check: DeckCheck; onEdit: () => void; onRemove: () => unknown }) {
   const [older, setOlder] = createSignal(false);
   const earlier = () => props.check.earlier.length;
   const recorded = () => ({ name: nameOr(props.check.recordedBy), time: timeOfDay(props.check.recordedAt) });
@@ -326,7 +326,7 @@ export function DeckCheckSide(props: SideProps) {
   }
   function remove(id: string) {
     const code = props.checks.code();
-    void write(
+    return write(
       () => removeDeckCheck(code, id),
       now => now.replaces === id
     );

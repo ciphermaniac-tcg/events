@@ -612,7 +612,7 @@ function StaffInvite(props: { state: ManageState; manage: Manage }) {
   const [revealed, setRevealed] = createSignal(false);
   function rotate() {
     const { code } = props.manage;
-    void props.state.run(() => rotateStaffToken(code));
+    return props.state.run(() => rotateStaffToken(code));
   }
   const link = () => `${location.origin}/host/${props.manage.code}?invite=${props.manage.staffToken ?? ''}`;
   return (
@@ -794,7 +794,7 @@ function StaffList(props: { manage: Manage; onRemove: () => void }) {
                 question={t('Remove {name} from staff?', { name: member.name })}
                 confirmLabel={t('Remove')}
                 danger
-                onConfirm={() => void remove(member.id)}
+                onConfirm={() => remove(member.id)}
               />
             </li>
           )}
@@ -865,7 +865,7 @@ function DeleteEvent(props: { manage: Manage }) {
           confirmLabel={t('Delete')}
           danger
           disabled={lists.loading}
-          onConfirm={() => void remove()}
+          onConfirm={() => remove()}
         />
         <ErrorLine message={error()} />
       </SettingRow>

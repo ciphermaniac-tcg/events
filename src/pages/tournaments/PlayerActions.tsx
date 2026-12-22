@@ -96,7 +96,7 @@ export function PlayerActions(props: {
   menuLabel?: string;
 }) {
   const send = (type: 'dropPlayer' | 'disqualifyPlayer' | 'undropPlayer' | 'removePlayer') =>
-    void props.state.send({ type, id: props.player.id });
+    props.state.send({ type, id: props.player.id });
   const pod = () => podOf(props.manage.tournament, props.player.id);
   const dropped = () => props.player.droppedAfter;
   const ended = () => props.manage.settings.finished;

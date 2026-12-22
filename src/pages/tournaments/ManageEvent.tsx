@@ -831,7 +831,7 @@ export function ManageEvent(props: { code: string }) {
           >
             {manage => (
               <>
-                <LiveDataStatus data={state.freshness()} onRetry={() => void state.load()} />
+                <LiveDataStatus data={state.freshness()} onRetry={() => state.load()} />
                 <Console state={state} manage={manage()} />
               </>
             )}

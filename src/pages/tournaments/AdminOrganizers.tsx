@@ -61,7 +61,7 @@ export function Access(props: {
             : t('Reinstate access for {name}?', { name: props.account.name })
         }
         danger={revoking()}
-        onConfirm={() => void change()}
+        onConfirm={() => change()}
       />
       <ErrorLine message={error()} />
     </Show>
@@ -93,7 +93,7 @@ export function RemoveFromStore(props: {
         scope={t('{name} can no longer run {store} events. Their account stays.', names())}
         confirmLabel={t('Remove')}
         danger
-        onConfirm={() => void remove()}
+        onConfirm={() => remove()}
       />
       <ErrorLine message={error()} />
     </>
