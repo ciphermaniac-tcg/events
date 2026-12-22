@@ -1,16 +1,14 @@
 /**
  * What only the organizer's pages say about an event: what ending it now
- * would leave unplayed, the words staff confirm and change results in, what
- * the players reported for an open match, and what split the top cut. Kept
- * apart from present.ts so the pages every visitor loads leave it out.
+ * would leave unplayed, the words staff confirm and change results in, and
+ * what the players reported for an open match. Kept apart from present.ts so
+ * the pages every visitor loads leave it out.
  */
 
 import { isDisputed, oneDevice, type PlayerReport } from '../../../shared/tournament/reports';
-import { percentLabel, type Standing } from '../../../shared/tournament/standings';
 import { livePods } from '../../../shared/tournament/rounds';
 import type { Match, Outcome, Pod, Round, Tournament } from '../../../shared/tournament/types';
 import type { PendingResult, TournamentMode, TournamentSettings } from '../../../shared/tournament/view';
-import { ordinal } from '../format';
 import { msg, t } from '../i18n';
 import { divisionLookup } from '../../../shared/tournament/divisions';
 import { eventTypeOf } from '../../../shared/tournament/structure';
@@ -260,23 +258,4 @@ export function staffReport(
         tags,
         detail: t('Reported: {result}', { result: outcomeLabel(first.outcome, match, names) })
       };
-}
-
-/** What put the last player in above the first one out: points, then OWP, then OOWP. */
-export function cutSplit(rows: readonly Standing[], cut: number): string | null {
-  const inside = rows[cut - 1];
-  const outside = rows[cut];
-  if (!inside || !outside) {
-    return null;
-  }
-  const places = { inside: ordinal(cut), outside: ordinal(cut + 1) };
-  if (inside.points !== outside.points) {
-    return t('{inside} and {outside} split on points: {a} / {b}', { ...places, a: inside.points, b: outside.points });
-  }
-  if (inside.owp !== outside.owp) {
-    const rates = { a: percentLabel(inside.owp), b: percentLabel(outside.owp) };
-    return t('{inside} and {outside} split on OWP: {a} / {b}', { ...places, ...rates });
-  }
-  const rates = { a: percentLabel(inside.oowp), b: percentLabel(outside.oowp) };
-  return t('{inside} and {outside} split on OOWP: {a} / {b}', { ...places, ...rates });
 }

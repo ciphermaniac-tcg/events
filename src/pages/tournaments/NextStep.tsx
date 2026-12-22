@@ -16,7 +16,8 @@ import { eventTypeOf, TOP_CUT_SIZES } from '../../../shared/tournament/structure
 import { type Division, DIVISION_LABELS, type Pod } from '../../../shared/tournament/types';
 import { type Manage, saveSettings } from '../../lib/tournament/api';
 import { type DivisionCut, namesById, podLabel } from '../../lib/tournament/present';
-import { cutSplit, endGaps } from '../../lib/tournament/staff';
+import { endGaps } from '../../lib/tournament/staff';
+import { cutSplit } from './cutSplit';
 import { ordinal } from '../../lib/format';
 import { Segmented } from '@ciphermaniac/design/components/Segmented';
 import { Icon } from '@ciphermaniac/design/components/Icon';

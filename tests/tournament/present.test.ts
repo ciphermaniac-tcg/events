@@ -60,7 +60,6 @@ import {
 } from '../../src/lib/tournament/present.ts';
 import {
   changeQuestion,
-  cutSplit,
   endGaps,
   nextStep,
   outcomeLabel,
@@ -68,6 +67,7 @@ import {
   recordsBefore,
   staffReport
 } from '../../src/lib/tournament/staff.ts';
+import { cutSplit } from '../../src/pages/tournaments/cutSplit.ts';
 import { commandRunner, freshContext, pendingResults } from '../__utils__/commands.ts';
 
 const CHALLENGE = parseTdf(readFileSync(new URL('../fixtures/tdf/challenge-midevent.tdf', import.meta.url), 'utf8'));

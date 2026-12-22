@@ -15,7 +15,7 @@ import { createMemo, Index, type JSX, Show } from 'solid-js';
 import { percentLabel, recordLabel, type Standing } from '../../../shared/tournament/standings';
 import type { Division, Pod, Tournament } from '../../../shared/tournament/types';
 import { divisionHeading, podLabel, podStandings } from '../../lib/tournament/present';
-import { cutSplit } from '../../lib/tournament/staff';
+import { cutSplit } from './cutSplit';
 import { DeckIcons } from './DeckIcons';
 import { Tiebreaker } from './Tiebreaker';
 import { Icon } from '@ciphermaniac/design/components/Icon';
