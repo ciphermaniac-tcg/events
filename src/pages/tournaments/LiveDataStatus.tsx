@@ -7,7 +7,7 @@ import { createNow } from './now';
  * Quiet context alongside the last readable event; never replaces its
  * pairings. Without `onRetry`, for a screen the room reads, it offers no Retry.
  */
-export function LiveDataStatus(props: { data?: LiveData; onRetry?: () => void }) {
+export function LiveDataStatus(props: { data?: LiveData; onRetry?: () => unknown }) {
   const now = createNow();
   const data = () => props.data ?? EMPTY_LIVE_DATA;
   const label = () => (data().failure ? t(LIVE_FAILURE_LABELS[data().failure!]) : t('Updates delayed'));

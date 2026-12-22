@@ -41,32 +41,12 @@ import { asksWhoYouAre } from '../../../shared/tournament/eventTime';
 import { Segmented } from '@ciphermaniac/design/components/Segmented';
 import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
 import { TabPanel, Tabs } from '@ciphermaniac/design/components/Tabs';
-import {
-  ApiError,
-  type Decklist,
-  fetchListReaders,
-  fetchPublished,
-  fetchView,
-  identifyPlayer,
-  leaveEvent,
-  type Session
-} from '../../lib/tournament/api';
+import { type Decklist, fetchListReaders, identifyPlayer, leaveEvent, type Session } from '../../lib/tournament/api';
 import { ordinal } from '../../lib/format';
 import { latestValue } from '../../lib/resource';
-import { onChange } from '../../lib/tournament/changes';
-import { shared } from '../../lib/tournament/share';
 import { holdsDecklist } from '../../lib/tournament/sessionMemory';
 import { readFollowing, toggleFollowing } from '../../lib/tournament/spectate';
-import {
-  askOnReturn,
-  createViewPoll,
-  firstView,
-  lookOnReturn,
-  POLL_MS,
-  schedulePolls,
-  SCREEN_POLL_MS,
-  seesMoreThanPublished
-} from '../../lib/tournament/viewPoll';
+import { POLL_MS, SCREEN_POLL_MS } from '../../lib/tournament/viewPoll';
 import { dayLabel, playerResult } from '../../lib/tournament/history';
 import {
   eventStatus,
@@ -96,12 +76,12 @@ import '../../styles/pages/tournament-public.css';
 import { pageTitle } from '../../lib/title';
 import { RoundStepper } from './RoundStepper';
 import { ErrorState } from '@ciphermaniac/design/components/ErrorState';
-import { EMPTY_LIVE_DATA, type LiveData, liveFailure, staleSince } from '../../lib/tournament/liveData';
+import { staleSince } from '../../lib/tournament/liveData';
 import { LiveDataStatus } from './LiveDataStatus';
 import { MAIN_SITE } from '../../lib/constants';
 import { msg, t, timeOfDay, tn, tx } from '../../lib/i18n';
-import { keepEventCopy, readEventCopy } from '../../lib/tournament/eventCopies';
 import { DAY_MS } from '../../../shared/tournament/limits';
+import { createView, missing } from './eventView';
 
 const BigScreen = lazyOnAir(() => import('./BigScreen').then(m => ({ default: m.BigScreen })));
 const StreamOverlay = lazyOnAir(() => import('./StreamOverlay').then(m => ({ default: m.StreamOverlay })));
@@ -109,205 +89,6 @@ const DeckStats = lazyPanel(() => import('./DeckStats').then(m => ({ default: m.
 const DecklistForm = lazyPanel(() => import('./DecklistForm').then(m => ({ default: m.DecklistForm })));
 
 type Tab = 'pairings' | 'standings' | 'decks' | 'decklist';
-
-/** No event has this code: asking again will not find one. */
-const missing = (error: unknown) => error instanceof ApiError && error.status === 404;
-
-const sameViewer = (a: TournamentView['viewer'], b: TournamentView['viewer']) =>
-  a.role === b.role && a.me === b.me && a.via === b.via && a.signedIn === b.signedIn;
-
-/**
- * Whether the room waits on pairings: the event is under way and no table is
- * still playing. TOM saves the last results only as it pairs the next round,
- * so its events wait for as long as they run, Round 1 included.
- */
-const awaitingPairings = (shown: TournamentView) =>
-  !shown.settings.finished &&
-  (shown.mode === 'tom' ||
-    (hasStarted(shown.tournament) &&
-      !livePods(shown.tournament).some(pod => podProgress(pod, shown.pending).open > 0)));
-
-/**
- * The event, polled while the tab is visible (see lib/tournament/viewPoll.ts),
- * every `every` ms; a poll that finds nothing new costs one tiny request. It
- * also looks the moment the tab is shown again, and when the console in
- * another tab of this browser changes the event. `decks` is whether the page
- * shows decks, the only thing staff see that the published file does not.
- */
-function createView(code: () => string, signedIn: () => boolean, options: { every: number; decks: boolean }) {
-  // Moved on by every read of who the viewer is, and by their own undo (see fromApi).
-  let generation = 0;
-  const [freshness, setFreshness] = createSignal<LiveData>(EMPTY_LIVE_DATA);
-  const checked = () => setFreshness({ checkedAt: Date.now(), failure: null });
-  const failed = (error: unknown) => setFreshness(data => ({ ...data, failure: liveFailure(error) }));
-  let retry = () => void reload();
-  /**
-   * The API's copy, or null when nothing is newer than `since`. What it says
-   * of the viewer counts only if nothing since it was asked knows better: a
-   * later read of who they are, or their own undo. Its event counts either way.
-   */
-  async function fromApi(c: string, since?: number): Promise<TournamentView | null> {
-    const asked = generation;
-    const next = await fetchView(c, since);
-    const shown = latestValue(view);
-    return next && shown && asked !== generation ? { ...next, viewer: shown.viewer } : next;
-  }
-  /** Asks the API who the viewer is: the answer outdates every read asked before it. */
-  function askWho(c: string): Promise<TournamentView> {
-    generation += 1;
-    return fromApi(c).then(v => v as TournamentView);
-  }
-  const [view, { mutate, refetch }] = createResource(code, c =>
-    firstView({ published: () => fetchPublished(c), api: () => fromApi(c).then(v => v as TournamentView) })
-      .then(next => {
-        checked();
-        return next;
-      })
-      .catch((error: unknown) => {
-        // With no signal (or no answer the page can use), the copy this device last saw, shown as behind
-        // (its clocks stop) until a look finds the event.
-        const kept = missing(error) ? null : readEventCopy(c, Date.now());
-        if (kept) {
-          setFreshness({ checkedAt: kept.savedAt, failure: liveFailure(error), kept: true });
-          return kept.view;
-        }
-        failed(error);
-        throw error;
-      })
-  );
-  // Each copy taken is kept for the next load without a signal; an older one never goes back over a newer.
-  // Written once a version, not on every look that finds nothing new.
-  let keptVersion = '';
-  createEffect(() => {
-    const shown = latestValue(view);
-    const version = shown ? `${shown.code}:${shown.version}:${shown.viewer.role}` : '';
-    if (shown && freshness().failure === null && version !== keptVersion) {
-      keptVersion = version;
-      keepEventCopy(shown, Date.now());
-    }
-  });
-  /**
-   * Takes a copy no older than the one shown, of the same event: answers can
-   * land out of order. An older one still says who the viewer is, which the
-   * copy shown may not know yet.
-   */
-  function accept(next: TournamentView) {
-    const current = latestValue(view);
-    if (!current || (current.code === next.code && next.version >= current.version)) {
-      mutate(shared(current, next));
-    } else if (current.code === next.code && !sameViewer(current.viewer, next.viewer)) {
-      mutate({ ...current, viewer: next.viewer });
-    }
-  }
-  // The published file knows nobody. A signed-in viewer's copy comes from the API: staff see
-  // decks before the public does, and an account's Player ID marks its player.
-  let asked = '';
-  createEffect(() => {
-    const shown = latestValue(view);
-    // Asked once an event: an answer that still knows nobody is not asked for again.
-    if (signedIn() && shown && !shown.viewer.signedIn && asked !== shown.code) {
-      asked = shown.code;
-      void askWho(shown.code)
-        .then(accept)
-        .catch(() => undefined);
-    }
-  });
-  /** Loads the event again after its first load failed; whether it is there now. */
-  async function reload(): Promise<boolean> {
-    if (!view.error) {
-      return true;
-    }
-    if (missing(view.error)) {
-      return false;
-    }
-    try {
-      return (await refetch()) != null;
-    } catch {
-      return false;
-    }
-  }
-  /**
-   * Asks the API who the viewer is: polls only ask when the event changes, and
-   * who the viewer is can change without it (their own action, another of
-   * their devices, staff).
-   */
-  const whoAmI = () =>
-    void askWho(code())
-      .then(accept)
-      .catch(() => undefined);
-  onMount(() => {
-    let announced = 0;
-    const ownCopy = (shown: TournamentView) => options.decks && seesMoreThanPublished(shown);
-    const poll = createViewPoll({
-      current: () => latestValue(view),
-      ownCopy,
-      announced: () => announced,
-      reload,
-      published: () => fetchPublished(code()),
-      api: since => fromApi(code(), since),
-      apply: accept,
-      now: Date.now,
-      checked,
-      failed
-    });
-    // While the room waits on the next round's pairings, look as often as the big screen does. Only at the
-    // published file, which costs the functions nothing: a copy of the viewer's own keeps its pace.
-    const quick = (shown = latestValue(view)) => shown != null && awaitingPairings(shown) && !ownCopy(shown);
-    const polls = schedulePolls(
-      poll,
-      () => document.hidden,
-      () => (quick() ? SCREEN_POLL_MS : options.every)
-    );
-    retry = () => {
-      poll.retry();
-      polls.soon();
-    };
-    const forget = lookOnReturn(polls);
-    // Back in view, a signed-in viewer catches up on a Claim made or released elsewhere.
-    const forgetViewer = askOnReturn(() => {
-      if (signedIn()) {
-        whoAmI();
-      }
-    }, Date.now);
-    // Back in view, the page waits for the look it starts before calling itself behind.
-    const shown = () => {
-      if (!document.hidden) {
-        setFreshness(data => ({ ...data, shownAt: Date.now() }));
-      }
-    };
-    document.addEventListener('visibilitychange', shown);
-    const unsubscribe = onChange(code(), version => {
-      if (version > (latestValue(view)?.version ?? 0)) {
-        announced = Math.max(announced, version);
-        polls.soon();
-      }
-    });
-    onCleanup(() => {
-      polls.stop();
-      unsubscribe();
-      forget();
-      forgetViewer();
-      document.removeEventListener('visibilitychange', shown);
-    });
-  });
-  /** Takes a fresher copy handed over by an action, such as a player's report. */
-  function take(published: PublishedView) {
-    const current = latestValue(view);
-    if (current) {
-      accept({ ...published, viewer: current.viewer });
-    }
-  }
-  /** The account is no longer a player here, as its own undo just made it: no need to ask the API. */
-  function unlinked() {
-    generation += 1;
-    const current = latestValue(view);
-    if (current) {
-      const { role, signedIn } = current.viewer;
-      mutate({ ...current, viewer: { role, me: null, via: null, signedIn } });
-    }
-  }
-  return { view, take, whoAmI, unlinked, freshness, retry: () => retry() };
-}
 
 const meKey = (code: string) => `cm-tournament-me:${code}`;
 
@@ -1146,7 +927,7 @@ export function PublicEvent(props: { code: string; session: Session | undefined 
               title={t('Couldn’t load this event')}
               line={t('Something went wrong on our side or with your connection. Try again in a moment.')}
             >
-              <button type='button' class='btn btn-primary' onClick={() => retry()}>
+              <button type='button' class='btn btn-primary' onClick={() => void retry()}>
                 {t('Try again')}
               </button>
               <A href='/' class='btn btn-secondary'>

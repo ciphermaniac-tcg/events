@@ -151,8 +151,16 @@ test('a change the console announced asks the API once, until the file catches u
 });
 
 test('a failed API look reports failure, and failures wait longer up to five minutes', async () => {
-  const s = source({ shown: viewAt(3, 'owner'), api: () => Promise.reject(new Error('offline')) });
+  const s = source({ shown: viewAt(3, 'owner'), api: () => Promise.reject(new ApiError('Down', 503)) });
   assert.equal(await s.poll(), false);
+  const offline = source({ shown: viewAt(3, 'owner'), api: () => Promise.reject(new TypeError('Failed to fetch')) });
+  assert.equal(await offline.poll(), true, 'with no signal the server is not the one to spare, so the pace is kept');
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  try {
+    assert.equal(await offline.poll(), false, 'a phone that knows it is offline spares its battery');
+  } finally {
+    Reflect.deleteProperty(navigator, 'onLine');
+  }
   assert.deepEqual(
     [0, 1, 2, 10].map(n => pollDelay(n)),
     [POLL_MS, 2 * POLL_MS, 4 * POLL_MS, 5 * 60_000]
@@ -324,7 +332,7 @@ test('a page back in view or back online looks at once, until it closes', () => 
   Object.assign(globals, { document: page, window: target });
   try {
     let looks = 0;
-    const forget = lookOnReturn({ soon: () => void (looks += 1), stop: () => undefined });
+    const forget = lookOnReturn({ now: async () => void (looks += 1) });
     heard.get('visibilitychange')?.();
     assert.equal(looks, 0, 'going out of view is not a reason to look');
     page.hidden = false;
@@ -426,6 +434,23 @@ test('a failed fallback stays failed while throttled; explicit retry checks imme
   assert.equal(s.calls.api, 2);
 });
 
+test('an ask the API never answered does not hold back the next, which may find the signal back', async () => {
+  let dark = true;
+  const s = source({
+    shown: viewAt(3),
+    api: async () => {
+      if (dark) {
+        throw new ApiError('no answer', 0);
+      }
+      return viewAt(4);
+    }
+  });
+  assert.equal(await s.poll(), true, 'and the next look keeps its pace');
+  dark = false;
+  await s.poll();
+  assert.equal(s.shown()?.version, 4);
+});
+
 test('a published copy behind what another tab announced is no good check while the API fails', async () => {
   let checks = 0;
   const failures: unknown[] = [];
@@ -446,8 +471,8 @@ test('a published copy behind what another tab announced is no good check while 
     },
     failed: error => failures.push(error)
   });
-  assert.equal(await s.poll(), false);
-  assert.equal(await s.poll(), false);
+  await s.poll();
+  await s.poll();
   assert.deepEqual([checks, failures.length], [0, 2], 'each read of the stale file leaves the failure standing');
   down = false;
   assert.equal(await s.poll(), true);
@@ -487,6 +512,40 @@ test('the console looks every four seconds on Pairings while tables are open, li
   }
 });
 
+test('a viewer learned while the file was read is not undone by it', async () => {
+  let shown = viewAt(3);
+  const s = source({
+    current: () => shown,
+    ownCopy: () => false,
+    published: async () => {
+      shown = viewAt(3, 'staff');
+      return { version: 4 } as PublishedView;
+    },
+    apply: view => {
+      shown = view;
+    }
+  });
+  await s.poll();
+  assert.deepEqual([shown.version, shown.viewer.role], [4, 'staff']);
+});
+
+test('a file older than the page is no good check until the API, asked once, says the page is current', async () => {
+  let checks = 0;
+  const s = source({
+    shown: viewAt(12),
+    published: async () => ({ version: 11 }) as PublishedView,
+    checked: () => {
+      checks += 1;
+    }
+  });
+  await s.poll();
+  assert.deepEqual([checks, s.calls.api], [0, 0], 'the edge is usually seconds behind');
+  await s.poll();
+  assert.deepEqual([checks, s.calls.api], [1, 1], 'still behind, so the API settles it');
+  await s.poll();
+  assert.deepEqual([checks, s.calls.api, s.shown()?.version], [2, 1, 12], 'and is not asked again for the same file');
+});
+
 const never = () =>
   new Promise<never>(() => {
     // Never answers.
@@ -522,6 +581,62 @@ test('a slow file is not given up: the API is asked beside it, and the first to 
     assert.equal((await api).version, 7);
     const down = new ApiError('Down', 503);
     await assert.rejects(firstView({ published: async () => null, api: () => Promise.reject(down) }), down);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a page back from away asks the API beside a file that stays silent, and a page that is only slow does not', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let land: (view: PublishedView) => void = () => undefined;
+    const s = source({
+      shown: viewAt(3),
+      published: () =>
+        new Promise(resolve => {
+          land = resolve;
+        }),
+      api: async () => viewAt(4)
+    });
+    const slow = s.poll();
+    mock.timers.tick(14_000);
+    await settle();
+    assert.equal(s.calls.api, 0, 'a slow room does not turn to the API');
+    land({ version: 3 } as PublishedView);
+    await slow;
+    s.poll.wary();
+    const back = s.poll();
+    mock.timers.tick(3_000);
+    await back;
+    assert.deepEqual([s.calls.api, s.shown()?.version], [1, 4]);
+    land({ version: 5 } as PublishedView);
+    await settle();
+    assert.equal(s.shown()?.version, 5, 'the file still counts when it lands');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a page back in view looks at once, though a look from before is still waiting', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let looks = 0;
+    const polls = schedulePolls(
+      () => {
+        looks += 1;
+        return looks === 1 ? never() : Promise.resolve(true);
+      },
+      () => false
+    );
+    mock.timers.tick(POLL_MS);
+    void polls.now();
+    mock.timers.tick(0);
+    await settle();
+    assert.equal(looks, 2);
+    mock.timers.tick(POLL_MS);
+    await settle();
+    assert.equal(looks, 3, 'and the schedule carries on from it');
+    polls.stop();
   } finally {
     mock.timers.reset();
   }

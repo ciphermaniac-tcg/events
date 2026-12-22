@@ -428,7 +428,7 @@ function Controls(props: {
   bracket: boolean;
   onFocus: () => void;
   /** While the screen has stopped hearing from the event: for the laptop, never for the room. */
-  onRetry?: () => void;
+  onRetry?: () => unknown;
 }) {
   return (
     <div class='tm-screen-controls' classList={{ 'is-shown': props.shown }} onFocusIn={() => props.onFocus()}>
@@ -520,7 +520,7 @@ function PhaseBody(props: {
   return <div class={`tm-screen-main is-${props.phase}`}>{views[props.phase]()}</div>;
 }
 
-export function BigScreen(props: { view: TournamentView; liveData?: LiveData; onRetry?: () => void }) {
+export function BigScreen(props: { view: TournamentView; liveData?: LiveData; onRetry?: () => unknown }) {
   const prefs = createScreenPrefs();
   const [size, setSize] = createSignal({ width: window.innerWidth, height: window.innerHeight });
   const display = () => props.view.settings.display?.options ?? DEFAULT_DISPLAY;

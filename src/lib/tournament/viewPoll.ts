@@ -19,6 +19,7 @@ import {
   type TournamentView,
   type Viewer
 } from '../../../shared/tournament/view';
+import { liveFailure } from './liveData';
 
 export const POLL_MS = 10_000;
 /** The big screen's poll: it is what the room reads, and one per venue. The console's Pairings matches it. */
@@ -43,8 +44,22 @@ export function pollDelay(failures: number, every = POLL_MS): number {
   return Math.min(MAX_WAIT_MS, every * 2 ** failures);
 }
 
+/** Whether `error` is an ask that never got an answer, which cost the server nothing. */
+export const unanswered = (error: unknown): boolean => liveFailure(error) === 'network';
+
+/**
+ * Whether the next look keeps its pace after `error`. One the server answered
+ * waits longer each time; one it never did does not, so the page finds the
+ * event soon after the signal is back. A phone that knows it is offline waits
+ * too, to spare its battery: it looks the moment it is online (lookOnReturn).
+ */
+export const keepsPace = (error: unknown): boolean => unanswered(error) && navigator.onLine !== false;
+
 /** How long a page's first read of the published file goes unanswered before the API is asked as well. */
 const HEDGE_MS = 5_000;
+
+/** How long a look on a connection that may be dead waits on the file before the API is asked as well. */
+const WARY_MS = 3_000;
 
 const after = (ms: number) =>
   new Promise<null>(resolve => {
@@ -96,11 +111,25 @@ export interface ViewSource {
   failed?: (error: unknown) => void;
 }
 
-/** One look at the event: true when it went through, false when it failed and the next should wait. */
-export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & { retry: () => void } {
-  let askedApiAt = Number.NEGATIVE_INFINITY;
+/** One look at the event: false when it failed and the next should wait longer. */
+export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & { retry: () => void; wary: () => void } {
+  /** When the API last answered: an ask that never arrived cost it nothing, so it holds back no other. */
+  let answeredAt = Number.NEGATIVE_INFINITY;
   /** The version of the last copy the API gave; a copy from anywhere else lacks what only the API has. */
   let fromApi = -1;
+  /** The version the file last had, and whether it was then older than the page. */
+  let file = -1;
+  let behind = false;
+  /** The file and page versions as the API last answered: with nothing newer to give, that file may stay behind. */
+  let settled = '';
+  /**
+   * The last look failed, or the page was away: a connection that died with
+   * the signal stays silent for ten seconds or more after it returns, while
+   * the API's, being another, can answer. A link that is only slow never
+   * gets here, so a slow room does not turn to the API.
+   */
+  let wary = false;
+  const standing = () => `${file} ${source.current()?.version}`;
 
   /**
    * Asks the API: each time when `due`, otherwise no more than every half
@@ -108,21 +137,33 @@ export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & {
    * came from the API.
    */
   async function askApi(current: TournamentView, due: boolean, own = false): Promise<boolean> {
-    if (!due && source.now() - askedApiAt < FALLBACK_MS) {
+    if (!due && source.now() - answeredAt < FALLBACK_MS) {
       return true;
     }
-    askedApiAt = source.now();
     try {
       const next = await source.api(own && current.version !== fromApi ? 0 : current.version);
+      answeredAt = source.now();
       if (next) {
         fromApi = next.version;
         source.apply(next);
       }
+      settled = standing();
       source.checked?.();
       return true;
     } catch (error) {
       source.failed?.(error);
-      return false;
+      if (!unanswered(error)) {
+        answeredAt = source.now();
+      }
+      return keepsPace(error);
+    }
+  }
+
+  /** Takes the file's copy if it is newer, with the viewer as known now: that may have been learned as it was read. */
+  function take(published: PublishedView) {
+    const held = source.current();
+    if (held && published.version > held.version) {
+      source.apply({ ...published, viewer: held.viewer });
     }
   }
 
@@ -134,24 +175,37 @@ export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & {
     if (source.ownCopy(current)) {
       return askApi(current, true, true);
     }
-    const published = await source.published().catch(() => null);
+    const read = source.published().catch(() => null);
+    const published = await (wary ? Promise.race([read, after(WARY_MS)]) : read);
+    wary = !published;
     if (!published) {
+      void read.then(late => late && take(late));
       return askApi(current, false);
     }
-    if (published.version > current.version) {
-      source.apply({ ...published, viewer: current.viewer });
-    }
+    file = published.version;
+    take(published);
     // The console's word arrives before its publish does; the API has the change already. Until
     // the page holds what was announced, only the API's answer counts as a good check.
-    if (Math.max(published.version, current.version) < source.announced()) {
+    if (Math.max(file, current.version) < source.announced()) {
       return askApi(current, true);
+    }
+    // A file older than the page says nothing of it. The edge is usually seconds behind, so the next look
+    // settles it; one still behind may stay so, since not every staff change is published, so the API is asked, once.
+    const again = behind;
+    behind = file < current.version && settled !== standing();
+    if (behind) {
+      return again ? askApi(current, true) : true;
     }
     source.checked?.();
     return true;
   };
   return Object.assign(look, {
     retry: () => {
-      askedApiAt = Number.NEGATIVE_INFINITY;
+      wary = true;
+      answeredAt = Number.NEGATIVE_INFINITY;
+    },
+    wary: () => {
+      wary = true;
     }
   });
 }
@@ -162,6 +216,8 @@ export interface Polls {
    * one follows it at once, since the look under way may have read too early.
    */
   soon: () => void;
+  /** Looks again now, beside any look under way, whose connection may have died while the page was away; done with it. */
+  now: () => Promise<void>;
   stop: () => void;
 }
 
@@ -179,6 +235,7 @@ export function schedulePolls(
   const interval = () => (typeof every === 'function' ? every() : every);
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let turn = 0;
   let running = false;
   let again = false;
   let stopped = false;
@@ -189,9 +246,15 @@ export function schedulePolls(
   }
 
   async function look() {
+    turn += 1;
+    const mine = turn;
     running = true;
     if (!hidden()) {
-      failures = (await poll().catch(() => false)) ? 0 : failures + 1;
+      const ok = await poll().catch(() => false);
+      if (mine !== turn) {
+        return;
+      }
+      failures = ok ? 0 : failures + 1;
     }
     running = false;
     if (!stopped) {
@@ -210,6 +273,13 @@ export function schedulePolls(
         wait(0);
       }
     },
+    now: async () => {
+      failures = 0;
+      clearTimeout(timer);
+      if (!stopped) {
+        await look();
+      }
+    },
     stop: () => {
       stopped = true;
       clearTimeout(timer);
@@ -218,11 +288,11 @@ export function schedulePolls(
 }
 
 /** Looks again the moment the page is back in view or back online, without waiting out the schedule; returns the undo. */
-export function lookOnReturn(polls: Polls): () => void {
-  const soon = () => polls.soon();
+export function lookOnReturn(polls: Pick<Polls, 'now'>): () => void {
+  const soon = () => void polls.now();
   const shown = () => {
     if (!document.hidden) {
-      polls.soon();
+      void polls.now();
     }
   };
   window.addEventListener('online', soon);

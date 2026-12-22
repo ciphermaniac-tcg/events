@@ -32,7 +32,8 @@ const config: KnipConfig = {
     'tests/tournament/account-memory.browser.ts',
     'tests/tournament/kept-session.browser.ts',
     'tests/tournament/deck-presets.browser.ts',
-    'tests/tournament/my-list.browser.ts'
+    'tests/tournament/my-list.browser.ts',
+    'tests/tournament/event-view.browser.ts'
   ],
 
   project: [
