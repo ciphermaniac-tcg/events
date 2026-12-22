@@ -23,7 +23,12 @@ export type Command =
   | { type: 'disqualifyPlayer'; id: string }
   | { type: 'undropPlayer'; id: string }
   | { type: 'setFixedTable'; id: string; table: number | null }
-  | { type: 'pairRound'; pod: PodCategory }
+  | {
+      type: 'pairRound';
+      pod: PodCategory;
+      /** The round it was asked from, 0 before the first, so a repeat never pairs the one after. Older consoles send none. */
+      after?: number;
+    }
   | { type: 'repairRound'; pod: PodCategory; keepReported: boolean }
   | { type: 'deleteRound'; pod: PodCategory }
   | { type: 'startClock'; pod: PodCategory }

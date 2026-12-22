@@ -74,7 +74,7 @@ const SHAPES: { [T in Command['type']]: (body: Obj) => boolean } = {
   disqualifyPlayer: body => isStr(body.id, 20),
   undropPlayer: body => isStr(body.id, 20),
   setFixedTable: body => isStr(body.id, 20) && (body.table === null || isInt(body.table)),
-  pairRound: body => isPod(body.pod),
+  pairRound: body => isPod(body.pod) && (body.after === undefined || (isInt(body.after) && body.after >= 0)),
   concludePrerelease: body => isPod(body.pod),
   repairRound: body => isPod(body.pod) && typeof body.keepReported === 'boolean',
   deleteRound: body => isPod(body.pod),

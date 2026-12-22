@@ -14,8 +14,9 @@ import { reportsFor } from '../../../shared/tournament/reports.js';
 import { lockedRound } from '../../../shared/tournament/corrections.js';
 import { checkInError } from '../../../shared/tournament/checkins.js';
 import { countsComplete, findMatch, hasStarted, latestRound, podOf } from '../../../shared/tournament/rounds.js';
+import { pairedSince } from '../../../shared/tournament/pairedSince.js';
 import { withSiteClocks } from '../../../shared/tournament/tomClock.js';
-import type { PodCategory, Tournament } from '../../../shared/tournament/types.js';
+import type { Tournament } from '../../../shared/tournament/types.js';
 import { applyPending, isSanctioned } from '../../../shared/tournament/view.js';
 import { commandContext } from './commandContext.js';
 import { type Changes, type TournamentRow } from './store.js';
@@ -57,7 +58,26 @@ function isStale(row: TournamentRow, command: Extract<Command, { type: 'reportRe
   return standing !== undefined && standing !== command.expected;
 }
 
-/** The changes `command` makes, or why it cannot run. */
+/**
+ * Whether the event already stands as the command asks: a result another send
+ * entered, or a round paired since it was asked for. A command whose answer
+ * was lost is then answered with the event, and changes nothing a second time.
+ */
+function alreadyDone(row: TournamentRow, command: Command): boolean {
+  if (command.type === 'reportResult') {
+    return (
+      command.expected !== undefined &&
+      command.expected !== command.outcome &&
+      findMatch(row.tournament, command)?.match.outcome === command.outcome
+    );
+  }
+  return (
+    command.type === 'pairRound' &&
+    command.after !== undefined &&
+    pairedSince(row.tournament, command.pod, command.after)
+  );
+}
+
 /** Why the event does not take the command at all, or null: it has ended, TOM runs it, the round is locked, or a result is stale. */
 function commandRefusal(row: TournamentRow, command: Command): string | null {
   if (row.settings.finished && !takesOnceEnded(command)) {
@@ -70,7 +90,7 @@ function commandRefusal(row: TournamentRow, command: Command): string | null {
     return STALE_RESULT;
   }
   if (command.type === 'pairRound') {
-    return pairingRefusal(row, command.pod);
+    return pairingRefusal(row, command);
   }
   // On the site, a round whose records locked stays locked, even if deleting the rounds after it made it the
   // latest again (TOM keeps its own events' records).
@@ -82,11 +102,14 @@ function commandRefusal(row: TournamentRow, command: Command): string | null {
  * shared/tournament/checkins.ts); a later round waits on the one before, so
  * two staff pressing Pair at once cannot pair over a round still playing.
  */
-function pairingRefusal(row: TournamentRow, pod: PodCategory): string | null {
+function pairingRefusal(row: TournamentRow, command: Extract<Command, { type: 'pairRound' }>): string | null {
+  const round = latestRound(row.tournament.pods.find(p => p.category === command.pod));
+  if ((round?.number ?? 0) < (command.after ?? 0)) {
+    return msg('The event changed since you looked. Look again and try once more.');
+  }
   if (!hasStarted(row.tournament)) {
     return checkInError(row, row.tournament.players, row.checkins);
   }
-  const round = latestRound(row.tournament.pods.find(p => p.category === pod));
   return round && !countsComplete(round) ? msg('This round still has results to enter.') : null;
 }
 
@@ -123,7 +146,11 @@ function conceded(row: TournamentRow, command: Command, after: Tournament, ctx: 
   return win.ok ? win.tournament : after;
 }
 
+/** The changes `command` makes, none when it is already done, or why it cannot run. */
 export function commandChanges(row: TournamentRow, command: Command, localTime: unknown): Changes | string {
+  if (row.mode === 'swiss' && alreadyDone(row, command)) {
+    return {};
+  }
   const refusal = commandRefusal(row, command);
   if (refusal) {
     return refusal;
