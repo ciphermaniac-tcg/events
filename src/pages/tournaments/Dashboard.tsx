@@ -2,7 +2,7 @@
  * / signed in: the account's dashboard, one tab per part it plays.
  * Playing is every account's (its History, see PlayingTab); Organizing
  * belongs to an account that may start events or already runs or staffs one
- * (the organizer's lists, see HostIndex). An Admin gets a link to /admin
+ * (the organizer's lists, see Organizer). An Admin gets a link to /admin
  * after the tabs. With one tab and no Admin link there is no switch, only its
  * name.
  *

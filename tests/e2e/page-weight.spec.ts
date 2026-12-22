@@ -152,7 +152,30 @@ test('the signed-out home page leaves the TOM file reader out', async ({ page })
   const loaded = scripts(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
   expect((await loaded()).some(text => text.includes(TDF_READER))).toBe(false);
+});
+
+test('the signed-out home page never asks for the dashboard’s code', async ({ page }) => {
+  await page.route('**/api/**', route => route.fulfill({ json: { user: null, providers: ['google'] } }));
+  const asked = requests(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Run an event', level: 1 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const files = ['Dashboard', 'Organizer'].map(file => chunkOf(`src/pages/tournaments/${file}.tsx`));
+  expect(asked.filter(url => files.some(file => url.endsWith(file)))).toEqual([]);
+});
+
+test('a tab that was signed in asks for the dashboard while the session is on its way', async ({ page }) => {
+  await mockOrganizer(page);
+  await page.goto('/');
+  await expect(page.locator('input[type="file"]')).toBeAttached();
+  await page.route('**/api/me', () => undefined);
+  const asked = requests(page);
+  await page.reload({ waitUntil: 'commit' });
+  for (const file of ['Dashboard', 'Organizer']) {
+    await expect.poll(() => asked.some(url => url.endsWith(chunkOf(`src/pages/tournaments/${file}.tsx`)))).toBe(true);
+  }
 });
 
 test('a page draws every weight it sets from the one preloaded font file', async ({ page }) => {
