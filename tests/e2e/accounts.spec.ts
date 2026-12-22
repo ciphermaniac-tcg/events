@@ -619,6 +619,9 @@ async function mockSettings(page: Page, user: typeof ME) {
         json: { error: 'This Player ID is on another account.', popIdTaken: true }
       });
     }
+    if (pathname === '/api/history') {
+      return route.fulfill({ json: { entries: [] } });
+    }
     return route.fulfill({ json: { user: current, providers: ['google', 'discord'] } });
   });
   return sent;
@@ -848,6 +851,8 @@ test('Settings shows an admin the way to the admin page, and the account button 
   await expect(page.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'History' }).click();
   await page.getByRole('link', { name: 'View history' }).click();
+  // Arriving takes the focus, which would close the menu.
+  await expect(page.getByText('No events yet.')).toBeVisible();
   await page.locator('.site-head').getByRole('button', { name: 'Account' }).click();
   await expect(page.locator('.tm-acct-menu').getByRole('link', { name: 'History' })).toHaveAttribute(
     'href',
