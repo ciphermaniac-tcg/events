@@ -28,7 +28,7 @@ import {
   withdrawReport
 } from '../../../../shared/tournament/reports.js';
 import { isRequestKind, TOO_SOON } from '../../../../shared/tournament/requests.js';
-import type { PodCategory } from '../../../../shared/tournament/types.js';
+import type { Match, PodCategory } from '../../../../shared/tournament/types.js';
 import { applyPending, isSanctioned, type TournamentSettings } from '../../../../shared/tournament/view.js';
 import { readJsonObject } from '../../../lib/api/body.js';
 import { createRateLimiter, rateLimitAddress } from '../../../lib/api/rateLimiter.js';
@@ -78,12 +78,14 @@ function claimOf(body: Body): PlayerClaim {
 
 const NOT_REPORTER = msg('Someone else is already reporting for this player. Ask staff if that’s wrong.');
 
-/** The match the player's page showed them, when it said: pod, round and table. */
-function shownOf(value: unknown): ShownMatch | undefined {
+/** The match the player's page showed them; a page from before it named the opponent leaves them out. */
+type Shown = ShownMatch & { opponent?: string | undefined };
+
+function shownOf(value: unknown): Shown | undefined {
   const shown = typeof value === 'object' && value ? (value as Record<string, unknown>) : {};
   const { pod, round, table } = shown;
   return typeof pod === 'string' && typeof round === 'number' && typeof table === 'number'
-    ? { pod: pod as PodCategory, round, table }
+    ? { pod: pod as PodCategory, round, table, opponent: text(shown.opponent) }
     : undefined;
 }
 
@@ -91,10 +93,16 @@ interface Filing {
   claim: PlayerClaim;
   /** Null takes back the player's report (see withdrawReport). */
   result: PlayerResult | null;
-  shown: ShownMatch | undefined;
+  shown: Shown | undefined;
   device: string;
   account: string | null;
   claimedAt: number;
+}
+
+/** Whether the page showed player `id` against this opponent: a round repaired since can seat another at the same table. */
+function sameOpponent(row: TournamentRow, { p1, p2 }: Pick<Match, 'p1' | 'p2'>, id: string, shown: Shown | undefined) {
+  const opponent = p1 === id ? p2 : p1;
+  return shown?.opponent === undefined || (opponent !== null && row.keys[opponent] === shown.opponent);
 }
 
 /** The player's open match, as their page showed it, or why they cannot report it. */
@@ -107,7 +115,9 @@ function filedMatch(row: TournamentRow, filing: Filing) {
   if (typeof open === 'string') {
     return open;
   }
-  return stillShown(open, filing.shown) ? { open, id: found.id } : msg('Your pairing has changed; check your table');
+  return stillShown(open, filing.shown) && sameOpponent(row, open.match, found.id, filing.shown)
+    ? { open, id: found.id }
+    : msg('Your pairing has changed; check your table');
 }
 
 /** The player's report of their open match, or why they cannot report. */

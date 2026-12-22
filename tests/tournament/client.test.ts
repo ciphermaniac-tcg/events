@@ -310,7 +310,7 @@ test('every call goes to its endpoint with its body', async () => {
 test('a player identifies and reports through one endpoint, carrying no clock since nothing settles there', async () => {
   answer(200, { key: '4' });
   await identifyPlayer('ABC', { lastName: 'Oak' });
-  const match = { pod: 'masters' as const, round: 2, table: 5 };
+  const match = { pod: 'masters' as const, round: 2, table: 5, opponent: '7' };
   await reportAsPlayer('ABC', { popId: '12' }, { result: 'win', match }, 'seat-token');
   assert.deepEqual(
     sent.map(s => `${s.method} ${s.url}`),
@@ -327,7 +327,7 @@ test('a player identifies and reports through one endpoint, carrying no clock si
     reportToken: string;
   };
   assert.deepEqual([reported.popId, reported.result, reported.reportToken], ['12', 'win', 'seat-token']);
-  assert.deepEqual(reported.match, match, 'names the match the page showed');
+  assert.deepEqual(reported.match, match, 'names the match the page showed, opponent and all');
   const devices = sent.map(s => (s.body as { device?: string }).device);
   assert.ok(devices.every(Boolean), 'each carries a device ID (a fresh one each here, with no storage to keep it)');
   assert.equal(reported.localTime, undefined);

@@ -145,6 +145,8 @@ interface Found {
   match: TableMatch;
 }
 
+const opponentOf = (match: TableMatch, me: string) => (match.p1 === me ? match.p2 : match.p1);
+
 /** Sign-in, asked for in place: a link until pressed, then the providers, coming back to the event. */
 function SignInHere(props: { code: string; offer: SignInOffer }) {
   const [open, setOpen] = createSignal(false);
@@ -249,10 +251,11 @@ function createReport(props: Props & { me: string }, found: () => Found | null) 
   async function send(result: PlayerResult | null) {
     const { claim } = props;
     const shown = found();
-    if (!claim || !shown) {
+    const opponent = shown && opponentOf(shown.match, props.me);
+    if (!claim || !opponent) {
       return;
     }
-    const match = { pod: shown.pod.category, round: shown.round.number, table: shown.match.table };
+    const match = { pod: shown.pod.category, round: shown.round.number, table: shown.match.table, opponent };
     setSending(result ?? 'none');
     setError(null);
     try {
@@ -425,7 +428,7 @@ function decided(report: Report, found: Found, me: string, view: TournamentView)
 
 function MatchLine(props: Props & { me: string; found: Found; report: Report; open: boolean; onOpen: () => void }) {
   const names = () => namesById(props.view.tournament);
-  const opponent = () => (props.found.match.p1 === props.me ? props.found.match.p2 : props.found.match.p1);
+  const opponent = () => opponentOf(props.found.match, props.me);
   const result = () => decided(props.report, props.found, props.me, props.view);
   const canReport = () =>
     props.view.settings.playerReporting && !props.unconfirmed && !props.open && (props.reports || !props.claim);
@@ -538,7 +541,7 @@ function createScrolledPast(el: () => HTMLElement | undefined) {
  * press goes back up to the strip; it never opens the answers.
  */
 function PinnedMatch(props: Props & { me: string; found: Found; report: Report; onBack: () => void }) {
-  const opponent = () => (props.found.match.p1 === props.me ? props.found.match.p2 : props.found.match.p1);
+  const opponent = () => opponentOf(props.found.match, props.me);
   const result = () => decided(props.report, props.found, props.me, props.view);
   const where = () => {
     const id = opponent();

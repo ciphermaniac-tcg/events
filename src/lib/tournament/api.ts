@@ -497,7 +497,7 @@ export const identifyPlayer = (code: string, claim: PlayerClaim, reportToken?: s
 export const reportAsPlayer = (
   code: string,
   claim: PlayerClaim,
-  report: { result: PlayerResult; match: ShownMatch } | { withdraw: true; match: ShownMatch },
+  report: ({ result: PlayerResult } | { withdraw: true }) & { match: ShownMatch & { opponent: string } },
   reportToken: string | null
 ) => asPlayer(code, claim, report, reportToken);
 
