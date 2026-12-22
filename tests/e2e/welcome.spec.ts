@@ -91,9 +91,28 @@ test('a sign-in’s ask for what the account is missing can be skipped, and goes
   await expect(page.getByLabel('Username')).toHaveValue('player-ab12cd34');
   await expect(page.getByLabel('Birth date')).toHaveCount(0);
   await expect(page.getByLabel('Player ID')).toBeVisible();
+  const pages: string[] = [];
+  page.on('request', request => request.isNavigationRequest() && pages.push(request.url()));
   await page.getByRole('button', { name: 'Not now' }).click();
   await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+  // The page goes on where it is: a load of its own would start over on a weak signal.
+  expect(pages).toEqual([]);
   expect(sent).toEqual([{}]);
+});
+
+test('an ask that would go on to itself goes home instead of waiting for good', async ({ page }) => {
+  const user = { id: 'old', name: 'player-ab12cd34', handle: 'player-ab12cd34', firstName: null, lastName: null };
+  await page.route('**/api/**', route =>
+    route.fulfill(
+      new URL(route.request().url()).pathname.startsWith('/api/me')
+        ? { json: { user, providers: ['google'] } }
+        : { status: 404, json: { error: 'Not mocked' } }
+    )
+  );
+  await page.goto('/welcome?next=%2Fwelcome%3Fnext%3D%2Fhistory');
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect(page).toHaveURL(/:\d+\/$/);
 });
 
 test('a new sign-up in a browser still signed in to another account gets the age check', async ({ page }) => {

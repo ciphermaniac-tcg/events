@@ -9,16 +9,18 @@
  * Once through, the page goes where sign-in started.
  */
 
-import { A, useLocation } from '@solidjs/router';
+import { A, useLocation, useNavigate } from '@solidjs/router';
 import { createResource, createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { type AccountSetup, ApiError, call, errorText, json, type Me, setUpAccount } from '../../lib/tournament/api';
 import { latestValue } from '../../lib/resource';
 import { ownPath } from '../../lib/ownPath';
+import { createAction } from './action';
 import { ErrorLine, Field } from './Field';
 import { t } from '../../lib/i18n';
 import { MAIN_SITE } from '../../lib/constants';
 import { TournamentHero } from './Hero';
-import { session } from './session';
+import { session, setSession } from './session';
+import { SessionGate } from './SessionGate';
 import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
 import '../../styles/pages/tournament-welcome.css';
 
@@ -28,13 +30,14 @@ type Stage = 'asking' | 'sending' | 'refused' | 'expired';
  * Where an older account's offer goes once through: the `next` its sign-in
  * set (functions/lib/auth/finish.ts), when it is a path on this site. Only
  * that redirect sets it, so without one the page is the age check, even for
- * a browser still signed in to another account.
+ * a browser still signed in to another account. This page is no way on.
  */
 function offerNext(next: unknown): string | null {
   if (typeof next !== 'string') {
     return null;
   }
-  return ownPath(next) ?? '/';
+  const path = ownPath(next);
+  return path && !/^\/welcome/i.test(path) ? path : '/';
 }
 
 /** The username and name fields, each optional. */
@@ -200,18 +203,15 @@ function ExistingAccount(props: { user: Me; next: string }) {
     firstName: firstName ?? '',
     lastName: lastName ?? ''
   });
-  const [sending, setSending] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
+  const action = createAction({ staysBusy: true });
+  const navigate = useNavigate();
 
   async function send(given: AccountSetup | Record<string, never>) {
-    setSending(true);
-    setError(null);
-    try {
-      await setUpAccount(given);
-      window.location.assign(props.next);
-    } catch (err) {
-      setSending(false);
-      setError(errorText(err));
+    const { user, next } = props;
+    const answer = await action.run(() => setUpAccount(given));
+    if (answer) {
+      setSession(previous => previous && { ...previous, user: { ...user, ...answer.user } });
+      navigate(next, { replace: true });
     }
   }
 
@@ -238,14 +238,14 @@ function ExistingAccount(props: { user: Me; next: string }) {
           </Field>
         </Show>
         <div class='tm-welcome-actions'>
-          <button type='submit' class='btn btn-primary' disabled={sending()}>
+          <button type='submit' class='btn btn-primary' disabled={action.busy()}>
             {t('Save')}
           </button>
-          <button type='button' class='btn btn-ghost' disabled={sending()} onClick={() => void send({})}>
+          <button type='button' class='btn btn-ghost' disabled={action.busy()} onClick={() => void send({})}>
             {t('Not now')}
           </button>
         </div>
-        <ErrorLine message={error()} />
+        <ErrorLine message={action.error()} />
       </form>
     </Page>
   );
@@ -253,27 +253,31 @@ function ExistingAccount(props: { user: Me; next: string }) {
 
 function Page(props: { title: string; children: JSX.Element }) {
   return (
-    <div class='tm-page tm-narrow'>
+    <>
       <TournamentHero title={props.title} trail={false} />
       <section class='tm-box'>{props.children}</section>
       <Legal />
-    </div>
+    </>
   );
 }
 
 export function WelcomePage() {
   const location = useLocation();
-  // Nothing until the session answers, so an older account never glimpses the age check first.
+  // Only a skeleton until the session answers, so an older account never glimpses the age check first.
   const offer = () => {
     const answer = latestValue(session);
     const next = offerNext(location.query.next);
     return answer?.user && next ? { user: answer.user, next } : null;
   };
   return (
-    <Show when={latestValue(session)}>
-      <Show when={offer()} keyed fallback={<NewAccount />}>
-        {({ user, next }) => <ExistingAccount user={user} next={next} />}
-      </Show>
-    </Show>
+    <div class='tm-page tm-narrow'>
+      <SessionGate>
+        {() => (
+          <Show when={offer()} fallback={<NewAccount />}>
+            {asked => <ExistingAccount user={asked().user} next={asked().next} />}
+          </Show>
+        )}
+      </SessionGate>
+    </div>
   );
 }
