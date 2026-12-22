@@ -189,6 +189,6 @@ test('a page draws every weight it sets from the one preloaded font file', async
   );
   expect(weights).toEqual([400, 500, 600, 700, 800]);
   expect(asked.filter(url => url.endsWith('.woff2')).map(url => new URL(url).pathname)).toEqual([
-    '/fonts/inter-latin-var.woff2'
+    '/fonts/inter-latin.woff2'
   ]);
 });
