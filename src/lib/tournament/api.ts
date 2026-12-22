@@ -131,11 +131,59 @@ function listOwner(profile: ListOwner, proof: ListProof = {}): string {
   return query.toString();
 }
 
+/** How long a request may go without a byte of its answer arriving before it is given up. */
+export const STALLED_MS = 15_000;
+
+/** The parts as one. A Blob would do, but Safari reads one through a request of its own. */
+function joined(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const whole = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.length;
+  }
+  return whole;
+}
+
+/**
+ * fetch, with its whole answer in hand. It is given up once nothing has
+ * arrived for STALLED_MS, however long it has taken in all: on a weak signal
+ * a slow answer still arriving would only be asked for again, and take as long.
+ */
+async function fetchWhole(url: string, init: RequestInit): Promise<Response> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const moved = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stop.abort(new DOMException('', 'TimeoutError')), STALLED_MS);
+  };
+  moved();
+  try {
+    const response = await fetch(url, { signal: stop.signal, ...init });
+    const reader = response.body?.getReader();
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+      moved();
+      parts.push(part.value);
+    }
+    return new Response(parts.length ? joined(parts) : null, response);
+  } catch (err) {
+    throw stop.signal.aborted ? stop.signal.reason : err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Hands over, once, the read index.html started for this URL before this code loaded, if still fresh. */
+type EarlyRead = { cmE?: (url: string) => Promise<Response> | null };
+
+const wholeAnswer = (url: string, init: RequestInit): Promise<Response> =>
+  (init.method ? null : (globalThis as EarlyRead).cmE?.(url)) ?? fetchWhole(url, init);
+
 /** A call that answered ok, or the ApiError it failed with. */
 async function answer(path: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(path, {
+  const response = await wholeAnswer(path, {
     ...init,
-    signal: init.signal ?? AbortSignal.timeout(15_000),
     credentials: 'same-origin',
     headers: typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : undefined
   }).catch((err: unknown) => {
@@ -259,13 +307,9 @@ export function fetchPublished(code: string, cache: RequestCache = 'no-cache'): 
   return early.take(code) ?? readPublished(code, cache);
 }
 
-/** Hands over, once, the read index.html started for this URL before this code loaded, if still fresh. */
-type EarlyRead = { cmE?: (url: string) => Promise<Response> | null };
-
 async function readPublished(code: string, cache: RequestCache = 'no-cache'): Promise<PublishedView | null> {
   const url = `${EVENTS_DATA_ORIGIN}/${publishedViewKey(code)}`;
-  const response = await ((globalThis as EarlyRead).cmE?.(url) ??
-    fetch(url, { cache, signal: AbortSignal.timeout(15_000) }));
+  const response = await wholeAnswer(url, { cache });
   return response.ok ? copyNow((await response.json()) as PublishedView) : null;
 }
 

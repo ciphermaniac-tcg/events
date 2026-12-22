@@ -43,21 +43,35 @@ export function pollDelay(failures: number, every = POLL_MS): number {
   return Math.min(MAX_WAIT_MS, every * 2 ** failures);
 }
 
+/** How long a page's first read of the published file goes unanswered before the API is asked as well. */
+const HEDGE_MS = 5_000;
+
+const after = (ms: number) =>
+  new Promise<null>(resolve => {
+    setTimeout(() => resolve(null), ms);
+  });
+
 /** Who reads the published file: nobody the event knows. */
 const NOBODY: Viewer = { role: null, me: null, via: null, signedIn: false };
 
 /**
  * The event as a page first shows it: the published file, which is read from
  * the edge and costs the functions nothing, and the API only when the file
- * cannot be read. A room opening the page at once asks the functions for
- * nothing; a signed-in viewer's page asks the API afterwards for who they are.
+ * cannot be read, or is slow to answer. Then the first of the two to arrive
+ * is shown: on a weak signal, giving the file up would only start over. A
+ * room opening the page at once asks the functions for nothing; a signed-in
+ * viewer's page asks the API afterwards for who they are.
  */
 export async function firstView(source: {
   published: () => Promise<PublishedView | null>;
   api: () => Promise<TournamentView>;
 }): Promise<TournamentView> {
-  const published = await source.published().catch(() => null);
-  return published ? { ...published, viewer: NOBODY } : source.api();
+  const file = source.published().then(
+    published => published && { ...published, viewer: NOBODY },
+    () => null
+  );
+  const api = Promise.race([file, after(HEDGE_MS)]).then(view => view ?? source.api());
+  return Promise.any([file.then(view => view ?? api), api]).catch(() => api);
 }
 
 /** Whether the viewer's copy holds what the published file does not: decks staff see before the public does. */

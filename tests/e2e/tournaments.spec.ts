@@ -524,16 +524,14 @@ test('a published file that gave up before the app asked for it sends the app to
   const gaveUp = page.waitForEvent('requestfailed', request => request.url().includes(`/tournaments/v1/${CODE}.json`));
   await page.goto(`/t/${CODE}`, { waitUntil: 'commit' });
   await expect.poll(() => reads.published).toBe(1);
-  await page.clock.fastForward(5_100);
+  await page.clock.fastForward(15_100);
   await gaveUp;
   entry.resolve();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fixture Challenge & Friends');
   expect(reads).toEqual({ published: 1, api: 1 });
 });
 
-test('a published file that starts answering within five seconds is read to the end, though it ends after', async ({
-  page
-}) => {
+test('a published file slow to arrive is read to the end, and shown when it comes before the API', async ({ page }) => {
   test.setTimeout(30_000);
   await mockApi(page);
   const { viewer: _viewer, ...published } = VIEW;
@@ -549,12 +547,11 @@ test('a published file that starts answering within five seconds is read to the 
   });
   const { port } = slow.address() as AddressInfo;
   await page.route(`**/tournaments/v1/${CODE}.json`, route => route.continue({ url: `http://127.0.0.1:${port}/` }));
-  const reads = countReads(page);
+  await page.route(`**/api/tournaments/${CODE}`, () => undefined);
   await page.goto(`/t/${CODE}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fixture Challenge & Friends', {
     timeout: 10_000
   });
-  expect(reads.api).toBe(0);
   slow.close();
 });
 

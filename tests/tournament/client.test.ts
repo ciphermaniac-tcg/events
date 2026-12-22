@@ -57,6 +57,7 @@ import {
   setPublicProfile,
   signInUrl,
   signOut,
+  STALLED_MS,
   submitRegistration,
   syncTournament,
   withdrawRegistration
@@ -150,25 +151,40 @@ test('an export asks for its parts and saves under the name the server gives, or
   );
 });
 
-test('API and published polling time out, reject stalled reads, and can poll again', async context => {
-  for (const read of [() => fetchView('ABC', 3), () => fetchManage('ABC', 3), () => fetchPublished('ABC')]) {
-    const controller = new AbortController();
-    const timeout = context.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
-      assert.equal(milliseconds, 15_000);
-      return controller.signal;
+test('a read is given up once nothing arrives for 15 s, not for being slow, and can be asked again', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () =>
+    new Promise<void>(resolve => {
+      setImmediate(resolve);
     });
-    globalThis.fetch = ((_url: string, init: RequestInit = {}) => {
-      assert.equal(init.signal, controller.signal);
-      return new Promise<Response>((_resolve, reject) => {
-        controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
-      });
-    }) as typeof fetch;
-    const pending = read();
-    controller.abort(new DOMException('Timed out', 'TimeoutError'));
-    await assert.rejects(pending, { name: 'TimeoutError' });
-    timeout.mock.restore();
-    answer(200, { version: 4 });
-    assert.deepEqual(await read(), { version: 4 });
+  for (const read of [() => fetchView('ABC', 3), () => fetchManage('ABC', 3), () => fetchPublished('ABC')]) {
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    globalThis.fetch = (async (_url: string, init: RequestInit = {}) =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            body = controller;
+            init.signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+          }
+        })
+      )) as typeof fetch;
+    const send = async (text: string) => {
+      t.mock.timers.tick(STALLED_MS - 1);
+      body.enqueue(new TextEncoder().encode(text));
+      await settle();
+    };
+    const slow = read();
+    await settle();
+    await send('{"version"');
+    await send(':');
+    await send('4}');
+    body.close();
+    assert.deepEqual(await slow, { version: 4 }, 'three quarters of a minute, but always moving');
+    const stalled = assert.rejects(read(), { name: 'TimeoutError' });
+    await settle();
+    await send('{"version"');
+    t.mock.timers.tick(STALLED_MS);
+    await stalled;
   }
 });
 
@@ -342,6 +358,26 @@ test('the read the page started is asked for by the URL the app would read, not 
     delete (globalThis as { cmE?: unknown }).cmE;
   }
   assert.deepEqual(asked, [sent[0]?.url]);
+});
+
+test('the session the page asked for before this code loaded is taken, and a change is never answered with a read', async () => {
+  answer(200, { user: null, providers: ['late'] });
+  const asked: string[] = [];
+  Object.assign(globalThis, {
+    cmE: (url: string) => {
+      asked.push(url);
+      return Promise.resolve(Response.json({ user: null, providers: ['early'] }));
+    }
+  });
+  try {
+    assert.deepEqual(await fetchSession(), { user: null, providers: ['early'] });
+    assert.equal(sent.length, 0);
+    await signOut();
+  } finally {
+    delete (globalThis as { cmE?: unknown }).cmE;
+  }
+  assert.deepEqual(asked, ['/api/me']);
+  assert.equal(sent.length, 1);
 });
 
 test('a published view asked for ahead of its page is read once, and only for that event', async () => {

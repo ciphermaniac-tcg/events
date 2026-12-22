@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
 
+import { ApiError } from '../../src/lib/tournament/api.ts';
 import { DEFAULT_SETTINGS, type PublishedView, type TournamentView } from '../../shared/tournament/view.ts';
 import {
   askOnReturn,
@@ -481,6 +482,46 @@ test('the console looks every four seconds on Pairings while tables are open, li
     await settle();
     assert.equal(looks, 2, 'each wait reads the interval again');
     polls.stop();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+const never = () =>
+  new Promise<never>(() => {
+    // Never answers.
+  });
+
+test('a slow file is not given up: the API is asked beside it, and the first to arrive is shown', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let land: (view: PublishedView) => void = () => undefined;
+    let asked = 0;
+    const slow = (api: () => Promise<TournamentView>) =>
+      firstView({
+        published: () =>
+          new Promise(resolve => {
+            land = resolve;
+          }),
+        api: () => {
+          asked += 1;
+          return api();
+        }
+      });
+    const file = slow(never);
+    mock.timers.tick(4_999);
+    await settle();
+    assert.equal(asked, 0);
+    mock.timers.tick(1);
+    await settle();
+    assert.equal(asked, 1);
+    land({ version: 6 } as PublishedView);
+    assert.equal((await file).version, 6);
+    const api = slow(async () => viewAt(7));
+    mock.timers.tick(5_000);
+    assert.equal((await api).version, 7);
+    const down = new ApiError('Down', 503);
+    await assert.rejects(firstView({ published: async () => null, api: () => Promise.reject(down) }), down);
   } finally {
     mock.timers.reset();
   }
