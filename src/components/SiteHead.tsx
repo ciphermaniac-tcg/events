@@ -8,7 +8,7 @@
 
 import { A, useLocation } from '@solidjs/router';
 import { createMemo, ErrorBoundary, on, Show } from 'solid-js';
-import { lazyChunk } from '../lib/preloadRecovery';
+import { lazyAside } from '../lib/preloadRecovery';
 import { browserMemoryKeys } from '../lib/tournament/browserMemory';
 import { t } from '../lib/i18n';
 import { latestValue } from '../lib/resource';
@@ -16,7 +16,7 @@ import { AccountMenu } from '../pages/tournaments/AccountMenu';
 import { pendingApplications } from '../pages/tournaments/pendingApplications';
 import { session } from '../pages/tournaments/session';
 
-const CurrentEvent = lazyChunk(() => import('./CurrentEvent').then(m => ({ default: m.CurrentEvent })));
+const CurrentEvent = lazyAside(() => import('./CurrentEvent').then(m => ({ default: m.CurrentEvent })));
 
 export function SiteHead() {
   const location = useLocation();

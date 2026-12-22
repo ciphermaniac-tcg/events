@@ -17,62 +17,63 @@
  * @module src/lib/preloadRecovery
  */
 
-import { type Component, createSignal, lazy } from 'solid-js';
+import { type Component, createSignal, lazy, onCleanup } from 'solid-js';
 
-/** How long a reload suppresses the next one. */
-export const RELOAD_GUARD_MS = 30_000;
-
-/** How long the site may take to answer before a failed chunk is put down to the connection. */
-const PROBE_TIMEOUT_MS = 5_000;
-
-const RELOAD_GUARD_KEY = 'cm:preload-reload';
+/** How often a page with a chunk outstanding, or failed, asks whether the site answers. */
+const PROBE_MS = 5_000;
 
 const [recovering, setRecovering] = createSignal(false);
 
 /** Chunks being fetched ahead of need, whose failures are theirs to keep (see warmChunks). */
 let warming = 0;
 
+/** Chunks that failed and may bring a reload, until the site was asked. */
+let lost = 0;
+
+/** Whether someone pressed Try again on a page that failed, which may reload it however lately it last did. */
+let pressed = false;
+
+/** Whether the site was out of reach when last asked, as a chunk failed: its answering is then reason to try again. */
+let outOfReach = false;
+
 /** A prevented import can still fail in its caller before the reload finishes. Reactive: it ends if the site is out of reach. */
 export const isRecoveringPreload = recovering;
 
 /**
- * Whether a preload failure should reload the page.
- *
- * One reload fixes a stale shell. A second one straight after means the asset
- * is genuinely gone — reloading again would just spin, so let the error throw
- * and surface instead.
- * @param lastReloadAt Epoch ms of the last recovery reload, or null if none.
- * @param now Current epoch ms.
- * @returns True when a reload is worth attempting.
+ * Asks whether the site answers now, as index.html does for the page's own
+ * script, which also clears what Safari remembers of a failed file. A chunk
+ * that failed while it does was a deploy's; one that failed while it doesn't
+ * was the connection's, and a reload would only land on the browser's offline
+ * page.
  */
-export function shouldReloadAfterPreloadError(lastReloadAt: number | null, now: number): boolean {
-  if (lastReloadAt === null || !Number.isFinite(lastReloadAt)) {
-    return true;
-  }
-  return now - lastReloadAt >= RELOAD_GUARD_MS;
-}
-
-/** Session storage, or null where it is unavailable (private modes throw). */
-function safeSessionStorage(): Storage | null {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return null;
-  }
+async function siteAnswers(): Promise<boolean> {
+  const answers = await window.cmBack();
+  outOfReach = !answers;
+  return answers;
 }
 
 /**
- * Whether the site answers now. A chunk that failed while it does was a
- * deploy's; one that failed while it doesn't was the connection's, and a
- * reload would only land on the browser's offline page.
+ * Tries again, through `retry`, the first time the site answers, until the
+ * boundary it is for moves on. Only for a chunk lost to the connection, unless
+ * `always`: any other error would come straight back. Chromium keeps a failed
+ * import for the life of the page, so there the retry fails at once and the
+ * page reloads. A panel leaves that to whoever is at work around it.
  */
-export async function siteAnswers(): Promise<boolean> {
-  try {
-    const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    return response.ok;
-  } catch {
-    return false;
+export function retryOnceAnswering(retry: () => void, always = outOfReach): void {
+  if (always) {
+    let shown = true;
+    const timer = setInterval(() => void siteAnswers().then(answers => answers && shown && retry()), PROBE_MS);
+    onCleanup(() => {
+      shown = false;
+      clearInterval(timer);
+    });
   }
+}
+
+/** Try again, pressed on a page that failed: Chromium keeps its failed import, so there only a reload helps. */
+export function tryAgain(retry: () => void): void {
+  pressed = true;
+  retry();
 }
 
 /**
@@ -80,28 +81,30 @@ export async function siteAnswers(): Promise<boolean> {
  *
  * Call at startup. Without a listener Vite rethrows, which in practice means a
  * blank route for anyone whose tab predates the running deploy. Out of reach,
- * the failure is left to the boundary around the panel or page, which offers
- * to try again.
+ * the failure is left to the boundary around the panel or page: a page tries
+ * again when the site answers, a panel offers to.
  */
 export function installPreloadRecovery(): void {
-  window.addEventListener('vite:preloadError', event => {
-    const store = safeSessionStorage();
-    const raw = store?.getItem(RELOAD_GUARD_KEY);
-    if (
-      warming > 0 ||
-      !shouldReloadAfterPreloadError(raw === null || raw === undefined ? null : Number(raw), Date.now())
-    ) {
+  addEventListener('vite:preloadError', event => {
+    if (warming > 0) {
       return;
     }
-    event.preventDefault();
+    // One reload fixes a stale shell. A failure soon after means the asset is genuinely gone, so the
+    // error surfaces instead of the page spinning.
+    const reloads = pressed || window.cmAgain();
+    if (reloads) {
+      event.preventDefault();
+    }
     setRecovering(true);
+    lost += 1;
     void siteAnswers().then(answers => {
-      if (!answers) {
+      const wanted = lost > 0;
+      lost = 0;
+      if (answers && reloads && wanted) {
+        window.cmReload();
+      } else {
         setRecovering(false);
-        return;
       }
-      store?.setItem(RELOAD_GUARD_KEY, String(Date.now()));
-      window.location.reload();
     });
   });
 }
@@ -115,8 +118,16 @@ export function installPreloadRecovery(): void {
  * in the helper.
  */
 function retryable<T>(load: () => Promise<T>): () => Promise<T> {
-  return () =>
-    load().then(module => (module as T | undefined) ?? Promise.reject(new TypeError('A chunk did not load')));
+  return () => {
+    // The question makes a browser give up a dead connection, which a chunk would otherwise wait on for good.
+    const asking = setInterval(() => void window.cmBack(), PROBE_MS);
+    return load()
+      .then(module => (module as T | undefined) ?? Promise.reject(new TypeError('A chunk did not load')))
+      .finally(() => {
+        clearInterval(asking);
+        pressed = false;
+      });
+  };
 }
 
 /**
@@ -126,6 +137,17 @@ function retryable<T>(load: () => Promise<T>): () => Promise<T> {
  */
 export function lazyChunk<T extends Component<any>>(load: () => Promise<{ default: T }>) {
   return lazy(retryable(load));
+}
+
+/** lazyChunk for what the page shows unasked: losing it never reloads the page under someone at work on it. */
+export function lazyAside<T extends Component<any>>(load: () => Promise<{ default: T }>) {
+  const asked = retryable(load);
+  return lazy(() =>
+    asked().catch((error: unknown) => {
+      lost = Math.max(0, lost - 1);
+      throw error;
+    })
+  );
 }
 
 /**

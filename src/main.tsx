@@ -57,6 +57,8 @@ void Promise.all([initLocale(), styled]).then(() => {
   // index.html's first paint gives way to the same head and loading blocks, now live.
   const focused = rootEl.contains(document.activeElement);
   rootEl.textContent = '';
+  // From here someone may be at work on the page: index.html no longer reloads it.
+  window.cmStarted();
   render(
     () => (
       <Router root={App}>

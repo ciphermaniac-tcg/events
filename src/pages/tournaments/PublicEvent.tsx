@@ -451,6 +451,11 @@ function EventBody(props: {
   const [roundChoice, setRoundChoice] = createSignal<number | null>(null);
   const [query, setQuery] = createSignal('');
   const [open, setOpen] = createSignal<string | null>(null);
+  // A sheet whose code was lost still counts as open, so a tap on the same name would change nothing.
+  const openAfresh = (id: string) => {
+    setOpen(null);
+    setOpen(id);
+  };
   // index.html asks for it right behind the tables' own code (see vite.config.ts), so it is here or about to be.
   onMount(() => warmChunks([PlayerSheet.preload]));
   // eslint-disable-next-line solid/reactivity -- the page is one event's for as long as it is open
@@ -583,7 +588,7 @@ function EventBody(props: {
           onWatch={watch}
           pins={PINS_MATCH.has(tab())}
           onView={props.onView}
-          onPlayer={setOpen}
+          onPlayer={openAfresh}
           firstRound={firstRoundTime(props.view.settings.startsAt)}
           signedIn={Boolean(props.session?.user)}
           offer={props.session ?? { providers: [] }}
@@ -614,8 +619,8 @@ function EventBody(props: {
               query={query()}
               bar={bar}
               following={following()}
-              registered={<RegisteredList view={props.view} me={me()} query={query()} onPlayer={setOpen} />}
-              onPlayer={setOpen}
+              registered={<RegisteredList view={props.view} me={me()} query={query()} onPlayer={openAfresh} />}
+              onPlayer={openAfresh}
               listed={listed() ?? NO_LISTS}
               miss={miss(msg('No tables match in {division}.'))}
             />
@@ -637,7 +642,7 @@ function EventBody(props: {
               divisionOf={divisionOf}
               me={me()}
               query={query()}
-              onPlayer={setOpen}
+              onPlayer={openAfresh}
               listed={listed() ?? NO_LISTS}
               bar={bar(false)}
               note={deckNote(props.view)}

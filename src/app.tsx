@@ -5,7 +5,7 @@ import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
 import { ErrorState } from '@ciphermaniac/design/components/ErrorState';
 import { SiteHead } from './components/SiteHead';
 import { useScrollRestoration } from './lib/scrollRestore';
-import { isRecoveringPreload } from './lib/preloadRecovery';
+import { isRecoveringPreload, retryOnceAnswering, tryAgain } from './lib/preloadRecovery';
 import { reportError } from './lib/errorReport';
 import { t } from './lib/i18n';
 import { pageTitle } from './lib/title';
@@ -34,6 +34,7 @@ function PageError(props: { error: unknown; onRetry: () => void }) {
     // The detail is for whoever debugs it, not for the page.
     reportError(props.error);
     document.title = pageTitle(t('Something went wrong'));
+    retryOnceAnswering(() => props.onRetry());
   });
   return (
     <div role='alert'>
@@ -42,7 +43,7 @@ function PageError(props: { error: unknown; onRetry: () => void }) {
         title={t('Something went wrong')}
         line={t('This page hit an error. Trying again usually fixes it.')}
       >
-        <button type='button' class='btn btn-primary' onClick={() => props.onRetry()}>
+        <button type='button' class='btn btn-primary' onClick={() => tryAgain(props.onRetry)}>
           {t('Try again')}
         </button>
         {/* On the home page, Go home would land where the error is and leave it up. */}

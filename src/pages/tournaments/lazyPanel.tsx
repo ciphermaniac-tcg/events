@@ -1,7 +1,7 @@
-import { type Component, type ComponentProps, ErrorBoundary, onCleanup, Show } from 'solid-js';
+import { type Component, type ComponentProps, ErrorBoundary, Show } from 'solid-js';
 import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
 import { t } from '../../lib/i18n';
-import { isRecoveringPreload, lazyChunk, siteAnswers } from '../../lib/preloadRecovery';
+import { isRecoveringPreload, lazyChunk, retryOnceAnswering, tryAgain } from '../../lib/preloadRecovery';
 import { ErrorLine } from './Field';
 import { reportError } from '../../lib/errorReport';
 
@@ -21,7 +21,7 @@ export function lazyPanel<T extends Component<any>>(load: () => Promise<{ defaul
         return (
           <Show when={!isRecoveringPreload()} fallback={<Skeleton height='160px' />}>
             <ErrorLine message={t('Couldn’t load this section.')} />
-            <button type='button' class='btn btn-secondary' onClick={() => reset()}>
+            <button type='button' class='btn btn-secondary' onClick={() => tryAgain(reset)}>
               {t('Try again')}
             </button>
           </Show>
@@ -32,25 +32,6 @@ export function lazyPanel<T extends Component<any>>(load: () => Promise<{ defaul
     </ErrorBoundary>
   );
   return Object.assign(Guarded, { preload: Panel.preload });
-}
-
-/** How often a screen on air that failed asks whether the site answers again. */
-const ON_AIR_RETRY_MS = 15_000;
-
-/** Tries again, through `retry`, the first time the site answers, until the boundary it is for moves on. */
-function retryOnceAnswering(retry: () => void): void {
-  let gone = false;
-  const timer = setInterval(() => {
-    void siteAnswers().then(answers => {
-      if (answers && !gone) {
-        retry();
-      }
-    });
-  }, ON_AIR_RETRY_MS);
-  onCleanup(() => {
-    gone = true;
-    clearInterval(timer);
-  });
 }
 
 /**
@@ -65,7 +46,7 @@ export function lazyOnAir<T extends Component<any>>(load: () => Promise<{ defaul
     <ErrorBoundary
       fallback={(err, reset) => {
         reportError(err);
-        retryOnceAnswering(reset);
+        retryOnceAnswering(reset, true);
         return null;
       }}
     >

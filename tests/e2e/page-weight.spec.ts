@@ -5,7 +5,7 @@
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './network-guard';
 import { chunkOf } from './build-manifest';
 import { deferred } from '../__utils__/deferred';
@@ -196,6 +196,30 @@ test('the tables wait for no player sheet, and a name tapped before its code has
   await expect(page.getByRole('dialog')).toHaveCount(0);
   sheet.resolve();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('a player sheet lost to the signal opens at a tap once the site answers', async ({ page }) => {
+  await mockEvent(page);
+  let offline = true;
+  const drop = (route: Route) => (offline ? route.abort('connectionreset') : route.continue());
+  await page.route(`**/${chunkOf('src/pages/tournaments/PlayerSheet.tsx')}`, drop);
+  await page.route(url => url.pathname === '/', drop);
+  let documents = 0;
+  page.on('request', request => {
+    documents += Number(request.isNavigationRequest());
+  });
+  await page.goto(`/t/${CODE}`);
+  const name = page.locator('.tm-matches tbody tr:not(.tm-group-row)').first().getByRole('button').first();
+  await name.click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  expect(documents).toBe(1);
+  offline = false;
+  // The browser may need the page again for it, which puts the sheet away: the next tap opens it.
+  await expect(async () => {
+    await name.click({ timeout: 1_000 });
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  expect(documents).toBeLessThanOrEqual(2);
 });
 
 test('a page draws every weight it sets from the one preloaded font file', async ({ page }) => {

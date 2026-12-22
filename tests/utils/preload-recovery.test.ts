@@ -9,112 +9,117 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 
+import { createRoot } from 'solid-js';
 import {
   installPreloadRecovery,
   isRecoveringPreload,
+  lazyAside,
   lazyChunk,
-  RELOAD_GUARD_MS,
-  shouldReloadAfterPreloadError,
+  retryOnceAnswering,
+  tryAgain,
   warmChunks
 } from '../../src/lib/preloadRecovery.ts';
 
-const NOW = 1_800_000_000_000;
+const turn = () =>
+  new Promise(resolve => {
+    setImmediate(resolve);
+  });
 
-test('a preload failure reloads unless the last reload was within the guard window', () => {
-  const cases = [
-    ['the first preload failure reloads', null, true],
-    ['a second failure straight after the reload does not loop', NOW - 1_000, false],
-    ['a failure just inside the guard does not loop', NOW - (RELOAD_GUARD_MS - 1), false],
-    // A failure long after the last reload is a new deploy.
-    ['a failure at the guard edge reloads again', NOW - RELOAD_GUARD_MS, true],
-    ['a failure an hour later reloads again', NOW - 60 * 60_000, true],
-    ['unreadable guard state reloads rather than giving up', Number.NaN, true]
-  ] as const;
-  for (const [name, lastReload, expected] of cases) {
-    assert.equal(shouldReloadAfterPreloadError(lastReload, NOW), expected, name);
-  }
-});
+/** Lets a question the page asked be answered, and what follows from the answer. */
+async function settled() {
+  await turn();
+  await turn();
+}
 
-/** A browser for the listener: session storage, a counted reload, and a site that answers or doesn't. */
-function fakeBrowser(t: TestContext, remembered: Map<string, string>, answers: () => Promise<Response>) {
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+/** A browser for the listener: a counted reload, whether one is still allowed, and a site that answers or doesn't. */
+function fakeBrowser(t: TestContext, answers: () => boolean, again = true) {
   const target = new EventTarget();
-  const seen = { reloads: 0, recoveringAtReload: false, probes: [] as RequestInit[] };
-  const browser = Object.assign(target, {
-    sessionStorage: {
-      getItem: (key: string) => remembered.get(key) ?? null,
-      setItem: (key: string, value: string) => remembered.set(key, value)
-    },
-    location: {
-      reload() {
+  const seen = { reloads: 0, recoveringAtReload: false, asked: 0 };
+  const browser: Record<string, unknown> = {
+    addEventListener: target.addEventListener.bind(target),
+    window: {
+      requestIdleCallback: (run: () => void) => run(),
+      cmAgain: () => again,
+      cmReload: () => {
         seen.reloads += 1;
         seen.recoveringAtReload = isRecoveringPreload();
+      },
+      cmBack: async () => {
+        seen.asked += 1;
+        // As a request would, it answers after whatever the page already has under way.
+        await turn();
+        return answers();
       }
-    },
-    requestIdleCallback: (run: () => void) => run()
-  });
-  Object.defineProperty(globalThis, 'window', { value: browser, configurable: true });
-  t.after(() => {
-    if (original) {
-      Object.defineProperty(globalThis, 'window', original);
-    } else {
-      Reflect.deleteProperty(globalThis, 'window');
     }
-  });
-  t.mock.method(Date, 'now', () => NOW);
-  t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) => {
-    seen.probes.push(init);
-    return answers();
+  };
+  const original = Object.keys(browser).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+  for (const [key, value] of Object.entries(browser)) {
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+  }
+  t.after(() => {
+    for (const [key, descriptor] of original) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, key, descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, key);
+      }
+    }
   });
   installPreloadRecovery();
   /** Fires a preload failure and lets the probe settle. */
   const fail = async () => {
     const event = new Event('vite:preloadError', { cancelable: true });
     target.dispatchEvent(event);
-    await new Promise(resolve => {
-      setTimeout(resolve, 0);
-    });
+    await settled();
     return event;
   };
   return { seen, fail };
 }
 
-test('only an accepted recovery marks the boundary as loading, and reloads once the site answers', async t => {
-  const remembered = new Map<string, string>([['cm:preload-reload', String(NOW - 1000)]]);
-  const { seen, fail } = fakeBrowser(t, remembered, () => Promise.resolve(new Response('shell')));
-  const blocked = await fail();
-  assert.equal(blocked.defaultPrevented, false);
-  assert.equal(isRecoveringPreload(), false);
-  assert.equal(seen.reloads, 0);
-  assert.equal(seen.probes.length, 0);
-  remembered.clear();
-  const accepted = await fail();
-  assert.equal(accepted.defaultPrevented, true);
-  assert.equal(seen.probes[0]?.cache, 'no-store');
+test('a lost chunk reloads the page once the site answers, loading until then', async t => {
+  const { seen, fail } = fakeBrowser(t, () => true);
+  const failed = await fail();
+  assert.equal(failed.defaultPrevented, true);
+  assert.equal(seen.asked, 1);
   assert.equal(seen.reloads, 1);
   assert.equal(seen.recoveringAtReload, true);
-  assert.equal(remembered.get('cm:preload-reload'), String(NOW));
+});
+
+test('a page that has had its reload shows the error rather than loop', async t => {
+  const { seen, fail } = fakeBrowser(t, () => true, false);
+  const failed = await fail();
+  assert.equal(failed.defaultPrevented, false);
+  assert.equal(seen.reloads, 0);
+  assert.equal(isRecoveringPreload(), false);
+});
+
+test('Try again may reload a page that has had its reload, once for each press', async t => {
+  const { seen, fail } = fakeBrowser(t, () => true, false);
+  const Page = lazyChunk(async () => {
+    await fail();
+    throw new TypeError('Failed to fetch dynamically imported module');
+  });
+  let retried: Promise<unknown> | undefined;
+  tryAgain(() => {
+    retried = assert.rejects(Page.preload());
+  });
+  await retried;
+  assert.equal(seen.reloads, 1);
+  await assert.rejects(Page.preload());
+  assert.equal(seen.reloads, 1);
 });
 
 test('a chunk that failed with the site out of reach does not reload into the offline page', async t => {
-  const remembered = new Map<string, string>();
-  for (const answers of [
-    () => Promise.reject(new TypeError('Failed to fetch')),
-    () => Promise.resolve(new Response('', { status: 503 }))
-  ]) {
-    const { seen, fail } = fakeBrowser(t, remembered, answers);
-    const failed = await fail();
-    assert.equal(failed.defaultPrevented, true);
-    assert.equal(seen.reloads, 0);
-    // The boundary shows its error, and the next failure is free to try again.
-    assert.equal(isRecoveringPreload(), false);
-    assert.equal(remembered.size, 0);
-  }
+  const { seen, fail } = fakeBrowser(t, () => false);
+  const failed = await fail();
+  assert.equal(failed.defaultPrevented, true);
+  assert.equal(seen.reloads, 0);
+  // The boundary shows its error.
+  assert.equal(isRecoveringPreload(), false);
 });
 
 test('a chunk fetched ahead of need fails quietly, without a reload', async t => {
-  const remembered = new Map<string, string>();
-  const { seen, fail } = fakeBrowser(t, remembered, () => Promise.resolve(new Response('shell')));
+  const { seen, fail } = fakeBrowser(t, () => true);
   let failed: Event | undefined;
   warmChunks([
     async () => {
@@ -132,6 +137,20 @@ test('a chunk fetched ahead of need fails quietly, without a reload', async t =>
   assert.equal(seen.reloads, 1);
 });
 
+test('a chunk the page shows unasked fails without a reload, unless one someone asked for fails with it', async t => {
+  const { seen, fail } = fakeBrowser(t, () => true);
+  const lose = () => {
+    void fail();
+    return Promise.resolve(undefined as never);
+  };
+  await assert.rejects(lazyAside(lose).preload());
+  await settled();
+  assert.equal(seen.reloads, 0);
+  await Promise.allSettled([lazyAside(lose).preload(), lazyChunk(lose).preload()]);
+  await settled();
+  assert.equal(seen.reloads, 1);
+});
+
 test('a chunk that answered with nothing fails, and is asked for again next time', async () => {
   let calls = 0;
   const Chunk = lazyChunk(() => {
@@ -141,4 +160,52 @@ test('a chunk that answered with nothing fails, and is asked for again next time
   await assert.rejects(Chunk.preload(), /A chunk did not load/);
   await assert.rejects(Chunk.preload());
   assert.equal(calls, 2);
+});
+
+test('an error left by a lost connection is tried again by itself once the site answers, any other is not', async t => {
+  let inReach = false;
+  const { fail } = fakeBrowser(t, () => inReach);
+  let retries = 0;
+  const show = () =>
+    createRoot(dispose => {
+      retryOnceAnswering(() => {
+        retries += 1;
+        dispose();
+      });
+    });
+  await fail();
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const pass = async () => {
+    t.mock.timers.tick(5_000);
+    await new Promise(setImmediate);
+  };
+  show();
+  await pass();
+  assert.equal(retries, 0);
+  inReach = true;
+  await pass();
+  assert.equal(retries, 1);
+  // The page's own error, with the site in reach.
+  show();
+  await pass();
+  assert.equal(retries, 1);
+});
+
+test('a chunk that stalls has the site asked for it every five seconds, until it is in', async t => {
+  const { seen } = fakeBrowser(t, () => true);
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let arrive: (module: { default: () => null }) => void = () => undefined;
+  const Chunk = lazyChunk(
+    () =>
+      new Promise<{ default: () => null }>(resolve => {
+        arrive = resolve;
+      })
+  );
+  const loaded = Chunk.preload();
+  t.mock.timers.tick(10_000);
+  assert.equal(seen.asked, 2);
+  arrive({ default: () => null });
+  await loaded;
+  t.mock.timers.tick(10_000);
+  assert.equal(seen.asked, 2);
 });
