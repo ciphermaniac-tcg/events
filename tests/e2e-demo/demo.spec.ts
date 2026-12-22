@@ -5,6 +5,7 @@
  * over on Reset, and sends nothing anywhere.
  */
 
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 /** Every request that left the page for another origin; the public card data is answered empty. */
@@ -40,6 +41,19 @@ test('opens signed in on the sample event, and pairs a round for real @mobile', 
   await expect(page.getByText('Round 1 of 5 in progress')).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(8);
   expect(out).toEqual([]);
+});
+
+test('draws under the security policy it is deployed with, which the preview server does not send', async ({
+  page
+}) => {
+  await watched(page);
+  const policy = /Content-Security-Policy: (.+)/.exec(readFileSync('dist-demo/_headers', 'utf8'))?.[1] ?? '';
+  expect(policy).toContain('script-src');
+  await page.route('/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
+  });
+  await openConsole(page);
 });
 
 test('every player handed in a real list, named by its archetype', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { withoutColumnRoles } from '../scripts/withoutColumnRoles';
@@ -16,16 +17,17 @@ const outDir = resolve(repo, 'dist-demo');
  * The demo's own _headers, in place of the site's: a policy that lets the page
  * talk to itself and to the public card data, and nothing else (no sign-in
  * providers, no API), lets sql.js compile its WebAssembly, and keeps the demo
- * out of search. The inline scripts are the site's own, so their hashes are
- * taken from the site's policy.
+ * out of search. The inline scripts are hashed from the page as built.
  */
 function demoHeaders(): Plugin {
   return {
     name: 'demo-headers',
     apply: 'build',
     closeBundle() {
-      const site = readFileSync(resolve(repo, 'static/_headers'), 'utf8');
-      const hashes = [...new Set(site.match(/'sha256-[^']+'/g) ?? [])].join(' ');
+      const page = readFileSync(resolve(outDir, 'index.html'), 'utf8');
+      const hashes = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+        .map(([, script = '']) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`)
+        .join(' ');
       const policy = [
         "default-src 'self'",
         `script-src 'self' 'wasm-unsafe-eval' ${hashes}`,
