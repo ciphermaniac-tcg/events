@@ -336,7 +336,7 @@ test('a player identifies and reports through one endpoint, carrying no clock si
 test('a player asks staff from the reporting endpoint, and staff answer at the requests endpoint', async () => {
   answer(200, { key: '4' });
   await askStaff('ABC', { popId: '12' }, { request: 'drop' }, 'seat-token');
-  await askStaff('ABC', { popId: '12' }, { request: 'drop', cancel: true }, 'seat-token');
+  await askStaff('ABC', { popId: '12' }, { request: 'drop', cancel: true, id: 'r1' }, 'seat-token');
   await answerRequest('ABC', { id: 'r1', status: 'declined' });
   assert.deepEqual(
     sent.map(s => `${s.method} ${s.url}`),

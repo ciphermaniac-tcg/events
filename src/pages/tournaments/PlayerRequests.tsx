@@ -44,11 +44,12 @@ export function PlayerRequests(props: {
   const requests = () => props.view.requests ?? [];
   const dropped = () => props.view.tournament.players.find(player => player.id === props.me)?.droppedAfter !== null;
 
-  async function send(request: RequestKind, cancel = false) {
+  /** Asks, or cancels the request with the ID given. */
+  async function send(request: RequestKind, made?: string) {
     const { claim, reportToken, onStale } = props;
     const { code } = props.view;
     const answer = await action.run(
-      () => askStaff(code, claim, { request, cancel }, reportToken),
+      () => askStaff(code, claim, made ? { request, cancel: true, id: made } : { request }, reportToken),
       err => {
         // No longer this device's player to ask for.
         if (err instanceof ApiError && (err.status === 403 || err.status === 409)) {
@@ -86,7 +87,7 @@ export function PlayerRequests(props: {
                         type='button'
                         class='btn btn-ghost tm-small'
                         disabled={action.busy()}
-                        onClick={() => void send(entry.kind, true)}
+                        onClick={() => void send(entry.kind, made().id)}
                       >
                         {t('Cancel request')}
                       </button>

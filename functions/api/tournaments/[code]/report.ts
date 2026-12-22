@@ -456,7 +456,8 @@ async function report(context: Context<'code'>, access: Access, body: Body, who:
 /**
  * The player asks staff to drop them ({ request: 'drop' }) or
  * cancels an open request ({ cancel: true }), from the device that
- * reports for them, so nobody else can ask on their behalf.
+ * reports for them, so nobody else can ask on their behalf. A cancel names
+ * the request the page showed by its `id`; one from an older page does not.
  */
 async function ask(context: Context<'code'>, access: Access, body: Body, found: Found) {
   const kind = body.request;
@@ -468,7 +469,8 @@ async function ask(context: Context<'code'>, access: Access, body: Body, found: 
   if (standing instanceof Response) {
     return standing;
   }
-  const request = { id: crypto.randomUUID(), player: id, kind, cancel: body.cancel === true, at: Date.now() };
+  const cancel = body.cancel === true && { made: text(body.id) };
+  const request = { id: crypto.randomUUID(), player: id, kind, cancel, at: Date.now() };
   const outcome = await mutateHeld(
     access.db,
     access.row,

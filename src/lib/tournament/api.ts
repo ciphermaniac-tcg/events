@@ -510,7 +510,7 @@ export const reportAsPlayer = (
 export const askStaff = (
   code: string,
   claim: PlayerClaim,
-  ask: { request: RequestKind; cancel?: boolean },
+  ask: { request: RequestKind; cancel?: true; id?: string },
   reportToken: string | null
 ) => asPlayer(code, claim, ask, reportToken);
 

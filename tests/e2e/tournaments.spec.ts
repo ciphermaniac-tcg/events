@@ -2808,7 +2808,7 @@ test('a reporting player asks staff to drop them and can take it back until staf
   await expect(page.getByRole('button', { name: 'Request drop' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel request' }).click();
   await expect(page.getByRole('button', { name: 'Request drop' })).toBeVisible();
-  expect(asked[1]).toMatchObject({ request: 'drop', cancel: true });
+  expect(asked[1]).toMatchObject({ request: 'drop', cancel: true, id: 'request-1' });
 });
 
 test('with divisions on their own clocks, the running one leads and the one waiting says so', async ({ page }) => {

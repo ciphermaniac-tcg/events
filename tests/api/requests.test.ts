@@ -188,3 +188,18 @@ test('staff answer only with an answer some request takes', async () => {
   assert.equal((await answer({ id, status: 'done' })).status, 400, 'a drop is confirmed or declined, not done');
   assert.equal((await answer({ id, status: 'declined' })).status, 200);
 });
+
+test('a cancel sent twice is answered as the first was, and cancels no newer request', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-18T17:00:00Z') });
+  const { code, ask, shown } = await eventWithPhone();
+  await ask({ request: 'drop' });
+  const cancel = { request: 'drop', cancel: true, id: (await shown('drop'))?.id };
+  assert.equal((await ask(cancel)).status, 200);
+  const version = await versionOf(code);
+  assert.deepEqual([(await ask(cancel)).status, await versionOf(code)], [200, version]);
+  mock.timers.tick(REQUEST_COOLDOWN_MS);
+  assert.equal((await ask({ request: 'drop' })).status, 200);
+  assert.equal((await ask(cancel)).status, 400, 'the one it names is gone');
+  assert.equal((await shown('drop'))?.status, 'open');
+  assert.equal((await ask({ request: 'drop', cancel: true })).status, 200, 'an older page names none');
+});
