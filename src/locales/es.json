@@ -226,7 +226,6 @@
   "Could not find a free tournament code": "No se encontró un código de torneo libre",
   "Could not parse the .tdf: {error}": "No se pudo interpretar el .tdf: {error}",
   "Could not read the .tdf: {error}": "No se pudo leer el .tdf: {error}",
-  "Could not save the deck": "No se pudo guardar el mazo",
   "Could not send the .tdf: {error}": "No se pudo enviar el .tdf: {error}",
   "Couldn’t load this event": "No se pudo cargar este evento",
   "Couldn’t load this profile": "No se pudo cargar este perfil",

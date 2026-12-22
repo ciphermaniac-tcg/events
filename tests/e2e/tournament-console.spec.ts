@@ -3590,6 +3590,43 @@ test('both answers to a drop request wait on the one given', async ({ page }) =>
   expect(held.asks()).toBe(1);
 });
 
+test('a deck picked shows at once, and goes back with the reason when it is not saved', async ({ page }) => {
+  await mockConsole(page, event(8, 0, true), settingsOf({ deckVisibility: 'always' }));
+  const url = `**/api/tournaments/${CODE}/decks`;
+  await page.route(url, route => route.fulfill({ status: 503, json: { error: 'Unavailable' } }));
+  const held = await holdRoute(page, url, 'PUT');
+  await page.getByRole('tab', { name: 'Players' }).click();
+  const picker = page.getByRole('combobox', { name: 'Deck' }).first();
+  await picker.fill('Homebrew Box');
+  await picker.press('Enter');
+  await expect(picker).toHaveValue('Homebrew Box');
+  held.release();
+  await expect(page.getByRole('alert')).toHaveText(['Unavailable']);
+  await expect(picker).toHaveValue('');
+});
+
+test('a deck picked again while a first pick is being refused stands, and is saved', async ({ page }) => {
+  await mockConsole(page, event(8, 0, true), settingsOf({ deckVisibility: 'always' }), [], true);
+  const url = `**/api/tournaments/${CODE}/decks`;
+  let answers = 0;
+  await page.route(url, route =>
+    (answers += 1) === 1 ? route.fulfill({ status: 503, json: { error: 'Unavailable' } }) : route.fallback()
+  );
+  const held = await holdRoute(page, url, 'PUT');
+  await page.getByRole('tab', { name: 'Players' }).click();
+  const picker = page.getByRole('combobox', { name: 'Deck' }).first();
+  for (const deck of ['Homebrew Box', 'Other Box', 'Homebrew Box']) {
+    await picker.fill(deck);
+    await picker.press('Enter');
+    await expect(picker).toHaveValue(deck);
+  }
+  expect(held.asks()).toBe(1);
+  held.release();
+  await expect.poll(() => answers).toBe(2);
+  await expect(picker).toHaveValue('Homebrew Box');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('Set waits while another clock change is on its way, and then takes the time typed', async ({ page }) => {
   await mockConsole(page, partlyPlayed(8, 0, 2), settingsOf({}), [], true);
   const held = await holdRoute(page, `**/api/tournaments/${CODE}/commands`, 'POST');

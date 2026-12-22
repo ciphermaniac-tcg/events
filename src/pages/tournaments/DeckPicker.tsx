@@ -3,12 +3,11 @@
  * where the list has none, and Clear once one is set.
  */
 
-import { createSignal } from 'solid-js';
 import { SETTINGS_LIMITS } from '../../../shared/tournament/view';
 import { type Manage, setDeck } from '../../lib/tournament/api';
+import { createChoice } from './choice';
 import { DeckCombo } from '../live/LiveDeck';
 import type { ReportedDeck } from '../live/reportedDeck';
-import { ErrorLine } from './Field';
 import { t } from '../../lib/i18n';
 import type { ManageState } from './manageState';
 
@@ -18,38 +17,32 @@ export function DeckPicker(props: {
   playerId: string;
   decks: readonly ReportedDeck[];
 }) {
-  const [error, setError] = createSignal<string | null>(null);
-  const label = () => props.manage.decks[props.playerId];
+  // One refused goes back, and the console says why.
+  const { put, choose } = createChoice((archetype: string | null) => {
+    const { state, playerId } = props;
+    const { code } = props.manage;
+    return state.run(() => setDeck(code, playerId, archetype));
+  });
+  const label = () => (put() === undefined ? props.manage.decks[props.playerId] : put());
   // The list's own entry, so the box draws its sprites and marks its row.
   const selected = () => {
     const current = label();
     return current ? (props.decks.find(deck => deck.label === current) ?? { label: current }) : undefined;
   };
-  async function pick(archetype: string | null) {
-    setError(null);
-    const { code } = props.manage;
-    const id = props.playerId;
-    if (!(await props.state.run(() => setDeck(code, id, archetype)))) {
-      setError(t('Could not save the deck'));
-    }
-  }
+  // live-deck-picker: the shared sprite treatment for the list and field (components.css).
   return (
-    <>
-      {/* live-deck-picker: the shared sprite treatment for the list and field (components.css). */}
-      <span class='tm-deck-pick live-deck-picker'>
-        <DeckCombo
-          decks={props.decks}
-          selected={selected()}
-          placeholder={t('Deck')}
-          custom={SETTINGS_LIMITS.archetype}
-          onPick={deck => void pick(deck.label)}
-        />
-        {/* Kept, hidden, in a row without a deck: its slot is as wide as the word in every language. */}
-        <button type='button' class='btn btn-ghost tm-small' disabled={!label()} onClick={() => void pick(null)}>
-          {t('Clear')}
-        </button>
-      </span>
-      <ErrorLine message={error()} />
-    </>
+    <span class='tm-deck-pick live-deck-picker'>
+      <DeckCombo
+        decks={props.decks}
+        selected={selected()}
+        placeholder={t('Deck')}
+        custom={SETTINGS_LIMITS.archetype}
+        onPick={deck => void choose(deck.label)}
+      />
+      {/* Kept, hidden, in a row without a deck: its slot is as wide as the word in every language. */}
+      <button type='button' class='btn btn-ghost tm-small' disabled={!label()} onClick={() => void choose(null)}>
+        {t('Clear')}
+      </button>
+    </span>
   );
 }
