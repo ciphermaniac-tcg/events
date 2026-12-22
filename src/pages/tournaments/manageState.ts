@@ -15,6 +15,9 @@ import { announceChange } from '../../lib/tournament/changes';
 import { EMPTY_LIVE_DATA, type LiveData, liveFailure } from '../../lib/tournament/liveData';
 import { shared } from '../../lib/tournament/share';
 
+/** Whether a request's effect shows in a copy of the event: what tells a lost answer from a request that never arrived. */
+type Unanswered = (event: Manage) => boolean;
+
 export interface ManageState {
   data: () => Manage | null;
   loadError: () => ApiError | null;
@@ -29,9 +32,10 @@ export interface ManageState {
   take: (next: Manage) => void;
   /** Waits on a request that changes something beside the event, and shows why if it fails; whether it went through. */
   act: (request: Promise<unknown>) => Promise<boolean>;
-  send: (command: Command) => Promise<boolean>;
-  /** As send, but null when the request got no answer from the server, as when the connection is down. */
-  deliver: (command: Command) => Promise<boolean | null>;
+  /** `shows`: what says it landed after all, when its answer was lost; without one it counts as failed. */
+  send: (command: Command, shows?: Unanswered) => Promise<boolean>;
+  /** As send, but null when it can go again: no answer came, as when the connection is down, or the site was too busy. */
+  deliver: (command: Command, shows?: Unanswered) => Promise<boolean | null>;
   /** Shows why something the console tried did not happen, where no request failed to say so. */
   fail: (message: string) => void;
   clearError: () => void;
@@ -44,7 +48,15 @@ export function createManage(code: () => string): ManageState {
   // A count, since results go out one after another without waiting: busy until the last one answers.
   const [sending, setSending] = createSignal(0);
   const busy = () => sending() > 0;
+  /** What would show that the error now on screen is no longer true. */
+  let unanswered: Unanswered | undefined;
   const [freshness, setFreshness] = createSignal<LiveData>(EMPTY_LIVE_DATA);
+
+  /** Says why something did not happen, or nothing, until something else is said or `shows` finds it did. */
+  function say(message: string | null, shows?: Unanswered) {
+    unanswered = shows;
+    setError(message);
+  }
 
   /**
    * Takes a copy unless it is older than the one shown. A refresh can land
@@ -62,6 +74,11 @@ export function createManage(code: () => string): ManageState {
     if (shown?.code === next.code && next.version > shown.version) {
       // A big screen open in another tab looks again now rather than at its next poll.
       announceChange(next.code, next.version);
+    }
+    const now = data();
+    // The request the console last said got no answer landed after all.
+    if (now && unanswered?.(now)) {
+      say(null);
     }
   }
 
@@ -85,22 +102,37 @@ export function createManage(code: () => string): ManageState {
     }
   }
 
-  /** Whether the request went through: null when it failed without the server answering. */
-  async function attempt(request: Promise<unknown>): Promise<boolean | null> {
+  /**
+   * Whether the request went through: null when it failed without the server
+   * answering, or too busy to take it (409), as when many results arrive at
+   * once, and the event, read again at once, does not show it (`shows`).
+   */
+  async function attempt(request: Promise<unknown>, shows?: Unanswered): Promise<boolean | null> {
     setSending(count => count + 1);
-    setError(null);
+    say(null);
     try {
       await request;
       return true;
     } catch (err) {
-      setError(errorText(err));
-      return err instanceof ApiError && err.status > 0 ? false : null;
+      if (err instanceof ApiError && err.status > 0 && err.status !== 409) {
+        say(errorText(err));
+        return false;
+      }
+      // Said only once the event has been read again, so one that landed neither shows a failure nor hides another's.
+      const read = await load();
+      const now = data();
+      if (read && now && shows?.(now)) {
+        return true;
+      }
+      say(errorText(err), shows);
+      return null;
     } finally {
       setSending(count => count - 1);
     }
   }
 
   const act = (request: Promise<unknown>) => attempt(request).then(Boolean);
+  const deliver = (command: Command, shows?: Unanswered) => attempt(sendCommand(code(), command).then(take), shows);
 
   return {
     data,
@@ -113,9 +145,9 @@ export function createManage(code: () => string): ManageState {
     run: request => act(Promise.resolve().then(request).then(take)),
     take,
     act,
-    send: command => act(sendCommand(code(), command).then(take)),
-    deliver: command => attempt(sendCommand(code(), command).then(take)),
-    fail: message => setError(message),
-    clearError: () => setError(null)
+    send: (command, shows) => deliver(command, shows).then(Boolean),
+    deliver,
+    fail: message => say(message),
+    clearError: () => say(null)
   };
 }

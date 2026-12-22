@@ -79,3 +79,66 @@ test('run takes a request that answers with the event, and shows why one that th
   assert.equal(await manage.act(Promise.resolve()), true);
   assert.equal(manage.error(), null, 'a request that goes through clears the last failure');
 });
+
+const pairing = { type: 'pairRound', pod: 'masters', after: 3 } as const;
+const isPaired = (now: Manage) => now.version > 1;
+
+/** A console at version 1 whose commands get no answer, or a `refusal`, and whose reads then find `found`: a copy, or no connection. */
+function unanswered(found: Manage | null, refusal?: Response) {
+  const manage = createManage(() => 'EVENT1');
+  manage.take(event(1));
+  const sent: string[] = [];
+  mock.method(globalThis, 'fetch', async (url: string) => {
+    sent.push(url);
+    if (url.endsWith('/commands') && refusal) {
+      return refusal;
+    }
+    if (url.endsWith('/commands') || !found) {
+      throw new TypeError('Failed to fetch');
+    }
+    return answer(found);
+  });
+  return { manage, sent };
+}
+const NO_ANSWER = 'Couldn’t reach the site. Check your connection.';
+
+test('a command whose answer was lost is not a failure when the event shows it landed', async () => {
+  const { manage, sent } = unanswered(event(2));
+  assert.equal(await manage.send(pairing, isPaired), true);
+  assert.equal(manage.error(), null);
+  assert.equal(sent.filter(url => url.endsWith('/commands')).length, 1, 'sent once');
+});
+
+test('a lost command that does not show says why, until a later look finds it', async () => {
+  const { manage } = unanswered(event(1));
+  assert.equal(await manage.deliver(pairing, isPaired), null);
+  assert.equal(manage.error(), NO_ANSWER);
+  manage.take(event(2));
+  assert.equal(manage.error(), null);
+});
+
+test('a lost command nothing can vouch for shows the event as it is now, and still says why', async () => {
+  const { manage } = unanswered(event(2));
+  assert.equal(await manage.send({ type: 'adjustClock', pod: 'masters', seconds: 60 }), false);
+  assert.equal(manage.data()?.version, 2, 'read again');
+  assert.equal(manage.error(), NO_ANSWER);
+});
+
+test('a command the site was too busy to take is one to send again, not one refused', async () => {
+  const { manage } = unanswered(event(1), answer({ error: 'Busy; try again' }, 409));
+  assert.equal(await manage.deliver(pairing, isPaired), null);
+});
+
+test('a command that landed leaves another’s refusal on screen', async () => {
+  const { manage } = unanswered(event(2));
+  const lost = manage.send(pairing, isPaired);
+  manage.fail('This result was changed on another device.');
+  assert.equal(await lost, true);
+  assert.equal(manage.error(), 'This result was changed on another device.');
+});
+
+test('out of reach, a command is never said to have landed, whatever the old copy shows', async () => {
+  const { manage } = unanswered(null);
+  assert.equal(await manage.send(pairing, () => true), false);
+  assert.equal(manage.error(), NO_ANSWER);
+});

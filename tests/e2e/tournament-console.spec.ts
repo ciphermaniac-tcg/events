@@ -507,7 +507,9 @@ test('on a 320px phone, a result not saved keeps its words clear of the table nu
   expect(table).toBeLessThanOrEqual(label?.x ?? 0);
 });
 
-test('a retry reads the event first and sends nothing when the result had landed', async ({ page }) => {
+test('a result whose answer is lost settles by itself when the event shows it, and is not sent twice', async ({
+  page
+}) => {
   const t = event(8, 0, true);
   const match = firstMatch(t);
   await mockConsole(page, t, settingsOf({}));
@@ -515,24 +517,45 @@ test('a retry reads the event first and sends nothing when the result had landed
   await expect(rowOf(page, match)).toBeVisible();
   const landed = runCommands(t, { type: 'reportResult', pod: 'masters', round: 1, ...match, outcome: 'p1' });
   const tries: Command[] = [];
-  let saved = false;
   await page.route(`**/api/tournaments/${CODE}/commands`, route => {
     tries.push((route.request().postDataJSON() as { command: Command }).command);
     // Stored, and the answer lost on its way back.
-    saved = true;
     return route.abort('connectionreset');
   });
   await page.route(`**/api/tournaments/${CODE}/manage*`, route =>
-    saved ? route.fulfill({ json: consoleOf(landed, 4) }) : route.fulfill({ status: 204 })
+    tries.length > 0 ? route.fulfill({ json: consoleOf(landed, 4) }) : route.fulfill({ status: 204 })
   );
   await rowOf(page, match).locator('.tm-seat-link').first().dblclick();
-  const unsaved = rowOf(page, match).getByRole('group', { name: 'Result not saved' });
-  await unsaved.getByRole('button', { name: 'Retry' }).click();
-  // The saved result, not the preview a retry shows while it reads the event.
-  await expect(rowOf(page, match).locator('.tm-pending-mark.is-awaiting')).toHaveCount(0);
   await expect(rowOf(page, match).locator('.tm-mark.is-win > [aria-hidden]')).toHaveText('W');
-  await expect(unsaved).toHaveCount(0);
+  await expect(rowOf(page, match).locator('.tm-pending-mark.is-awaiting')).toHaveCount(0);
+  await expect(rowOf(page, match).getByRole('group', { name: 'Result not saved' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect(tries).toHaveLength(1);
+});
+
+test('a pairing whose answer is lost keeps its error until the round shows, whatever else comes back', async ({
+  page
+}) => {
+  const t = event(8, 1, false);
+  await mockConsole(page, t, settingsOf({}));
+  const pairings: Command[] = [];
+  let shown = consoleOf(t, 4);
+  await page.route(`**/api/tournaments/${CODE}/commands`, route => {
+    pairings.push((route.request().postDataJSON() as { command: Command }).command);
+    return route.abort('connectionreset');
+  });
+  await page.route(`**/api/tournaments/${CODE}/manage*`, route => route.fulfill({ json: shown }));
+  await page.getByRole('button', { name: 'Pair round 2' }).first().click();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t reach the site');
+  const looked = page.waitForResponse(response => response.url().includes('/manage'));
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await looked;
+  await expect(page.getByRole('alert')).toContainText('Couldn’t reach the site');
+  // Stored after all, as the next look shows.
+  shown = consoleOf(runCommands(t, { type: 'pairRound', pod: 'masters' }), 5);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(pairings).toEqual([{ type: 'pairRound', pod: 'masters', after: 1 }]);
 });
 
 test('a failed result can be discarded, and the row reads as it stands', async ({ page }) => {

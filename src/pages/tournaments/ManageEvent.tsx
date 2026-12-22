@@ -562,8 +562,8 @@ function Console(props: { state: ReturnType<typeof createManage>; manage: Manage
   const heroState: ManageState = {
     // eslint-disable-next-line solid/reactivity -- the console's state is the same object for as long as it is open
     ...props.state,
-    send: async command => {
-      const sent = await props.state.send(command);
+    send: async (command, shows) => {
+      const sent = await props.state.send(command, shows);
       if (open && sent && (command.type === 'pairRound' || command.type === 'startTopCut')) {
         setTab('round');
         // Focus follows to the new pairings, rather than falling to the page with the button pressed,
@@ -775,7 +775,7 @@ export function ManageEvent(props: { code: string }) {
       }
       // One look at a time, waiting longer after each that fails, and at once when the tab is back in view.
       const polls = schedulePolls(
-        () => (state.busy() ? Promise.resolve(true) : state.load()),
+        () => state.load(),
         () => document.hidden,
         () => pollEvery(state.data(), params.tab)
       );

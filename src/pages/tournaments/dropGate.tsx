@@ -8,6 +8,7 @@
 import { createSignal, type JSX, Show, Suspense } from 'solid-js';
 import { lazyChunk } from '../../lib/preloadRecovery';
 import { openDrops, type PlayerRequest } from '../../../shared/tournament/requests';
+import { pairedSince } from '../../../shared/tournament/pairedSince';
 import { latestRound } from '../../../shared/tournament/rounds';
 import type { Pod } from '../../../shared/tournament/types';
 import type { Manage } from '../../lib/tournament/api';
@@ -57,7 +58,10 @@ export function createDropGate(props: { state: () => ManageState; manage: () => 
     const pod = props.pod();
     setAsking(false);
     if (pod) {
-      void props.state().send({ type: 'pairRound', pod: pod.category, after: latestRound(pod)?.number ?? 0 });
+      const after = latestRound(pod)?.number ?? 0;
+      void props
+        .state()
+        .send({ type: 'pairRound', pod: pod.category, after }, now => pairedSince(now.tournament, pod.category, after));
     }
   }
   return {

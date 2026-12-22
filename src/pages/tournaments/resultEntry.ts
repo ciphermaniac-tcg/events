@@ -218,7 +218,10 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod): Res
         return landed;
       }
       const expected = landed ?? result.expected;
-      const ok = await state().deliver({ type: 'reportResult', pod: category, ...command, expected });
+      const ok = await state().deliver(
+        { type: 'reportResult', pod: category, ...command, expected },
+        now => standingFor(now, result) === result.outcome
+      );
       if (latest(key, mine)) {
         setSent(results => without(results, key));
         afterSend({ ...result, expected }, ok);
