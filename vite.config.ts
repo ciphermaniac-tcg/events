@@ -19,6 +19,8 @@ function eventsDataOrigin(): Plugin {
 
 /** The pages index.html asks for by address, and the modules each opens on. */
 const FIRST_PAGES = { home: ['HostIndex'], t: ['PublicEvent'], host: ['ManageEvent', 'RoundPanel'] };
+/** What only a tap on that page opens: asked for behind the rest, so the tables don't wait for it. */
+const TAPPED: Partial<Record<string, string>> = { t: 'PlayerSheet' };
 
 /** A chunk's own files and those of every chunk it imports, styles first. */
 function chunkFiles(bundle: Rolldown.OutputBundle, name: string, seen = new Set<string>()): Set<string> {
@@ -53,7 +55,8 @@ function pageFiles(): Plugin {
         return Object.entries(FIRST_PAGES)
           .reduce((out, [page, modules]) => {
             const files = new Set(modules.flatMap(filesOf).filter(file => !shell.has(file)));
-            return out.replace(`%FILES_${page}%`, [...files].join(' '));
+            const late = filesOf(TAPPED[page] ?? '').filter(file => !shell.has(file) && !files.has(file));
+            return out.replace(`%FILES_${page}%`, [...files, ...(late.length ? ['+', ...late] : [])].join(' '));
           }, html)
           .replace(/\s*<link rel="stylesheet"[^>]*href="\/([^"]+)">/, (_, file: string) => {
             sheet = file;
@@ -120,7 +123,7 @@ export default defineConfig({
               // as many exports as it adds is the one that stays cheap.
               name: 'tournament',
               priority: 1,
-              test: /(?:src[\\/]components[\\/](?!CurrentEvent|Combo|InfoTip)|src[\\/]main\.tsx$|tournaments[\\/](Field|OptionsMenu|Modal|ConfirmAction|Hero|Trail|Squares|copied|action)\.tsx?$|src[\\/]lib[\\/](media|focusTrap|format|concurrency)\.ts$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.|bracket\.|decklist\.|corrections\.|penaltyNotes\.|podding\.|seeding\.|deckChecks\.|staffRecords\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.|viewPoll\.|eventCopies\.|sampleSchedule\.|historyCopies\.|playerNow\.|awaitingMarks\.))/,
+              test: /(?:src[\\/]components[\\/](?!CurrentEvent|Combo|InfoTip)|src[\\/]main\.tsx$|tournaments[\\/](Field|Modal|ConfirmAction|Hero|Trail|Squares|copied|action)\.tsx?$|src[\\/]lib[\\/](media|format|concurrency)\.ts$|shared[\\/]tournament[\\/](?!tdf\.|xml\.|eventTime\.|requests\.|returns\.|lifecycleWorkflow\.|repairable\.|revision\.|tomClock\.|bracket\.|decklist\.|corrections\.|penaltyNotes\.|podding\.|seeding\.|deckChecks\.|staffRecords\.)|src[\\/]lib[\\/]tournament[\\/](?!admin|applications|clerk|exportTdf|setupDraft|staff\.|stores\.|changes\.|tomSaves\.|liveData\.|tomLink\.|share\.|corrections\.|fileTicks\.|tomDelivery\.|currentEvent\.|viewPoll\.|eventCopies\.|sampleSchedule\.|historyCopies\.|playerNow\.|awaitingMarks\.|bracket\.))/,
               includeDependenciesRecursively: true
             },
             // The Swiss engine runs in the browser only for the /host home page's sample event. Its own

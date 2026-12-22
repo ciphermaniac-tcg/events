@@ -50,30 +50,35 @@
        it came. main.tsx waits for it before the app draws. The build fills in the files (vite.config.ts), which
        leaves the script, and so its hash in _headers, the same in every build. A file that fails here is asked
        for again when the page imports it.
-       Then Inter (src/styles/fonts.css), one file for every weight. Text paints in its matched fallback
-       meanwhile. When this page took over 1.5 s to arrive, the font waits for the shared code to run: even at
-       low priority, it was on its way before the code was asked for. -->
+       Then what only a tap opens, the files after a +, and Inter (src/styles/fonts.css), one file for every
+       weight. Text paints in its matched fallback meanwhile. When this page took over 1.5 s to arrive, both wait
+       for the shared code to run: even at low priority, they were on their way before the code was asked for. -->
   <script data-css="%STYLESHEET%" data-home="%FILES_home%" data-t="%FILES_t%" data-host="%FILES_host%">
     (function (page, files) {
-      function ask(file, as) {
+      function ask(file, as, late) {
         var link = document.createElement('link');
         link.rel = as ? 'preload' : 'modulepreload';
         if (as) { link.as = as; }
-        if (as === 'font') { link.fetchPriority = 'low'; }
+        if (late) { link.fetchPriority = 'low'; }
         link.crossOrigin = '';
         link.href = '/' + file;
         return document.head.appendChild(link);
       }
-      function font() { ask('fonts/inter-latin.woff2', 'font'); }
+      function askAll(list, late) {
+        (list || '').split(' ').forEach(function (file) { if (file) { ask(file, /css$/.test(file) ? 'style' : '', late); } });
+      }
+      var lists = (page && files[page[1] || 'home'] || '').split(' + ');
+      function behind() {
+        askAll(lists[1], true);
+        ask('fonts/inter-latin.woff2', 'font', true);
+      }
       document.addEventListener('load', function (event) {
         var link = event.target;
         if (link.rel === 'preload' && 'sheet' in link.dataset) { link.rel = 'stylesheet'; }
       }, true);
       if (files.css) { ask(files.css, 'style').dataset.sheet = ''; }
-      ((page && files[page[1] || 'home'] || '').match(/\S+/g) || []).forEach(function (file) {
-        ask(file, /css$/.test(file) ? 'style' : '');
-      });
-      if (performance.now() < 1500) { font(); } else { addEventListener('DOMContentLoaded', font); }
+      askAll(lists[0]);
+      if (performance.now() < 1500) { behind(); } else { addEventListener('DOMContentLoaded', behind); }
     })(/^\/(?:(t|host)\/\w|$)/.exec(location.pathname), document.currentScript.dataset);
   </script>
 </head>

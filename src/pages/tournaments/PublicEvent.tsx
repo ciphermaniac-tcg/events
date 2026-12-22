@@ -20,8 +20,10 @@ import {
   type JSX,
   onCleanup,
   onMount,
-  Show
+  Show,
+  Suspense
 } from 'solid-js';
+import { warmChunks } from '../../lib/preloadRecovery';
 import { lazyOnAir, lazyPanel } from './lazyPanel';
 import { eventSeason } from '../../../shared/tournament/divisions';
 import { hasStarted, latestRound, livePods, playerPod, podOf, regularRounds } from '../../../shared/tournament/rounds';
@@ -66,7 +68,6 @@ import { leadDivision } from './clockOrder';
 import { formatFee } from '../../lib/events/format';
 import { eventDate, EventLogistics, rosterFull, timeShown } from './EventLogistics';
 import { FinalResults } from './FinalResults';
-import { PlayerSheet } from './PlayerSheet';
 import { PublicPairings } from './PublicPairings';
 import type { Identified } from './Identify';
 import { StandingsTable } from './StandingsTable';
@@ -86,6 +87,7 @@ import { createView, missing } from './eventView';
 const BigScreen = lazyOnAir(() => import('./BigScreen').then(m => ({ default: m.BigScreen })));
 const StreamOverlay = lazyOnAir(() => import('./StreamOverlay').then(m => ({ default: m.StreamOverlay })));
 const DeckStats = lazyPanel(() => import('./DeckStats').then(m => ({ default: m.DeckStats })));
+const PlayerSheet = lazyPanel(() => import('./PlayerSheet').then(m => ({ default: m.PlayerSheet })));
 const DecklistForm = lazyPanel(() => import('./DecklistForm').then(m => ({ default: m.DecklistForm })));
 
 type Tab = 'pairings' | 'standings' | 'decks' | 'decklist';
@@ -449,6 +451,8 @@ function EventBody(props: {
   const [roundChoice, setRoundChoice] = createSignal<number | null>(null);
   const [query, setQuery] = createSignal('');
   const [open, setOpen] = createSignal<string | null>(null);
+  // index.html asks for it right behind the tables' own code (see vite.config.ts), so it is here or about to be.
+  onMount(() => warmChunks([PlayerSheet.preload]));
   // eslint-disable-next-line solid/reactivity -- the page is one event's for as long as it is open
   const [following, setFollowing] = createSignal(readFollowing(props.view.code));
   const follow = (id: string) => setFollowing(toggleFollowing(props.view.code, id));
@@ -665,23 +669,25 @@ function EventBody(props: {
           />
         </Show>
       </TabPanel>
-      <Show when={open()}>
-        {id => (
-          <OpenPlayer
-            view={props.view}
-            fallback={pod()}
-            id={id()}
-            me={me()}
-            watching={watching()}
-            onIdentified={identified}
-            onForget={forget}
-            onOpen={setOpen}
-            names={names()}
-            following={following()}
-            onFollow={follow}
-          />
-        )}
-      </Show>
+      <Suspense>
+        <Show when={open()}>
+          {id => (
+            <OpenPlayer
+              view={props.view}
+              fallback={pod()}
+              id={id()}
+              me={me()}
+              watching={watching()}
+              onIdentified={identified}
+              onForget={forget}
+              onOpen={setOpen}
+              names={names()}
+              following={following()}
+              onFollow={follow}
+            />
+          )}
+        </Show>
+      </Suspense>
     </>
   );
 }

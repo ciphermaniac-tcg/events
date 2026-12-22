@@ -20,6 +20,7 @@ test('index.html names each page’s files beyond the shell, once, takes over it
     chunk('shared.js', ['core.js'], ['shared.css']),
     chunk('home.js', ['core.js'], [], 'HostIndex'),
     chunk('event.js', ['shared.js', 'core.js'], ['event.css'], 'PublicEvent'),
+    chunk('sheet.js', ['shared.js'], ['sheet.css'], 'PlayerSheet'),
     chunk('console.js', ['shared.js'], [], 'ManageEvent'),
     chunk('round.js', ['shared.js'], [], 'RoundPanel')
   ];
@@ -29,7 +30,7 @@ test('index.html names each page’s files beyond the shell, once, takes over it
       '<!-- why --><link rel="stylesheet" crossorigin href="/shell.css">%STYLESHEET%|%FILES_home%|%FILES_t%|%FILES_host%',
       { bundle, chunk: chunks[0] }
     ),
-    'shell.css|home.js|event.css event.js shared.css shared.js|console.js shared.css shared.js round.js'
+    'shell.css|home.js|event.css event.js shared.css shared.js + sheet.css sheet.js|console.js shared.css shared.js round.js'
   );
 });
 

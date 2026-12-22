@@ -179,6 +179,25 @@ test('a tab that was signed in asks for the dashboard while the session is on it
   }
 });
 
+test('the tables wait for no player sheet, and a name tapped before its code has come opens once it has @mobile', async ({
+  page
+}) => {
+  await mockEvent(page);
+  const sheet = deferred<void>();
+  await page.route(`**/${chunkOf('src/pages/tournaments/PlayerSheet.tsx')}`, async route => {
+    await sheet.promise;
+    await route.continue();
+  });
+  await page.goto(`/t/${CODE}`, { waitUntil: 'commit' });
+  const rows = page.locator('.tm-matches tbody tr:not(.tm-group-row)');
+  await expect(rows).toHaveCount(4);
+  await rows.first().getByRole('button').first().click();
+  await expect(rows).toHaveCount(4);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  sheet.resolve();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
 test('a page draws every weight it sets from the one preloaded font file', async ({ page }) => {
   await mockEvent(page);
   const asked = requests(page);
@@ -343,7 +362,9 @@ for (const { link, late } of [
   { link: 'quick', late: false },
   { link: 'slow', late: true }
 ]) {
-  test(`on a ${link} connection the font ${late ? 'waits for' : 'comes beside'} the shared code`, async ({ page }) => {
+  test(`on a ${link} connection the font and player sheet ${late ? 'wait for' : 'come beside'} the shared code`, async ({
+    page
+  }) => {
     await mockEvent(page);
     const asked = requests(page);
     if (late) {
@@ -354,11 +375,12 @@ for (const { link, late } of [
     }
     const release = await openHeld(page, `/t/${CODE}`);
     await expect(page.locator('main .skeleton').first()).toBeVisible();
-    const fonts = () => asked.filter(url => url.endsWith('.woff2')).length;
+    const sheet = chunkOf('src/pages/tournaments/PlayerSheet.tsx');
+    const times = () => ['.woff2', sheet].map(file => asked.filter(url => url.endsWith(file)).length);
     await expect.poll(() => asked.some(url => url.endsWith('/api/me'))).toBe(true);
     await page.waitForTimeout(200);
-    expect(fonts()).toBe(late ? 0 : 1);
+    expect(times()).toEqual(late ? [0, 0] : [1, 1]);
     release();
-    await expect.poll(fonts).toBe(1);
+    await expect.poll(times).toEqual([1, 1]);
   });
 }
