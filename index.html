@@ -45,28 +45,33 @@
     })(/^\/t\/(\w+)/.exec(location.pathname), document.currentScript.dataset.origin);
   </script>
 
-  <!-- The page's own code, beside the shell's rather than a round trip after it, and the stylesheet, which
-       asked for from a script doesn't hold the first paint; main.tsx waits for it before the app draws. The
-       build fills in the files (vite.config.ts), which leaves the script, and so its hash in _headers, the
-       same in every build. A chunk that fails here is asked for again when the page imports it.
+  <!-- The page's own code, beside the shell's rather than a round trip after it, and its stylesheet, fetched as
+       a preload and put to use once it is in: as a stylesheet from the start, Safari would paint nothing until
+       it came. main.tsx waits for it before the app draws. The build fills in the files (vite.config.ts), which
+       leaves the script, and so its hash in _headers, the same in every build. A file that fails here is asked
+       for again when the page imports it.
        Then Inter (src/styles/fonts.css), one file for every weight. Text paints in its matched fallback
        meanwhile. When this page took over 1.5 s to arrive, the font waits for the shared code to run: even at
-       low priority, its 47 KB were on their way before the code was asked for. -->
+       low priority, it was on its way before the code was asked for. -->
   <script data-css="%STYLESHEET%" data-home="%FILES_home%" data-t="%FILES_t%" data-host="%FILES_host%">
     (function (page, files) {
-      function ask(rel, file, as) {
+      function ask(file, as) {
         var link = document.createElement('link');
-        link.rel = rel;
+        link.rel = as ? 'preload' : 'modulepreload';
         if (as) { link.as = as; }
         if (as === 'font') { link.fetchPriority = 'low'; }
         link.crossOrigin = '';
         link.href = '/' + file;
         return document.head.appendChild(link);
       }
-      function font() { ask('preload', 'fonts/inter-latin.woff2', 'font'); }
-      if (files.css) { ask('stylesheet', files.css).onerror = function () { this.dataset.failed = ''; }; }
+      function font() { ask('fonts/inter-latin.woff2', 'font'); }
+      document.addEventListener('load', function (event) {
+        var link = event.target;
+        if (link.rel === 'preload' && 'sheet' in link.dataset) { link.rel = 'stylesheet'; }
+      }, true);
+      if (files.css) { ask(files.css, 'style').dataset.sheet = ''; }
       ((page && files[page[1] || 'home'] || '').match(/\S+/g) || []).forEach(function (file) {
-        if (/css$/.test(file)) { ask('preload', file, 'style'); } else { ask('modulepreload', file); }
+        ask(file, /css$/.test(file) ? 'style' : '');
       });
       if (performance.now() < 1500) { font(); } else { addEventListener('DOMContentLoaded', font); }
     })(/^\/(?:(t|host)\/\w|$)/.exec(location.pathname), document.currentScript.dataset);
@@ -77,15 +82,25 @@
        but it is a module script, so it does not run until the document has been
        parsed — long enough for someone who chose dark to be shown a white page
        first. Stored choice only; the system preference is handled in CSS
-       (tokens.css) for exactly the same reason. -->
+       (tokens.css) for exactly the same reason. A big screen and a stream overlay are marked here too, as
+       TournamentsPage marks them: neither has a head, and an overlay lies over live video. -->
   <script>
     try {
       var saved = localStorage.getItem('cm:mode');
-      if (saved === 'light' || saved === 'dark') { document.body.dataset.mode = saved; }
+      if (saved === 'light' || saved === 'dark') {
+        document.body.dataset.mode = saved;
+        document.documentElement.style.colorScheme = saved;
+      }
     } catch (e) { /* storage unavailable: the CSS default stands */ }
+    if (/^\/t\/./.test(location.pathname)) {
+      var query = new URLSearchParams(location.search);
+      if (query.get('stream') === 'table' && query.get('table') > 0) { document.body.classList.add('tm-stream-mode'); }
+      if (query.get('screen') === '1' && !query.has('stream')) { document.body.classList.add('tm-screen-mode'); }
+    }
   </script>
   <!-- What the app draws first, the head and the loading blocks (src/app.tsx), painted before its code
-       arrives; main.tsx clears it as it renders. A big screen and a stream overlay have no head. -->
+       arrives; main.tsx clears it as it renders. The blocks are svg because Safari paints nothing while
+       scripts load until a page holds a picture or 200 characters. -->
   <div id="root">
     <!-- The full stylesheet's own values (tokens.css, base.css, components.css) for these few elements, so the
          first paint doesn't wait for it. They go with the rest of this as the app renders. -->
@@ -101,7 +116,9 @@
       .site-head-row { display: flex; align-items: center; height: 44px; padding-block: 0; }
       .site-head-name { display: inline-flex; align-items: center; gap: 8px; color: inherit; font: 700 15px/1.5 system-ui, sans-serif; letter-spacing: -0.01em; text-decoration: none; }
       .site-head-name small { margin-left: 1px; color: #b3b5b0; font-size: 15px; font-weight: 500; }
-      .skeleton { display: block; border-radius: 6px; background: var(--k); }
+      body:is(.tm-screen-mode, .tm-stream-mode) #root > * { display: none; }
+      body.tm-stream-mode { background: transparent; }
+      .skeleton { display: block; max-width: 100%; border-radius: 6px; background: var(--k); }
       @media (max-width: 640px) {
         .page { padding-block: 28px; }
         .site-head-row, .page { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
@@ -115,18 +132,13 @@
         </a>
       </div>
     </header>
-    <main class="page">
+    <main class="page" aria-busy="true">
       <div aria-hidden="true">
-        <span class="skeleton skeleton-block" style="width:220px;height:28px"></span>
-        <div><span class="skeleton skeleton-block" style="width:320px;height:13px"></span></div>
+        <svg class="skeleton skeleton-block" style="width:220px;height:28px"></svg>
+        <div><svg class="skeleton skeleton-block" style="width:320px;height:13px"></svg></div>
       </div>
     </main>
   </div>
-  <script>
-    if (/^\/t\/.*[?&](screen|stream)=/.test(location.pathname + location.search)) {
-      document.getElementById('root').textContent = '';
-    }
-  </script>
   <!-- Recovery: if the entry bundle fails to load (a cached shell pointing at
        a hashed asset a deploy has since removed), reload once with a fresh
        network fetch instead of leaving a blank page. Session-scoped

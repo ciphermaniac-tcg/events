@@ -31,20 +31,31 @@ if (!rootEl) {
 initTheme();
 initEventMemory();
 
-// index.html doesn't hold its first paint for the stylesheet, so the app waits for it here. One that failed is marked.
-const sheet = document.querySelector<HTMLLinkElement>('link[rel=stylesheet]:not([data-failed])');
-const styled =
-  sheet &&
-  !sheet.sheet &&
-  new Promise(settled => {
-    sheet.onload = settled;
-    sheet.onerror = settled;
-  });
+/** How long the app waits for a stylesheet that stalls or failed before it draws without. */
+const STYLE_WAIT_MS = 5_000;
+
+// index.html doesn't hold its first paint for the stylesheet, so the app waits for it here. A preload that hasn't come
+// by then is made the stylesheet anyway: a route's import would otherwise ask for its own and wait on that.
+const styled = new Promise<void>(settled => {
+  const sheet = () => document.querySelector<HTMLLinkElement>('link[data-sheet]');
+  const check = () => {
+    if (!sheet() || sheet()?.sheet) {
+      settled();
+    }
+  };
+  document.addEventListener('load', check, true);
+  check();
+  setTimeout(() => {
+    sheet()?.setAttribute('rel', 'stylesheet');
+    settled();
+  }, STYLE_WAIT_MS);
+});
 
 // Language before render too: the catalog is read as each string renders, so
 // it has to be in hand first. English settles at once, with no request.
 void Promise.all([initLocale(), styled]).then(() => {
   // index.html's first paint gives way to the same head and loading blocks, now live.
+  const focused = rootEl.contains(document.activeElement);
   rootEl.textContent = '';
   render(
     () => (
@@ -78,4 +89,7 @@ void Promise.all([initLocale(), styled]).then(() => {
     ),
     rootEl
   );
+  if (focused) {
+    rootEl.querySelector<HTMLElement>('.site-head-name')?.focus({ preventScroll: true });
+  }
 });
