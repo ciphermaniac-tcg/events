@@ -988,7 +988,12 @@ function EditRegistration(props: { form: Registration; reg: RegistrationProps })
           >
             {t('Withdraw')}
           </button>
-          <button type='button' class='btn btn-ghost tm-small' onClick={() => f().setWithdrawing(false)}>
+          <button
+            type='button'
+            class='btn btn-ghost tm-small'
+            disabled={f().busy()}
+            onClick={() => f().setWithdrawing(false)}
+          >
             {t('Keep my spot')}
           </button>
         </div>

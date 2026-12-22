@@ -791,3 +791,34 @@ test('a list changed while a save is out stays, still to be saved', async ({ pag
     DECK
   ]);
 });
+
+test('a withdrawal on its way is sent once, and no longer offers to keep the spot', async ({ page }) => {
+  await mockEvent(page, {});
+  let asked = 0;
+  let lose: () => void = () => undefined;
+  const lost = new Promise<void>(resolve => {
+    lose = resolve;
+  });
+  await page.route('**/decklists**', async route => {
+    if (route.request().method() !== 'DELETE') {
+      return route.fallback();
+    }
+    asked++;
+    await lost;
+    return route.abort('connectionreset');
+  });
+  await page.goto(`/t/${CODE}?tab=decklist`);
+  await page.getByRole('textbox', { name: 'Player ID' }).fill('7');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('textbox', { name: 'Birth year' }).fill('1998');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await page.getByRole('group', { name: 'Withdraw' }).getByRole('button', { name: 'Withdraw' }).click();
+  await expect(page.getByRole('button', { name: 'Keep my spot' })).toBeDisabled();
+  lose();
+  await expect(page.getByRole('alert')).toContainText('Couldn’t reach the site');
+  await page.getByRole('button', { name: 'Keep my spot' }).click();
+  await expect(page.getByRole('group', { name: 'Withdraw' })).toHaveCount(0);
+  expect(asked).toBe(1);
+});
