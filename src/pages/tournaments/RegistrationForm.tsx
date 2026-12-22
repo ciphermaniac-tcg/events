@@ -214,11 +214,7 @@ function createRegistration(props: RegistrationProps) {
       setChanged(true);
       set(value);
     };
-  const setField = (key: keyof PlayerProfile, value: string) => {
-    setSaved(null);
-    setChanged(true);
-    setProfile(prev => ({ ...prev, [key]: value }));
-  };
+  const setField = (key: keyof PlayerProfile, value: string) => edit(setProfile)({ ...profile(), [key]: value });
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
@@ -305,9 +301,12 @@ function createRegistration(props: RegistrationProps) {
       await saveTask();
     }
   }
+  /** The list as a save sends it. */
+  const listed = () => ({ mode: mode() ?? 'digital', deck: mode() === 'paper' ? '' : deck() }) as const;
   async function saveTask() {
     const before = recall(props.code);
     const sent = registrant();
+    const list = listed();
     const asSelf = self() !== null;
     const own = before?.token ?? crypto.randomUUID();
     // Kept before the list goes, so a list that lands without its answer is still this device's to change.
@@ -316,8 +315,7 @@ function createRegistration(props: RegistrationProps) {
       const was = kept();
       const result = await submitRegistration(props.code, {
         profile: sent,
-        mode: mode() ?? 'digital',
-        deck: mode() === 'paper' ? '' : deck(),
+        ...list,
         token: own,
         // One this form did not send as the account says so: the account's name stays its own (see decklists.ts).
         someoneElse: !(asSelf || madeAsAccount()),
@@ -328,11 +326,13 @@ function createRegistration(props: RegistrationProps) {
       hold(result.decklist);
       heldYear = birthYearOf(sent.birthDate);
       setProfile(sent);
-      setSaved(savedAs(step() === 'edit', result.decklist, props.withdrawable));
+      // A list changed while this one was out is still to be saved.
+      const unsaved = listed().mode !== list.mode || listed().deck !== list.deck;
+      setSaved(unsaved ? null : savedAs(step() === 'edit', result.decklist, props.withdrawable));
       setKept({ firstName: sent.firstName, lastName: sent.lastName });
       setNaming(false);
       setOwn(true);
-      setChanged(false);
+      setChanged(unsaved);
       setMadeAsAccount(made => made || asSelf);
       setStep('edit');
     } catch (err) {

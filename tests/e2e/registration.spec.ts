@@ -758,3 +758,36 @@ test('signed in at an unsanctioned event, the account’s own box asks for no Pl
     .click();
   await expect(page.getByRole('region', { name: 'Your registration' })).toHaveCount(0);
 });
+
+test('a list changed while a save is out stays, still to be saved', async ({ page }) => {
+  const { calls } = await mockEvent(page, {});
+  let answer = () => {};
+  const answered = new Promise<void>(resolve => {
+    answer = resolve;
+  });
+  await page.route('**/decklists', async route => {
+    await answered;
+    await route.fallback();
+  });
+  await page.goto(`/t/${CODE}?tab=decklist`);
+  await page.getByRole('textbox', { name: 'Player ID' }).fill('7');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('textbox', { name: 'Birth year' }).fill('1998');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const list = page.getByRole('textbox', { name: 'Decklist' });
+  const save = page.getByRole('button', { name: 'Save changes' });
+  await list.fill('60 Basic {P} Energy SVE 5');
+  await save.click();
+  await list.fill(DECK);
+  await expect(save).toBeDisabled();
+  answer();
+  await expect(save).toBeEnabled();
+  await expect(page.getByRole('status')).toHaveText('');
+  await expect(list).toHaveValue(DECK);
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText('Changes saved.');
+  expect(calls.filter(call => call.method === 'PUT').map(call => call.body?.deck)).toEqual([
+    '60 Basic {P} Energy SVE 5',
+    DECK
+  ]);
+});
