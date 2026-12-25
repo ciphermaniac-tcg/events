@@ -10,7 +10,6 @@
 
 import { normalizeArchetypeKey } from '../../../shared/data/archetypes/winRate';
 import { dataClient } from './client';
-import { normalizeIndexPercentScale } from './compat';
 import { createSignal } from 'solid-js';
 import type { ArchetypeIndexEntry } from '../../types';
 
@@ -21,7 +20,9 @@ const ONLINE_INDEX = '/reports/Online%20-%20Last%2014%20Days/archetypes/index.js
 
 /** The online meta's archetypes, in descending play order. */
 export async function fetchArchetypes(): Promise<ArchetypeIndexEntry[]> {
-  return normalizeIndexPercentScale(await fetchJson<ArchetypeIndexEntry[]>(ONLINE_INDEX));
+  const entries = await fetchJson<ArchetypeIndexEntry[]>(ONLINE_INDEX);
+  // The index stores each share as a 0–1 fraction.
+  return entries.map(entry => (typeof entry.percent === 'number' ? { ...entry, percent: entry.percent * 100 } : entry));
 }
 
 const [archetypeIconMap, setArchetypeIconMap] = createSignal(new Map<string, string[]>());

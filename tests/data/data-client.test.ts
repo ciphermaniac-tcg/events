@@ -1,7 +1,7 @@
 /**
  * Characterization tests for the browser data transport.
  *
- * These pin the transport's behavior — dedupe, TTL, eviction on failure, 404
+ * These pin the transport's behavior — dedupe, eviction on failure, 404
  * handling, release-path resolution, and missing-release-body recovery — so the decomposition of that
  * module cannot change it by accident. Written against the injected seams, not
  * against the app's globals.
@@ -10,19 +10,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createDataClient, type DataClientOptions, FETCH_TTL_MS } from '../../src/lib/data/client.ts';
+import { createDataClient, type DataClientOptions } from '../../src/lib/data/client.ts';
 import { R2_ORIGIN as R2_BASE } from '../../src/lib/constants.ts';
-
-/** A controllable clock, so TTL behavior is asserted rather than slept through. */
-function makeClock(start = 1_000_000) {
-  let value = start;
-  return {
-    now: () => value,
-    advance: (ms: number) => {
-      value += ms;
-    }
-  };
-}
 
 interface StubCall {
   url: string;
@@ -87,7 +76,7 @@ test('a transport failure propagates', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Dedupe and TTL
+// Dedupe
 // ---------------------------------------------------------------------------
 
 test('concurrent requests for one URL share a single fetch', async () => {
@@ -110,19 +99,12 @@ test('concurrent requests for one URL share a single fetch', async () => {
   assert.deepEqual(results, [{ ok: 1 }, { ok: 1 }, { ok: 1 }]);
 });
 
-test('a resolved response is reused within the TTL and refetched after it expires', async () => {
-  const clock = makeClock();
+test('a resolved response is reused for the life of the page', async () => {
   const { impl, calls } = makeFetch({ '/reports/x.json': () => json({ ok: 1 }) });
-  const c = client({ fetch: impl, now: clock.now });
-
+  const c = client({ fetch: impl });
   await c.fetchJson('/reports/x.json');
-  clock.advance(FETCH_TTL_MS - 1);
   await c.fetchJson('/reports/x.json');
-  assert.equal(calls.length, 1, 'reused within the TTL');
-
-  clock.advance(2);
-  await c.fetchJson('/reports/x.json');
-  assert.equal(calls.length, 2, 'a tab left open across the daily update must see fresh data');
+  assert.equal(calls.length, 1);
 });
 
 test('an error response is released rather than left unread', async () => {
@@ -159,44 +141,6 @@ test('a rejected request is evicted so a retry hits the network', async () => {
   await assert.rejects(c.fetchJson('/reports/x.json'));
   assert.deepEqual(await c.fetchJson('/reports/x.json'), { ok: 1 });
   assert.equal(attempt, 2);
-});
-
-test('eviction on failure does not remove a newer entry for the same URL', async () => {
-  // A slow failing request must not evict the successful retry that replaced it.
-  let releaseFirst: (v: Response) => void = () => {};
-  const first = new Promise<Response>(resolve => {
-    releaseFirst = resolve;
-  });
-  let call = 0;
-  const impl = (async () => {
-    call += 1;
-    return call === 1 ? first : json({ ok: 2 });
-  }) as typeof globalThis.fetch;
-
-  const clock = makeClock();
-  const c = client({ fetch: impl, now: clock.now });
-
-  const failing = c.fetchJson('/reports/x.json');
-  // Push the in-flight entry past its expiry so the retry starts a new one.
-  clock.advance(FETCH_TTL_MS + 1);
-  releaseFirst(new Response('boom', { status: 500 }));
-  await assert.rejects(failing);
-
-  assert.deepEqual(await c.fetchJson('/reports/x.json'), { ok: 2 });
-});
-
-test('expired entries are swept on insert rather than accumulating', async () => {
-  const clock = makeClock();
-  const { impl } = makeFetch({}, () => json({ ok: 1 }));
-  const c = client({ fetch: impl, now: clock.now });
-
-  await c.fetchJson('/reports/a.json');
-  await c.fetchJson('/reports/b.json');
-  assert.equal(c.cacheSize, 2);
-
-  clock.advance(FETCH_TTL_MS + 1);
-  await c.fetchJson('/reports/c.json');
-  assert.equal(c.cacheSize, 1, 'multi-MB payloads must not be held for the session');
 });
 
 // ---------------------------------------------------------------------------

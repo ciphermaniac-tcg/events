@@ -10,7 +10,6 @@
  */
 
 import SPRITES from './sprites.json';
-import { normalizeForLookup } from '../data/archetypes/identity';
 
 /**
  * Names a slug cannot spell by capitalising its words. Each is a species even
@@ -91,6 +90,14 @@ const SPECIES = SPRITES.flatMap(slug => {
 /** Every Pokémon's deck label, alphabetical. */
 export const SPECIES_LABELS: readonly string[] = SPECIES.map(entry => entry.label);
 
+/** A name without its case or punctuation, to match it as typed. */
+const normalizeForLookup = (name: string | null | undefined): string =>
+  (name ?? '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
 /** Sprites by label, and by slug for a name typed without its punctuation ("Mr Mime", "Flabebe"). */
 const BY_NAME = new Map(
   SPECIES.flatMap(({ label, slug }) => [
@@ -122,12 +129,6 @@ export function speciesPair(label: string): [string, string] | null {
     }
   }
   return null;
-}
-
-/** Whether a label is two Pokémon in the order they are saved in (see pairLabel). */
-export function isPairLabel(label: string): boolean {
-  const pair = speciesPair(label);
-  return pair !== null && pairLabel(...pair) === label;
 }
 
 /**

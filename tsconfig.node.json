@@ -33,7 +33,6 @@
     "tests/**/*.ts",
     "playwright.config.ts",
     "knip.config.ts",
-    "types/cloudflare-shim.d.ts",
     "types/env.d.ts",
     "playwright.local.config.ts",
     "playwright.demo.config.ts",

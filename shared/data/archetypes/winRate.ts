@@ -11,13 +11,3 @@ export function normalizeArchetypeKey(name: string | null | undefined): string {
     .replace(/^_+|_+$/g, '')
     .toLowerCase();
 }
-
-export interface WinRateAggregate {
-  wins: number;
-  losses: number;
-  ties: number;
-  /** Total recorded games (includes ties and double losses in the denominator). */
-  games: number;
-  /** 0..100 valuing a tie at 1/3, or null when there are no games. */
-  winRate: number | null;
-}

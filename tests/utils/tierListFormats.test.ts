@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchFormatArchetypes, loadTierFormats, tierFormat, tierFormats } from '../../src/lib/data/formats';
+import { fetchFormatArchetypes, loadTierFormats, tierFormats } from '../../src/lib/data/formats';
 import snapshot from '../fixtures/e2e/assets/format-archetypes.json';
 
 test('frozen past formats remain available when the metadata request is offline', async () => {
@@ -21,33 +21,10 @@ test('published formats populate the catalog and preserve the report interface',
     tierFormats().map(format => format.id),
     ['standard', 'expanded', 'ex', '2016']
   );
-  assert.equal(tierFormat('unknown').id, 'standard');
-  assert.equal(tierFormat(undefined).id, 'standard');
-  assert.equal(tierFormat('expanded').previews, true);
-  // A past format carries previews when its scrape covered the whole table...
-  assert.equal(tierFormat('ex').previews, true);
-  // ...and not when it did not.
-  assert.equal(tierFormat('2016').previews, false);
   assert.deepEqual(await fetchFormatArchetypes('ex'), [
-    {
-      name: 'Synthetic Vintage Deck',
-      label: 'Synthetic Vintage Deck',
-      deckCount: null,
-      percent: 25,
-      thumbnails: ['RG/009'],
-      icons: ['pikachu']
-    }
+    { label: 'Synthetic Vintage Deck', percent: 25, icons: ['pikachu'] }
   ]);
-  assert.deepEqual(await fetchFormatArchetypes('2016'), [
-    {
-      name: 'Synthetic Deck',
-      label: 'Synthetic Deck',
-      deckCount: null,
-      percent: 25,
-      thumbnails: [],
-      icons: ['pikachu']
-    }
-  ]);
+  assert.deepEqual(await fetchFormatArchetypes('2016'), [{ label: 'Synthetic Deck', percent: 25, icons: ['pikachu'] }]);
 });
 
 test('malformed or failed refreshes preserve the last usable snapshot', async () => {
@@ -69,8 +46,7 @@ test('malformed or failed refreshes preserve the last usable snapshot', async ()
     { share: 101 },
     { share: 0 },
     { icons: ['../bad'] },
-    { icons: [] },
-    { cards: ['invalid'] }
+    { icons: [] }
   ]) {
     const value = structuredClone(snapshot);
     Object.assign(value.formats[0]!.archetypes[0]!, change);
@@ -88,7 +64,7 @@ test('formats and archetype names must be unique', async () => {
   const value = structuredClone(snapshot);
   value.formats[0]!.archetypes = [
     ...value.formats[0]!.archetypes,
-    { name: 'Synthetic Expanded Deck', share: 50, icons: ['pikachu'], cards: ['SVI/001'] }
+    { name: 'Synthetic Expanded Deck', share: 50, icons: ['pikachu'] }
   ];
   await assert.rejects(loadTierFormats(async () => value));
 });

@@ -6,10 +6,8 @@
  */
 
 import { createSignal, For, onCleanup, onMount } from 'solid-js';
-import { type Size, visibleTiles } from '../../lib/events/mercator';
+import { type Size, TILE_SIZE, tilesAround, ZOOM } from '../../lib/events/mercator';
 import { t } from '../../lib/i18n';
-
-const ZOOM = 16;
 
 export function StoreMap(props: { lat: number; lon: number; label: string }) {
   const [size, setSize] = createSignal<Size>({ width: 0, height: 0 });
@@ -26,8 +24,7 @@ export function StoreMap(props: { lat: number; lon: number; label: string }) {
     observer.observe(frame);
     onCleanup(() => observer.disconnect());
   });
-  const tiles = () =>
-    size().width > 0 ? visibleTiles({ center: { lat: props.lat, lon: props.lon }, zoom: ZOOM }, size()) : [];
+  const tiles = () => (size().width > 0 ? tilesAround(props.lat, props.lon, size()) : []);
   const directions = () => `https://www.google.com/maps/dir/?api=1&destination=${props.lat},${props.lon}`;
   return (
     <div class='tm-store-map' ref={el => (frame = el)}>
@@ -42,10 +39,10 @@ export function StoreMap(props: { lat: number; lon: number; label: string }) {
           {tile => (
             <img
               class='tm-store-tile'
-              src={`https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png`}
+              src={`https://tile.openstreetmap.org/${ZOOM}/${tile.x}/${tile.y}.png`}
               alt=''
-              width={tile.size}
-              height={tile.size}
+              width={TILE_SIZE}
+              height={TILE_SIZE}
               style={{ transform: `translate(${tile.left}px, ${tile.top}px)` }}
               loading='lazy'
               decoding='async'
