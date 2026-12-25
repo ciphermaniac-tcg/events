@@ -186,7 +186,6 @@ export interface StoreMember {
   /** Whether they have a POP ID on file, so they can be an event's organizer of record. */
   hasPopId: boolean;
   role: StoreRole;
-  addedAt: number;
 }
 
 /** An invite link still open, named by the start of its hash: enough to withdraw it, nothing to join with. */

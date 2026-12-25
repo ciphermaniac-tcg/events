@@ -60,7 +60,7 @@ import { ErrorLine } from './Field';
 import { OptionsMenu } from './OptionsMenu';
 import { TournamentHero } from './Hero';
 import { refreshSession, session } from './session';
-import { intlLocale, msg, t, tn } from '../../lib/i18n';
+import { intlLocale, msg, t, timeOfDay, tn } from '../../lib/i18n';
 import { hold } from './waiting';
 
 const shortDate = (startDate: string) =>
@@ -81,8 +81,7 @@ function startShown(event: Pick<TournamentSummary, 'startDate' | 'startsAt'>): s
     day: 'numeric',
     timeZone: 'UTC'
   });
-  const time = at.toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
-  return `${day} · ${time}`;
+  return `${day} · ${timeOfDay(event.startsAt)}`;
 }
 
 type Phase = 'live' | 'upcoming' | 'finished';

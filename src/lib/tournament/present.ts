@@ -274,16 +274,8 @@ function roundOf(progress: PodProgress & { round: Round }, rounds: number | null
 }
 
 /** The status sentence's parts: the round, what is happening in it, and the clock when it runs. */
-export function statusParts(
-  progress: PodProgress,
-  finished: boolean,
-  clock: ClockState | null,
-  rounds: number | null = null
-): string[] {
+export function statusParts(progress: PodProgress, clock: ClockState | null, rounds: number | null = null): string[] {
   const { round, open, tables } = progress;
-  if (finished) {
-    return [t('Finished')];
-  }
   if (!round) {
     return [t('Registration')];
   }
@@ -356,7 +348,6 @@ export function eventStatus(
   const { round } = progress;
   const parts = statusParts(
     progress,
-    false,
     shownClock(round, event.clock !== false, now),
     event.roundCap === null ? null : plannedRounds(pod, event.roundCap, eventTypeOf(tournament), tournament)
   );

@@ -48,7 +48,6 @@ test('the published rules read in, and anything that is not a rule is left out',
         identifier: 'parent',
         name: 'Parent',
         priority: 3,
-        icons: ['pikachu', 4],
         cards: [{ name: 'Pikachu', count: 2, set: ' ', number: '' }],
         variants: [{ identifier: 'v', name: 'V' }, 'nope']
       },
@@ -56,11 +55,10 @@ test('the published rules read in, and anything that is not a rule is left out',
     ]
   });
   assert.deepEqual(loose, [
-    { identifier: 'ok', name: 'Ok', icons: [], cards: [{ name: 'Pikachu', count: 1 }], priority: 10, variants: [] },
+    { identifier: 'ok', name: 'Ok', cards: [{ name: 'Pikachu', count: 1 }], priority: 10, variants: [] },
     {
       identifier: 'parent',
       name: 'Parent',
-      icons: ['pikachu'],
       cards: [{ name: 'Pikachu', count: 2 }],
       priority: 3,
       variants: []

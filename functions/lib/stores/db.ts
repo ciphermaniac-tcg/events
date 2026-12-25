@@ -250,19 +250,18 @@ export async function setStatus(
 const membersQuery = (db: D1Like, key: Guard) =>
   db
     .prepare(
-      `SELECT m.user_id AS id, ${displayNameSql('u')} AS name, u.pop_id, m.role, m.added_at FROM store_members m ` +
+      `SELECT m.user_id AS id, ${displayNameSql('u')} AS name, u.pop_id, m.role FROM store_members m ` +
         `JOIN users u ON u.id = m.user_id WHERE m.store_id = ${key.sql} ` +
         "ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, name"
     )
     .bind(...key.values);
 
 const membersOf = (read: { results?: unknown[] } | undefined): StoreMember[] =>
-  rows<{ id: string; name: string; pop_id: string | null; role: string; added_at: number }>(read).map(row => ({
+  rows<{ id: string; name: string; pop_id: string | null; role: string }>(read).map(row => ({
     id: row.id,
     name: row.name,
     hasPopId: Boolean(row.pop_id),
-    role: storeRoleOf(row.role),
-    addedAt: row.added_at
+    role: storeRoleOf(row.role)
   }));
 
 export async function listMembers(db: D1Like, storeId: string): Promise<StoreMember[]> {

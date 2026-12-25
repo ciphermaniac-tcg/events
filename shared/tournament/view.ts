@@ -188,11 +188,10 @@ const SETTING_CHECKS: { [K in keyof TournamentSettings]: SettingCheck } = {
 };
 
 /**
- * A change or stored copy in today's words: the open or closed switch
- * decklists had before they could be turned off, as a console loaded before
- * then still sends it, reads as the decklists choice. Before registration
- * was a setting of its own, taking lists was what opened it, so a copy or
- * change that takes them and says nothing of registration turns it on.
+ * A stored copy in today's words: the open or closed switch decklists had
+ * before they could be turned off reads as the decklists choice. Before
+ * registration was a setting of its own, taking lists was what opened it, so
+ * a copy that takes them and says nothing of registration turns it on.
  */
 function withoutLegacy(body: object): Record<string, unknown> {
   const { decklistsOpen, ...rest } = body as Record<string, unknown>;
@@ -209,9 +208,7 @@ export function readSettings(body: unknown, current: TournamentSettings): Tourna
     return null;
   }
   const next: Record<string, unknown> = { ...current };
-  // A console loaded while sharing lists was a switch of its own still sends it; Decklists decides that now.
-  const { openLists: _shared, ...change } = withoutLegacy(body);
-  for (const [key, value] of Object.entries(change)) {
+  for (const [key, value] of Object.entries(body)) {
     const check = Object.hasOwn(SETTING_CHECKS, key) ? SETTING_CHECKS[key as keyof TournamentSettings] : undefined;
     if (!check?.(value)) {
       return null;
@@ -415,12 +412,12 @@ export function assignKeys(tournament: Tournament, keys: Record<string, string>)
 export function publicTournament(tournament: Tournament, keys: Record<string, string>, shortNames = false): Tournament {
   const key = (id: string) => keys[id] ?? id;
   const short = shortNames ? shortLastNames(tournament.players) : null;
+  const rekeyed = <T extends { playerIds: string[] }>(groups: T[]) =>
+    groups.map(group => ({ ...group, playerIds: group.playerIds.map(key) }));
   const pods: Pod[] = tournament.pods.map(pod => ({
     ...pod,
     playerIds: pod.playerIds.map(key),
-    ...(pod.flights
-      ? { flights: pod.flights.map(flight => ({ ...flight, playerIds: flight.playerIds.map(key) })) }
-      : {}),
+    ...(pod.flights ? { flights: rekeyed(pod.flights) } : {}),
     ...(pod.startingPlayerIds ? { startingPlayerIds: pod.startingPlayerIds.map(key) } : {}),
     ...(pod.survivors ? { survivors: pod.survivors.map(key) } : {}),
     ...(pod.dissolvedOpponents
@@ -458,24 +455,9 @@ export function publicTournament(tournament: Tournament, keys: Record<string, st
     }))
   }));
   return {
-    ...(tournament.eliminationTieOrder
-      ? {
-          eliminationTieOrder: tournament.eliminationTieOrder.map(group => ({
-            ...group,
-            playerIds: group.playerIds.map(key)
-          }))
-        }
-      : {}),
-    ...(tournament.thirdPlaceOrder
-      ? {
-          thirdPlaceOrder: tournament.thirdPlaceOrder.map(group => ({ ...group, playerIds: group.playerIds.map(key) }))
-        }
-      : {}),
-    ...(tournament.headToHeadOrder
-      ? {
-          headToHeadOrder: tournament.headToHeadOrder.map(group => ({ ...group, playerIds: group.playerIds.map(key) }))
-        }
-      : {}),
+    ...(tournament.eliminationTieOrder ? { eliminationTieOrder: rekeyed(tournament.eliminationTieOrder) } : {}),
+    ...(tournament.thirdPlaceOrder ? { thirdPlaceOrder: rekeyed(tournament.thirdPlaceOrder) } : {}),
+    ...(tournament.headToHeadOrder ? { headToHeadOrder: rekeyed(tournament.headToHeadOrder) } : {}),
     // The organizer of record is a person: the .tdf staff export carries them, the public copy does not.
     info: { ...tournament.info, organizerPopId: '', organizerName: '' },
     ...(tournament.settings ? { settings: { ...tournament.settings } } : {}),

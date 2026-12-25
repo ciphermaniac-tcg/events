@@ -11,12 +11,11 @@ import {
   firstProblem,
   readStaffMember,
   type RecordCheck,
+  type RecordedEntry,
   recordText,
   STAFF_NAME_LIMIT,
-  type StaffAccount,
   type StaffMember,
-  type Standing,
-  standingEntries
+  type Standing
 } from './staffRecords.js';
 import { msg } from '../i18n.js';
 
@@ -49,30 +48,14 @@ export const DECIDING_PENALTIES: ReadonlySet<Penalty> = new Set(['game-loss', 'm
 export const PENALTY_NOTE_LIMITS = { notes: 1000, judgeName: STAFF_NAME_LIMIT } as const;
 
 /** One entry in the record, as staff read it. */
-export interface PenaltyNoteEntry {
-  id: string;
-  /** The player's ID in the event's document, and their name when it was written. */
-  playerId: string;
-  playerName: string;
-  round: number;
+export interface PenaltyNoteEntry extends RecordedEntry {
   /** Who gave the penalty: a staff account, or a name typed in. A null name is an account since deleted. */
   judge: { id: string | null; name: string | null };
   penalty: Penalty;
-  notes: string;
-  /** The account that wrote the entry down, by name; null once it is deleted. */
-  recordedBy: string | null;
-  recordedAt: number;
-  /** The entry this one edits or removes; null for a first entry. */
-  replaces: string | null;
-  /** This entry removes the one it replaces. */
-  removed: boolean;
 }
 
 /** A note as it stands: its latest entry, with the ones it replaced, newest first. */
 export type PenaltyNote = Standing<PenaltyNoteEntry>;
-
-/** Who may be named as a note's judge: the event's staff accounts. */
-export type PenaltyJudge = StaffAccount;
 
 /** What staff send to record a note, or to edit one (`replaces`). */
 export interface PenaltyNoteInput {
@@ -116,6 +99,3 @@ export function readPenaltyNote(value: Record<string, unknown>): PenaltyNoteInpu
     }
   );
 }
-
-/** The notes as they stand, newest first (see standingEntries). */
-export const standingNotes = (entries: readonly PenaltyNoteEntry[]): PenaltyNote[] => standingEntries(entries);

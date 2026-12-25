@@ -4,7 +4,7 @@ import {
   answerRequest,
   cancelRequest,
   fileRequest,
-  isAnswerFor,
+  isAnswer,
   isRequestKind,
   openDrops,
   publicRequests,
@@ -34,14 +34,14 @@ test('a player holds one request of each kind, and asking again while it is open
   assert.equal(again.length, 2);
 });
 
-test('staff answer only the open request they name, with answers that fit its kind', () => {
+test('staff answer only the open request they name', () => {
   const requests = filed(filed([], { id: 'r1', player: 'p1', kind: 'drop', at: 10 }), {
     id: 'r2',
     player: 'p2',
     kind: 'drop',
     at: 11
   });
-  assert.equal(isAnswerFor('drop', 'done'), false);
+  assert.equal(isAnswer('done'), false);
   assert.equal(isRequestKind('staff'), false, 'players call staff over in the room');
   assert.equal(typeof answerRequest(requests, { id: 'nope', status: 'accepted', ...staff }), 'string');
   const accepted = answerRequest(requests, { id: 'r1', status: 'accepted', ...staff });

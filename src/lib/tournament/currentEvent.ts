@@ -13,7 +13,7 @@ import { DAY_MS } from '../../../shared/tournament/limits';
 import { hasStarted, livePods } from '../../../shared/tournament/rounds';
 import { isWallClock } from '../../../shared/tournament/timeZone';
 import type { PublishedView } from '../../../shared/tournament/view';
-import { intlLocale, t, tn } from '../i18n';
+import { t, timeOfDay, tn } from '../i18n';
 import { allInWords, namesById, playingWords, podProgress } from './present';
 import { playerResult } from './history';
 
@@ -74,10 +74,6 @@ export function candidatesOf(history: OwnHistory, today: string): Candidate[] {
 
 const eventName = (view: PublishedView) => view.tournament.info.name || view.code;
 
-/** A wall-clock time as the organizer set it, in the event's own zone, whatever the reader's. */
-const wallTime = (at: string) =>
-  new Date(`${at}:00Z`).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
-
 /** Running it, under way: how many tables are still playing across its divisions, named for one still playing. */
 function runningNow(view: PublishedView): CurrentRow | null {
   const pods = livePods(view.tournament)
@@ -102,7 +98,7 @@ function runningSoon(view: PublishedView): CurrentRow {
   const players = view.tournament.players.filter(player => player.droppedAfter === null).length;
   return {
     href: `/host/${view.code}`,
-    title: isWallClock(startsAt) ? t('Round 1 at {time}', { time: wallTime(startsAt) }) : t('Registration'),
+    title: isWallClock(startsAt) ? t('Round 1 at {time}', { time: timeOfDay(startsAt) }) : t('Registration'),
     detail: `${eventName(view)} · ${tn(players, '{n} player', '{n} players')}`
   };
 }
@@ -131,7 +127,7 @@ function playingSoon(view: PublishedView, key: string): CurrentRow | null {
   return view.tournament.players.some(player => player.id === key && player.droppedAfter === null)
     ? {
         href: `/t/${view.code}`,
-        title: isWallClock(checkInAt) ? t('Check-in {time}', { time: wallTime(checkInAt) }) : t('Registered'),
+        title: isWallClock(checkInAt) ? t('Check-in {time}', { time: timeOfDay(checkInAt) }) : t('Registered'),
         detail: eventName(view)
       }
     : null;

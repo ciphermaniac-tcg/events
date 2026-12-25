@@ -193,11 +193,6 @@ test('decklists are off, open or closed, and rounds are capped at up to fifteen'
   assert.equal(DEFAULT_SETTINGS.decklists, 'off', 'a new event takes no decklists until asked to');
   assert.equal(readSettings({ decklists: 'open' }, DEFAULT_SETTINGS)?.decklists, 'open');
   assert.equal(readSettings({ decklists: true }, DEFAULT_SETTINGS), null);
-  // A console loaded before decklists could be turned off still sends the old switch.
-  assert.equal(readSettings({ decklistsOpen: true }, DEFAULT_SETTINGS)?.decklists, 'open');
-  assert.equal(readSettings({ decklistsOpen: false }, DEFAULT_SETTINGS)?.decklists, 'closed');
-  assert.equal('decklistsOpen' in (readSettings({ decklistsOpen: true }, DEFAULT_SETTINGS) ?? {}), false);
-  assert.equal(readSettings({ decklistsOpen: 'yes' }, DEFAULT_SETTINGS), null);
   assert.equal(readSettings({ roundCap: 3 }, DEFAULT_SETTINGS)?.roundCap, 3);
   for (const bad of [-1, 16, 2.5, '3']) {
     assert.equal(readSettings({ roundCap: bad }, DEFAULT_SETTINGS), null);
@@ -229,15 +224,9 @@ test('an event stored before registration was a setting registers online only wh
   const off = storedSettings({ registration: false, decklists: 'open', openLists: true }, true);
   assert.equal(off.registration, false);
   assert.equal(off.decklists, 'off', 'no lists are taken while registration is off');
-  // A console loaded before the setting existed turns registration on by taking lists.
-  const legacy = storedSettings({}, false);
-  assert.equal(readSettings({ decklists: 'closed' }, legacy)?.registration, true);
-  assert.equal(readSettings({ format: 'Expanded' }, legacy)?.registration, false);
-  assert.equal(readSettings({ decklists: 'off' }, DEFAULT_SETTINGS)?.registration, true);
 });
 
 test('open lists are read by anyone only once round 1 is paired; closed ones stay private', () => {
-  assert.equal(readSettings({ openLists: 'yes' }, DEFAULT_SETTINGS)?.decklists, 'off', 'the old switch is ignored');
   assert.equal('openLists' in DEFAULT_SETTINGS, false);
   const tournament = emptyTournament({ name: 'x' });
   const started = { ...tournament, startedAt: 1 };

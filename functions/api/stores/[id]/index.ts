@@ -9,7 +9,8 @@
  * The league ID stays: a store moves to another league only by an Admin.
  */
 
-import { isTimeZone, readPlace, readStoreDetails } from '../../../../shared/accounts/stores.js';
+import { readPlace, readStoreDetails } from '../../../../shared/accounts/stores.js';
+import { isTimeZone } from '../../../../shared/tournament/timeZone.js';
 import { readJsonObject } from '../../../lib/api/body.js';
 import { createRateLimiter, rateLimitAddress } from '../../../lib/api/rateLimiter.js';
 import { jsonError } from '../../../lib/api/responses.js';
@@ -56,7 +57,7 @@ export async function onRequestPatch(context: Context<'id'>): Promise<Response> 
   }
   const body = await readJsonObject(context.request, 8 * 1024);
   const details = readStoreDetails(body?.details);
-  const timeZone = typeof body?.timeZone === 'string' && isTimeZone(body.timeZone) ? body.timeZone : null;
+  const timeZone = isTimeZone(body?.timeZone) ? body.timeZone : null;
   const place = readPlace(body?.place);
   if (!details || !timeZone || place === undefined) {
     return jsonError('Check the store’s details', 400);

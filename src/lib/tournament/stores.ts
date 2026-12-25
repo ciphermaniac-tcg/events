@@ -26,7 +26,7 @@ import type {
 } from '../../../shared/accounts/types';
 import type { EventType } from '../../../shared/tournament/types';
 import { addressLine, addressParts, titleCase } from '../events/format';
-import { intlLocale, locale, msg, t, tc } from '../i18n';
+import { intlLocale, locale, msg, t, tc, timeOfDay } from '../i18n';
 import { call, json, type Me } from './api';
 
 const storePath = (id: string) => `/api/stores/${encodeURIComponent(id)}`;
@@ -143,14 +143,10 @@ export const weekdayPlural = (weekday: number): string => t(WEEKDAY_PLURALS[week
 
 /** HH:MM in the reader's language: 19:30 as 7:30 PM in English, as the locale writes it elsewhere. */
 export function clock(time: string): string {
-  const [hours = 0, minutes = 0] = time.split(':').map(Number);
   if (locale() !== 'en') {
-    return new Date(Date.UTC(2026, 0, 1, hours, minutes)).toLocaleTimeString(intlLocale(), {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: 'UTC'
-    });
+    return timeOfDay(`2026-01-01T${time || '00:00'}`);
   }
+  const [hours = 0, minutes = 0] = time.split(':').map(Number);
   const suffix = hours < 12 ? 'AM' : 'PM';
   return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${suffix}`;
 }

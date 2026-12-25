@@ -83,6 +83,11 @@ describe('the event someone is at now', () => {
     assert.equal(rowFor({ code: 'FRI001', key: null }, view(BEFORE, { startsAt: '2026-12-17T18:30' }), NOW), null);
   });
 
+  it('tells a player before round 1 when check-in is, on the event’s wall clock', () => {
+    const today = view(BEFORE, { startsAt: '2026-12-16T18:30', checkInAt: '2026-12-16T18:00', playerReporting: true });
+    assert.match(rowFor({ code: 'FRI001', key: firstKey(today) }, today, NOW)?.title ?? '', /^Check-in 6:00\sPM$/);
+  });
+
   it('looks at events being run before events being played, and today’s after those under way', () => {
     const entry = (code: string, status: HistoryEntry['status'], startsAt = ''): HistoryEntry => ({
       code,

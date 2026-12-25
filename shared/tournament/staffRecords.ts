@@ -18,6 +18,13 @@ import { msg, msgf } from '../i18n.js';
 /** What every entry in a record carries, whatever its kind. */
 export interface RecordedEntry {
   id: string;
+  /** The player's ID in the event's document, and their name when it was written. */
+  playerId: string;
+  playerName: string;
+  round: number;
+  notes: string;
+  /** The account that wrote the entry down, by name; null once it is deleted. */
+  recordedBy: string | null;
   recordedAt: number;
   /** The entry this one edits or removes; null for a first entry. */
   replaces: string | null;

@@ -7,7 +7,7 @@
 
 import { createResource, type ResourceOptions, type ResourceReturn } from 'solid-js';
 import type { OwnHistory, Session, TournamentSummary } from './api';
-import { keepBrowserMemory, readBrowserMemory } from './browserMemory';
+import { keepBrowserMemory, readJsonMemory } from './browserMemory';
 import { forgetKeptRows } from './keptRows';
 
 interface Lists {
@@ -21,12 +21,8 @@ const keyOf = (list: List) => `cm-account-${list}`;
 const SESSION = 'cm-account-session';
 
 function readKept<T>(key: string, account: string): T | undefined {
-  try {
-    const kept = JSON.parse(readBrowserMemory(key) ?? 'null') as { account: string; value: T } | null;
-    return kept?.account === account ? kept.value : undefined;
-  } catch {
-    return undefined;
-  }
+  const kept = readJsonMemory<{ account: string; value: T }>(key);
+  return kept?.account === account ? kept.value : undefined;
 }
 
 function keptResource<T>(key: string, account: string, read: () => Promise<T>): ResourceReturn<T> {
@@ -59,12 +55,8 @@ export function forgetAccountMemory(): void {
 
 /** The tab's last signed-in session, if one is kept. A signed-out one is never kept, so signing in is never shown as signed out. */
 export function keptSession(): Session | undefined {
-  try {
-    const kept = JSON.parse(readBrowserMemory(SESSION) ?? 'null') as Session | null;
-    return kept?.user ? kept : undefined;
-  } catch {
-    return undefined;
-  }
+  const kept = readJsonMemory<Session>(SESSION);
+  return kept?.user ? kept : undefined;
 }
 
 /**

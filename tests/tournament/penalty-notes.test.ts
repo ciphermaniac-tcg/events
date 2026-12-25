@@ -5,9 +5,9 @@ import {
   PENALTIES,
   PENALTY_LABELS,
   type PenaltyNoteEntry,
-  readPenaltyNote,
-  standingNotes
+  readPenaltyNote
 } from '../../shared/tournament/penaltyNotes.ts';
+import { standingEntries } from '../../shared/tournament/staffRecords.ts';
 
 const entry = (id: string, at: number, change: Partial<PenaltyNoteEntry> = {}): PenaltyNoteEntry => ({
   id,
@@ -58,7 +58,7 @@ test('every penalty has its Penalty Guidelines name, least to most severe', () =
 });
 
 test('notes stand at their latest entry, with what they replaced, and removed ones drop out', () => {
-  const standing = standingNotes([
+  const standing = standingEntries([
     entry('a', 1),
     entry('b', 2, { playerId: 'p2' }),
     entry('a2', 3, { replaces: 'a', penalty: 'game-loss' }),

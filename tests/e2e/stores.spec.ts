@@ -117,8 +117,7 @@ const member = (id: string, name: string, role: StoreRole, hasPopId = true): Sto
   id,
   name,
   role,
-  hasPopId,
-  addedAt: 0
+  hasPopId
 });
 
 interface Asked {

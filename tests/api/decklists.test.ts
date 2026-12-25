@@ -15,7 +15,8 @@ import * as deckChecks from '../../functions/api/tournaments/[code]/deck-checks.
 import * as decklists from '../../functions/api/tournaments/[code]/decklists.ts';
 import * as event from '../../functions/api/tournaments/[code]/index.ts';
 import type { TournamentEnv } from '../../functions/lib/auth/env.ts';
-import { type DeckCheckEntry, standingChecks } from '../../shared/tournament/deckChecks.ts';
+import type { DeckCheckEntry } from '../../shared/tournament/deckChecks.ts';
+import { standingEntries } from '../../shared/tournament/staffRecords.ts';
 import { apiCalls, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
@@ -240,7 +241,7 @@ test('an edit or removal is a new entry, lands once, and every version stays', a
   const again = await record(code, owner, { ...edit, notes: 'A second edit of the same version' });
   assert.equal(again.status, 409, 'two staff editing one version: the second looks again');
 
-  const [standing] = standingChecks(entriesOf(edited));
+  const [standing] = standingEntries(entriesOf(edited));
   assert.deepEqual([standing?.result, standing?.notes, standing?.recordedBy], ['fail', 'Recounted', 'helper']);
   assert.deepEqual(
     standing?.earlier.map(entry => [entry.id, entry.result]),
@@ -252,7 +253,7 @@ test('an edit or removal is a new entry, lands once, and every version stays', a
     cookie: owner
   });
   assert.equal(removed.status, 200);
-  assert.deepEqual(standingChecks(entriesOf(removed)), [], 'a removed check no longer stands');
+  assert.deepEqual(standingEntries(entriesOf(removed)), [], 'a removed check no longer stands');
   assert.equal(entriesOf(removed).length, 3, 'its versions and its removal stay on the record');
   const twice = await hit(deckChecks.onRequestDelete as Handler, `/deck-checks?id=${standing?.id}`, at(code), {
     method: 'DELETE',

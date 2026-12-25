@@ -54,19 +54,9 @@ export const withRequestIds = (
     isRequestKind(kind) ? [{ ...request, kind, id: id || `legacy:${request.player}:${kind}:${request.at}` }] : []
   );
 
-/** The answers each kind takes: a drop is confirmed or declined. */
-const ANSWERS: Record<RequestKind, readonly RequestAnswer[]> = {
-  drop: ['accepted', 'declined']
-};
-
 export const isRequestKind = (value: unknown): value is RequestKind => REQUEST_KINDS.includes(value as RequestKind);
 
-export const isAnswerFor = (kind: RequestKind, value: unknown): value is RequestAnswer =>
-  ANSWERS[kind].includes(value as RequestAnswer);
-
-/** Whether `value` answers a request of some kind. */
-export const isAnswer = (value: unknown): value is RequestAnswer =>
-  REQUEST_KINDS.some(kind => isAnswerFor(kind, value));
+export const isAnswer = (value: unknown): value is RequestAnswer => value === 'accepted' || value === 'declined';
 
 const same = (request: PlayerRequest, player: string, kind: RequestKind) =>
   request.player === player && request.kind === kind;
@@ -126,9 +116,6 @@ export function answerRequest(
   const open = requests.find(request => request.id === answer.id);
   if (open?.status !== 'open') {
     return msg('That request was already answered or cancelled');
-  }
-  if (!isAnswerFor(open.kind, answer.status)) {
-    return msg('Not an answer to that request');
   }
   const answered = { ...open, status: answer.status, by: answer.by, answeredAt: answer.at };
   return requests.map(request => (request === open ? answered : request));

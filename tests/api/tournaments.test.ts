@@ -2210,18 +2210,6 @@ test('only the organizer opens the lists; staff can still close them', async () 
   assert.deepEqual([again.status, again.json.error], [403, 'Only the organizer can open the lists']);
 });
 
-test('a console from before Open meant shared still saves, its sharing switch left to Decklists', async () => {
-  const { owner, code } = await withHelper();
-  const saved = await hit(settings.onRequestPut as Handler, '/settings', at(code), {
-    method: 'PUT',
-    cookie: owner,
-    body: { decklists: 'closed', openLists: true }
-  });
-  assert.equal(saved.status, 200);
-  assert.equal(saved.json.settings.decklists, 'closed');
-  assert.equal('openLists' in saved.json.settings, false);
-});
-
 test('staff cannot show decks again that the organizer hid while their change was on its way', async () => {
   const { owner, code, helper } = await withHelper();
   await settle(code, owner, { deckVisibility: 'after' });

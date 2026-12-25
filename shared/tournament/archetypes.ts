@@ -23,7 +23,6 @@ export interface RuleCard {
 export interface DeckVariant {
   identifier: string;
   name: string;
-  icons: string[];
   cards: RuleCard[];
 }
 
@@ -113,10 +112,9 @@ function variantOf(value: unknown): DeckVariant | null {
   const identifier = text(raw.identifier);
   const name = text(raw.name);
   const cards = Array.isArray(raw.cards) ? raw.cards.flatMap(ruleCard) : [];
-  const icons = Array.isArray(raw.icons) ? raw.icons.map(text).filter(Boolean) : [];
   // A rule whose cards did not all read would name lists it was never meant to.
   const whole = Array.isArray(raw.cards) && cards.length === raw.cards.length;
-  return identifier && name && cards.length && whole ? { identifier, name, icons, cards } : null;
+  return identifier && name && cards.length && whole ? { identifier, name, cards } : null;
 }
 
 function ruleOf(value: unknown): DeckRule[] {

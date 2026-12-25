@@ -12,7 +12,7 @@ import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { isWallClock } from '../../../shared/tournament/timeZone';
 import { SETTINGS_LIMITS, type TournamentSettings } from '../../../shared/tournament/view';
 import { currencySymbol } from '../../lib/events/format';
-import { intlLocale, t } from '../../lib/i18n';
+import { t, timeOfDay } from '../../lib/i18n';
 import { checkInAfterStart, wallClockBefore } from './checkInTime';
 import { ErrorLine } from './Field';
 import { SettingRow } from './SettingControls';
@@ -20,14 +20,6 @@ import '../../styles/pages/tournament-store-forms.css';
 
 /** How long before the start check-in opens, when the organizer takes the usual. */
 const CHECK_IN_LEAD_MINUTES = 30;
-
-/** A wall-clock time's hour and minute, as the reader's language writes them. */
-const hourOf = (local: string) =>
-  new Date(Date.parse(`${local}:00Z`)).toLocaleTimeString(intlLocale(), {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC'
-  });
 
 export type Logistics = Pick<TournamentSettings, 'timeZone' | 'checkInAt' | 'venue' | 'address'>;
 
@@ -153,7 +145,7 @@ export function LogisticsRows(props: {
                   props.onFill?.();
                 }}
               >
-                {t('Use {time}, {minutes} minutes before', { minutes: CHECK_IN_LEAD_MINUTES, time: hourOf(at()) })}
+                {t('Use {time}, {minutes} minutes before', { minutes: CHECK_IN_LEAD_MINUTES, time: timeOfDay(at()) })}
               </button>
             </span>
           )}

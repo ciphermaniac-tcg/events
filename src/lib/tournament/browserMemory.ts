@@ -46,6 +46,15 @@ export function readBrowserMemory(key: string, persistent = false): string | nul
   return value;
 }
 
+/** The JSON kept under `key`; null when there is none or it does not read. */
+export function readJsonMemory<T>(key: string, persistent = false): T | null {
+  try {
+    return JSON.parse(readBrowserMemory(key, persistent) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+}
+
 export function keepBrowserMemory(key: string, value: string | null, persistent = false): void {
   memory.set(key, value);
   const saved = write(persistent, key, value);

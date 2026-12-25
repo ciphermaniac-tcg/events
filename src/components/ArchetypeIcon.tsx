@@ -17,11 +17,7 @@ const ICON_FALLBACK_BASE = 'https://r2.limitlesstcg.net/pokemon/gen9';
 /**
  * The Substitute doll, for an archetype with no sprite of its own — "Other",
  * mostly, and anything whose slug has gone stale.
- *
- * Committed and served same-origin rather than mirrored, which is worth the 831
- * bytes twice over: it is the one archetype icon guaranteed to exist, and it is
- * the only one that survives the tier list's export, since a cross-origin
- * bitmap taints the canvas the rasteriser reads back.
+ * Served from this site, so it is always there.
  */
 const SUBSTITUTE = '/img/substitute.png';
 
@@ -33,34 +29,17 @@ interface ArchetypeIconsProps {
   slugs: string[];
   /** Icon edge length in px (default 22). */
   size?: number;
-  /** Optional class added to the wrapper. */
-  class?: string;
   /**
    * Reserve a fixed two-icon-wide slot — and render the wrapper even with no
    * icons — so labels in a vertical list line up in a column regardless of
    * whether an archetype has one, two, or zero icons.
    */
   reserveSlot?: boolean;
-  /**
-   * Stand the Substitute doll in for an archetype with no usable sprite,
-   * instead of rendering nothing.
-   *
-   * Opt-in because the two behaviours suit different places. A table cell wants
-   * the hole — the name beside it already says which archetype it is, and a
-   * column of dolls is noise. A tier-list tile is *only* its artwork, so a hole
-   * there is a tile you cannot identify and, with labels off, barely grab.
-   */
+  /** Draw the Substitute doll for an archetype with no usable sprite. */
   placeholder?: boolean;
 }
 
-/**
- * Renders an archetype's representative Pokémon icon(s) inline. A broken icon
- * hides itself rather than showing a placeholder, so a bad slug degrades to "no
- * icon" instead of visual noise — unless `placeholder` is set, which puts the
- * Substitute doll there instead. Renders nothing when `slugs` is empty (unless
- * `reserveSlot` or `placeholder` is set), so it can be dropped into any
- * archetype-name cell unconditionally.
- */
+/** An archetype's sprites, inline; nothing for one with none, unless `reserveSlot` or `placeholder` is set. */
 export function ArchetypeIcons(props: ArchetypeIconsProps) {
   const size = () => props.size ?? 22;
   const shown = () => props.slugs.slice(0, 2);
@@ -68,7 +47,7 @@ export function ArchetypeIcons(props: ArchetypeIconsProps) {
   return (
     <Show when={props.placeholder || props.reserveSlot || shown().length > 0}>
       <span
-        class={`arche-icons ${props.class ?? ''}`}
+        class='arche-icons'
         style={props.reserveSlot ? { 'min-width': `${slotWidth()}px` } : undefined}
         aria-hidden='true'
       >

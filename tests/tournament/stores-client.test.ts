@@ -299,6 +299,7 @@ test('weekdays and times follow the language shown, and a night off says so in i
   try {
     assert.deepEqual([0, 3].map(weekdayName), ['Domingo', 'Miércoles']);
     assert.equal(clock('19:30'), '19:30');
+    assert.equal(clock(''), '0:00', 'a time being typed in reads as midnight, as in English');
     assert.equal(weekdayPlural(3), 'Los miércoles');
     assert.equal(exceptionChange({ date: '2026-10-11', nightId: null, time: null, note: '' }), 'Sin liga');
   } finally {

@@ -4,7 +4,7 @@
  * events, so signing out can drop them without loading it.
  */
 
-import { keepBrowserMemory, readBrowserMemory } from './browserMemory';
+import { keepBrowserMemory, readJsonMemory } from './browserMemory';
 import type { PlayerFinish } from './history';
 
 const PREFIX = 'cm-history-row:';
@@ -21,17 +21,9 @@ export interface KeptRow {
   decks: Record<string, string>;
 }
 
-function readJson<T>(key: string): T | null {
-  try {
-    return JSON.parse(readBrowserMemory(key, true) ?? 'null') as T | null;
-  } catch {
-    return null;
-  }
-}
+const keptIds = () => readJsonMemory<string[]>(INDEX, true) ?? [];
 
-const keptIds = () => readJson<string[]>(INDEX) ?? [];
-
-export const readKeptRow = (id: string) => readJson<KeptRow>(PREFIX + id);
+export const readKeptRow = (id: string) => readJsonMemory<KeptRow>(PREFIX + id, true);
 
 /** Keeps the row as the newest, letting the oldest past the limit go. */
 export function keepRow(id: string, row: KeptRow): void {

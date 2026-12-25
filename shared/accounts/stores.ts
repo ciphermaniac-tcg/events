@@ -10,6 +10,7 @@
  */
 
 import { type AccountRole, canRunCommunityEvents } from './roles.js';
+import { isTimeZone } from '../tournament/timeZone.js';
 import { msg } from '../i18n.js';
 
 export type StoreRole = 'owner' | 'manager' | 'staff';
@@ -158,15 +159,6 @@ export function readDiscordInvite(value: string | null): string | null {
   }
 }
 
-/** Whether `zone` is a time zone this runtime knows: formatting with it throws when it is not. */
-export function isTimeZone(zone: string): boolean {
-  try {
-    return zone.length > 0 && new Intl.DateTimeFormat('en-US', { timeZone: zone }).format(0).length > 0;
-  } catch {
-    return false;
-  }
-}
-
 /** Store details out of a request body, or null when one is missing or malformed. */
 export function readStoreDetails(value: unknown): StoreDetails | null {
   const body = (typeof value === 'object' && value ? value : {}) as Body;
@@ -280,7 +272,6 @@ export function readPlace(value: unknown): StorePlace | null | undefined {
     typeof lon === 'number' &&
     Math.abs(lat) <= 90 &&
     Math.abs(lon) <= 180 &&
-    typeof timeZone === 'string' &&
     isTimeZone(timeZone);
   return valid ? { lat, lon, timeZone } : undefined;
 }
@@ -292,7 +283,7 @@ export function readUnsanctionedStore(
   const body = (typeof value === 'object' && value ? value : {}) as Body;
   const details = readStoreDetails(body.details);
   const located = readPlace(body.place);
-  const timeZone = typeof body.timeZone === 'string' && isTimeZone(body.timeZone) ? body.timeZone : null;
+  const timeZone = isTimeZone(body.timeZone) ? body.timeZone : null;
   const owner = typeof body.owner === 'string' ? body.owner.trim() : '';
   if (!owner) {
     return msg('Name the account that owns it');
@@ -311,7 +302,7 @@ export function readStoreApplication(value: unknown): StoreApplication | string 
   const leagueId = typeof body.leagueId === 'string' ? readLeagueId(body.leagueId) : null;
   const details = readStoreDetails(body.details);
   const located = readPlace(body.place);
-  const timeZone = typeof body.timeZone === 'string' && isTimeZone(body.timeZone) ? body.timeZone : null;
+  const timeZone = isTimeZone(body.timeZone) ? body.timeZone : null;
   const nights = readNights(body.nights ?? []);
   const relationship = RELATIONSHIPS.find(item => item === body.relationship);
   const problems: [boolean, string][] = [

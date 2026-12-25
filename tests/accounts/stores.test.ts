@@ -5,7 +5,6 @@ import test from 'node:test';
 
 import {
   dateIn,
-  isTimeZone,
   readDiscordInvite,
   readExceptions,
   readLeagueId,
@@ -91,10 +90,7 @@ test('why an applicant applies is one of the reasons the form offers', () => {
   );
 });
 
-test('a time zone is one the runtime knows; a date is the store’s own', () => {
-  assert.equal(isTimeZone('America/Chicago'), true);
-  assert.equal(isTimeZone('Mars/Olympus'), false);
-  assert.equal(isTimeZone(''), false);
+test('a date is the store’s own', () => {
   const lateSaturdayInTexas = Date.parse('2026-10-04T03:30:00Z');
   assert.equal(dateIn('America/Chicago', lateSaturdayInTexas), '2026-10-03');
   assert.equal(dateIn('UTC', lateSaturdayInTexas), '2026-10-04');

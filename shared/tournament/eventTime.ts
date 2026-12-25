@@ -9,34 +9,27 @@
 import { isWallClock } from './timeZone.js';
 
 /**
- * Formatters built once, by the zone (and naming) they read a time in:
+ * Formatters built once, by the zone they read a time in:
  * constructing one costs far more than reading a time with it.
  */
 const FORMATS = new Map<string, Intl.DateTimeFormat>();
 
-function formatter(key: string, make: () => Intl.DateTimeFormat): Intl.DateTimeFormat {
-  let format = FORMATS.get(key);
+function wallClockFormat(zone: string): Intl.DateTimeFormat {
+  let format = FORMATS.get(zone);
   if (!format) {
-    format = make();
-    FORMATS.set(key, format);
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric'
+    });
+    FORMATS.set(zone, format);
   }
   return format;
 }
-
-const wallClockFormat = (zone: string): Intl.DateTimeFormat =>
-  formatter(
-    zone,
-    () =>
-      new Intl.DateTimeFormat('en-US', {
-        timeZone: zone,
-        hourCycle: 'h23',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric'
-      })
-  );
 
 /** The wall-clock time `at` reads in `zone`, as the instant that wall clock would be in UTC. */
 function wallClock(at: number, zone: string): number {

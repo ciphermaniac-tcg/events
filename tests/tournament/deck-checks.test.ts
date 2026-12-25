@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type DeckCheckEntry, readDeckCheck, standingChecks } from '../../shared/tournament/deckChecks.ts';
+import { type DeckCheckEntry, readDeckCheck } from '../../shared/tournament/deckChecks.ts';
+import { standingEntries } from '../../shared/tournament/staffRecords.ts';
 
 const entry = (id: string, at: number, change: Partial<DeckCheckEntry> = {}): DeckCheckEntry => ({
   id,
@@ -54,7 +55,7 @@ test('checks stand at their latest entry, with what they replaced, and removed o
     entry('a3', 4, { replaces: 'a2', notes: 'Recounted' }),
     entry('b2', 5, { playerId: 'p2', replaces: 'b', removed: true })
   ];
-  const standing = standingChecks(entries);
+  const standing = standingEntries(entries);
   assert.deepEqual(
     standing.map(check => [check.id, check.notes, check.earlier.map(earlier => earlier.id)]),
     [['a3', 'Recounted', ['a2', 'a']]]
@@ -62,7 +63,7 @@ test('checks stand at their latest entry, with what they replaced, and removed o
 });
 
 test('standing checks come newest first', () => {
-  const standing = standingChecks([entry('old', 1), entry('new', 9), entry('mid', 5)]);
+  const standing = standingEntries([entry('old', 1), entry('new', 9), entry('mid', 5)]);
   assert.deepEqual(
     standing.map(check => check.id),
     ['new', 'mid', 'old']

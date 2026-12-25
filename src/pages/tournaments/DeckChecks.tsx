@@ -14,9 +14,9 @@ import {
   DECK_CHECK_LIMITS,
   type DeckCheck,
   type DeckCheckEntry,
-  type DeckCheckResult,
-  standingChecks
+  type DeckCheckResult
 } from '../../../shared/tournament/deckChecks';
+import { standingEntries } from '../../../shared/tournament/staffRecords';
 import {
   type DeckCheckRecord,
   errorText,
@@ -39,7 +39,7 @@ export function createDeckChecks(code: () => string, onPenalty?: (start: Penalty
   // Each player's checks as they stand, the latest round first, sorted once for every row that reads them.
   const byPlayer = createMemo(() => {
     const checks = new Map<string, DeckCheck[]>();
-    const sorted = standingChecks(latestValue(record)?.entries ?? []).sort(
+    const sorted = standingEntries(latestValue(record)?.entries ?? []).sort(
       (a, b) => b.round - a.round || b.recordedAt - a.recordedAt
     );
     for (const check of sorted) {

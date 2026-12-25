@@ -11,8 +11,8 @@ import type { AccountRole } from '../../../shared/accounts/roles';
 import type { HistoryEntry, MyStore, PublicProfile } from '../../../shared/accounts/types';
 import type { ProfileLinks, ProfilePreferences } from '../../../shared/accounts/profile';
 import type { Command } from '../../../shared/tournament/commands';
-import type { DeckCheckEntry, DeckChecker, DeckCheckInput } from '../../../shared/tournament/deckChecks';
-import type { PenaltyJudge, PenaltyNoteEntry, PenaltyNoteInput } from '../../../shared/tournament/penaltyNotes';
+import type { DeckCheckEntry, DeckCheckInput } from '../../../shared/tournament/deckChecks';
+import type { PenaltyNoteEntry, PenaltyNoteInput } from '../../../shared/tournament/penaltyNotes';
 import type { ApproverRole, CorrectionEntry, CorrectionRequest } from '../../../shared/tournament/corrections';
 import type { StaffAccount } from '../../../shared/tournament/staffRecords';
 import { tomDateTime } from '../../../shared/tournament/divisions';
@@ -583,7 +583,7 @@ export const saveCheckIn = (code: string, check: { playerId: string; mark: Check
 /** Every entry in the event's deck check record, with the staff a check may name as its checker. */
 export interface DeckCheckRecord {
   entries: DeckCheckEntry[];
-  checkers: DeckChecker[];
+  checkers: StaffAccount[];
 }
 
 export const fetchDeckChecks = (code: string) => call<DeckCheckRecord>(`${base(code)}/deck-checks`);
@@ -600,7 +600,7 @@ export const removeDeckCheck = (code: string, id: string) =>
 /** Every entry in the event's penalty note record, with the staff a note may name as its judge. */
 export interface PenaltyNoteRecord {
   entries: PenaltyNoteEntry[];
-  judges: PenaltyJudge[];
+  judges: StaffAccount[];
 }
 
 export const fetchPenaltyNotes = (code: string) => call<PenaltyNoteRecord>(`${base(code)}/penalty-notes`);

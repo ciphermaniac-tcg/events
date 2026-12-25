@@ -10,10 +10,10 @@
 
 import { createMemo, createResource, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
-import { standingChecks } from '../../../shared/tournament/deckChecks';
 import { decklistMatcher } from '../../../shared/tournament/identify';
 import { divisionFor, eventSeason } from '../../../shared/tournament/divisions';
-import { DECIDING_PENALTIES, PENALTY_LABELS, standingNotes } from '../../../shared/tournament/penaltyNotes';
+import { DECIDING_PENALTIES, PENALTY_LABELS } from '../../../shared/tournament/penaltyNotes';
+import { standingEntries } from '../../../shared/tournament/staffRecords';
 import { hasStarted, playerPod, regularRounds } from '../../../shared/tournament/rounds';
 import { recordLabel, swissStandings } from '../../../shared/tournament/standings';
 import { DIVISION_LABELS, isGeneratedId, type Player, playerName, type Pod } from '../../../shared/tournament/types';
@@ -229,7 +229,7 @@ function PenaltySection(props: { seen: Seen }) {
   const id = () => props.seen.props.player.id;
   const [record, { refetch }] = createResource(() => props.seen.props.manage.code, fetchPenaltyNotes);
   const notes = createMemo(() =>
-    standingNotes(latestValue(record)?.entries ?? [])
+    standingEntries(latestValue(record)?.entries ?? [])
       .filter(note => note.playerId === id())
       .sort((a, b) => b.round - a.round || b.recordedAt - a.recordedAt)
   );
@@ -270,7 +270,7 @@ function CheckSection(props: { seen: Seen }) {
   const id = () => props.seen.props.player.id;
   const [record, { refetch }] = createResource(() => props.seen.props.manage.code, fetchDeckChecks);
   const checks = createMemo(() =>
-    standingChecks(latestValue(record)?.entries ?? [])
+    standingEntries(latestValue(record)?.entries ?? [])
       .filter(check => check.playerId === id())
       .sort((a, b) => b.round - a.round || b.recordedAt - a.recordedAt)
   );

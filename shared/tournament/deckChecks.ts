@@ -11,12 +11,11 @@ import {
   firstProblem,
   readStaffMember,
   type RecordCheck,
+  type RecordedEntry,
   recordText,
   STAFF_NAME_LIMIT,
-  type StaffAccount,
   type StaffMember,
-  type Standing,
-  standingEntries
+  type Standing
 } from './staffRecords.js';
 import { msg } from '../i18n.js';
 
@@ -25,30 +24,14 @@ export type DeckCheckResult = 'pass' | 'fail';
 export const DECK_CHECK_LIMITS = { notes: 1000, checkerName: STAFF_NAME_LIMIT } as const;
 
 /** One entry in the record, as staff read it. */
-export interface DeckCheckEntry {
-  id: string;
-  /** The player's ID in the event's document, and their name when it was written. */
-  playerId: string;
-  playerName: string;
-  round: number;
+export interface DeckCheckEntry extends RecordedEntry {
   /** Who checked the deck: a staff account, or a name typed in. A null name is an account since deleted. */
   checker: { id: string | null; name: string | null };
   result: DeckCheckResult;
-  notes: string;
-  /** The account that wrote the entry down, by name; null once it is deleted. */
-  recordedBy: string | null;
-  recordedAt: number;
-  /** The entry this one edits or removes; null for a first entry. */
-  replaces: string | null;
-  /** This entry removes the one it replaces. */
-  removed: boolean;
 }
 
 /** A check as it stands: its latest entry, with the ones it replaced, newest first. */
 export type DeckCheck = Standing<DeckCheckEntry>;
-
-/** Who may be named as a deck's checker: the event's staff accounts. */
-export type DeckChecker = StaffAccount;
 
 /** What staff send to record a check, or to edit one (`replaces`). */
 export interface DeckCheckInput {
@@ -92,6 +75,3 @@ export function readDeckCheck(value: Record<string, unknown>): DeckCheckInput | 
     }
   );
 }
-
-/** The checks as they stand, newest first (see standingEntries). */
-export const standingChecks = (entries: readonly DeckCheckEntry[]): DeckCheck[] => standingEntries(entries);

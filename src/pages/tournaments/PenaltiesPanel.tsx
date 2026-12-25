@@ -22,7 +22,7 @@ import {
 } from 'solid-js';
 import { Skeleton } from '@ciphermaniac/design/components/Skeleton';
 import { RetryError } from './Field';
-import { type DeckCheckEntry, standingChecks } from '../../../shared/tournament/deckChecks';
+import type { DeckCheckEntry } from '../../../shared/tournament/deckChecks';
 import {
   DECIDING_PENALTIES,
   isPenalty,
@@ -31,9 +31,9 @@ import {
   PENALTY_LABELS,
   PENALTY_NOTE_LIMITS,
   type PenaltyNote,
-  type PenaltyNoteEntry,
-  standingNotes
+  type PenaltyNoteEntry
 } from '../../../shared/tournament/penaltyNotes';
+import { standingEntries } from '../../../shared/tournament/staffRecords';
 import { type Player, playerName } from '../../../shared/tournament/types';
 import {
   errorText,
@@ -515,7 +515,7 @@ function Filters(props: {
 /** The event's penalty note record, read once for the tab and replaced by each write's answer. */
 function createPenaltyNotes(code: () => string) {
   const [record, { refetch, mutate }] = createResource(code, fetchPenaltyNotes);
-  const standing = createMemo(() => standingNotes(latestValue(record)?.entries ?? []));
+  const standing = createMemo(() => standingEntries(latestValue(record)?.entries ?? []));
   return {
     standing,
     judges: () => latestValue(record)?.judges ?? [],
@@ -654,7 +654,7 @@ export function PenaltiesPanel(props: {
   const withChecks = () => props.manage.settings.decklists !== 'off';
   const [checks, { refetch: retryChecks }] = createResource(
     () => (withChecks() && shown() === 'checks' ? props.manage.code : false),
-    code => fetchDeckChecks(code).then(record => standingChecks(record.entries))
+    code => fetchDeckChecks(code).then(record => standingEntries(record.entries))
   );
   // Built apart from the filters, so a row that stays through a search is the same row, opened as it was.
   const all = createMemo(() => linesOf(notes.standing(), shown() === 'checks' ? (latestValue(checks) ?? []) : []));

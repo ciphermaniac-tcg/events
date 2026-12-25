@@ -9,7 +9,7 @@
  * screen, and `?stream=table&table=N` one table's overlay for a stream.
  */
 
-import { keepBrowserMemory, readBrowserMemory } from '../../lib/tournament/browserMemory';
+import { keepBrowserMemory, readBrowserMemory, readJsonMemory } from '../../lib/tournament/browserMemory';
 import { A, useSearchParams } from '@solidjs/router';
 import {
   createEffect,
@@ -101,13 +101,7 @@ const claimKey = (code: string) => `cm-tournament-player:${code}`;
 const watchKey = (code: string) => `cm-tournament-watching:${code}`;
 const tokenKey = (code: string) => `cm-tournament-report:${code}`;
 
-function storedClaim(code: string): PlayerClaim | null {
-  try {
-    return JSON.parse(readBrowserMemory(claimKey(code)) ?? 'null') as PlayerClaim | null;
-  } catch {
-    return null;
-  }
-}
+const storedClaim = (code: string) => readJsonMemory<PlayerClaim>(claimKey(code));
 
 /**
  * Sets or clears a remembered value. The report token and which player this

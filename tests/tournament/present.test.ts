@@ -459,28 +459,27 @@ test('a cut round leads to the next stage by name, and a finished final crowns i
 test('the status sentence names the round, what is still playing and the clock', () => {
   const open = podProgress(pod, []);
   const clock = (phase: ClockPhase, left: number) => ({ phase, left, time: clockTime(left) });
-  assert.deepEqual(statusParts(open, false, clock('running', 1421)), [
+  assert.deepEqual(statusParts(open, clock('running', 1421)), [
     'Round 2',
     `${open.open} ${open.open === 1 ? 'table' : 'tables'} playing`,
     '23:41 left'
   ]);
-  assert.equal(statusParts(open, false, clock('over', -245))[2], '4:05 over', 'past time reads as over, not negative');
-  assert.equal(statusParts(open, false, clock('paused', 1421))[2], '23:41 left, paused', 'a paused clock says so');
-  assert.equal(statusParts(open, false, clock('stale', 1421))[2], '23:41 left', 'a stale clock holds its last time');
-  assert.deepEqual(statusParts({ ...open, open: 0 }, false, clock('running', 1421)), [
+  assert.equal(statusParts(open, clock('over', -245))[2], '4:05 over', 'past time reads as over, not negative');
+  assert.equal(statusParts(open, clock('paused', 1421))[2], '23:41 left, paused', 'a paused clock says so');
+  assert.equal(statusParts(open, clock('stale', 1421))[2], '23:41 left', 'a stale clock holds its last time');
+  assert.deepEqual(statusParts({ ...open, open: 0 }, clock('running', 1421)), [
     'Round 2',
     `all ${open.tables} tables in`
   ]);
-  assert.deepEqual(statusParts(NO_ROUND, false, null), ['Registration']);
-  assert.deepEqual(statusParts(open, true, null), ['Finished']);
+  assert.deepEqual(statusParts(NO_ROUND, null), ['Registration']);
 });
 
 test('against a plan, the status counts the Swiss rounds, and names a round past the plan alone', () => {
   const open = podProgress(pod, []);
-  assert.equal(statusParts(open, false, null, 3)[0], 'Round 2 of 3');
-  assert.equal(statusParts(open, false, null, 1)[0], 'Round 2', 'a round past the plan');
+  assert.equal(statusParts(open, null, 3)[0], 'Round 2 of 3');
+  assert.equal(statusParts(open, null, 1)[0], 'Round 2', 'a round past the plan');
   const quarter: Round = { ...round2, kind: 'elimination', matches: round2.matches.slice(0, 4) };
-  assert.equal(statusParts(podProgress({ ...pod, rounds: [quarter] }, []), false, null, 3)[0], 'Quarterfinals');
+  assert.equal(statusParts(podProgress({ ...pod, rounds: [quarter] }, []), null, 3)[0], 'Quarterfinals');
 });
 
 test('the console leads with where the round stands: in progress, complete, or before and after the rounds', () => {

@@ -19,7 +19,8 @@ import {
   browserMemoryKeys,
   forgetBrowserMemory,
   keepBrowserMemory,
-  readBrowserMemory
+  readBrowserMemory,
+  readJsonMemory
 } from '../lib/tournament/browserMemory';
 import {
   type Candidate,
@@ -70,12 +71,8 @@ async function firstRow(candidates: Candidate[], device: boolean): Promise<Curre
 }
 
 function readKept(owner: string): CurrentRow | null {
-  try {
-    const kept = JSON.parse(readBrowserMemory(KEPT) ?? 'null') as { owner: string; row: CurrentRow | null } | null;
-    return kept?.owner === owner ? kept.row : null;
-  } catch {
-    return null;
-  }
+  const kept = readJsonMemory<{ owner: string; row: CurrentRow | null }>(KEPT);
+  return kept?.owner === owner ? kept.row : null;
 }
 
 /**

@@ -14,7 +14,8 @@ import * as event from '../../functions/api/tournaments/[code]/index.ts';
 import * as manage from '../../functions/api/tournaments/[code]/manage.ts';
 import * as penaltyNotes from '../../functions/api/tournaments/[code]/penalty-notes.ts';
 import type { TournamentEnv } from '../../functions/lib/auth/env.ts';
-import { type PenaltyNoteEntry, standingNotes } from '../../shared/tournament/penaltyNotes.ts';
+import type { PenaltyNoteEntry } from '../../shared/tournament/penaltyNotes.ts';
+import { standingEntries } from '../../shared/tournament/staffRecords.ts';
 import { apiCalls, type Handler } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
@@ -121,7 +122,7 @@ test('an edit or removal is a new entry, lands once, and every version stays', a
     'the second of two edits looks again'
   );
 
-  const [standing] = standingNotes(entriesOf(edited));
+  const [standing] = standingEntries(entriesOf(edited));
   assert.deepEqual([standing?.penalty, standing?.notes, standing?.recordedBy], ['warning', 'Second time', 'helper']);
   assert.deepEqual(
     standing?.earlier.map(entry => [entry.id, entry.penalty]),
@@ -130,7 +131,7 @@ test('an edit or removal is a new entry, lands once, and every version stays', a
 
   const removed = await remove(code, owner, standing?.id as string);
   assert.equal(removed.status, 200);
-  assert.deepEqual(standingNotes(entriesOf(removed)), [], 'a removed note no longer stands');
+  assert.deepEqual(standingEntries(entriesOf(removed)), [], 'a removed note no longer stands');
   assert.equal(entriesOf(removed).length, 3, 'its versions and its removal stay on the record');
   assert.equal((await remove(code, owner, standing?.id as string)).status, 409);
   assert.equal((await remove(code, owner, 'made-up')).status, 404);
