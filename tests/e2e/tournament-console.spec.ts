@@ -180,6 +180,17 @@ test('Pairings with tables open first looks again four seconds after the event a
   await expect.poll(() => looks.length).toBe(1);
 });
 
+test('a tab that looks every half minute does not call the event late between looks', async ({ page }) => {
+  await page.clock.install();
+  await mockConsole(page, event(8, 0, true), settingsOf({}));
+  const looked = page.waitForResponse('**/manage?since=*');
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+  await looked;
+  await page.clock.runFor(26_500);
+  // Read once: the clock runs on, and the next look would clear the notice.
+  expect(await page.locator('.tm-live-data').count()).toBe(0);
+});
+
 test('a new copy of the event while a look is under way starts no second look beside it', async ({ page }) => {
   await page.clock.install();
   const sent = await mockConsole(page, event(8, 0, true), settingsOf({}), [], true);

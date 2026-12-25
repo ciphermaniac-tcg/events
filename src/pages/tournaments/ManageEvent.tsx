@@ -723,6 +723,9 @@ function Refused(props: { message: string | undefined; name: string | undefined 
   );
 }
 
+/** Longer than the console's slowest looks are apart (see consoleEvery), so waiting for the next is not called late. */
+const LATE_MS = 35_000;
+
 /** Whether the console shows Pairings with a table still open in any pod, for how often it looks again (see consoleEvery). */
 function pollEvery(manage: Manage | null, tab: string | undefined): number {
   const pairings = manage !== null && (tab ?? defaultTab(manage)) === 'round';
@@ -850,7 +853,7 @@ export function ManageEvent(props: { code: string }) {
           >
             {manage => (
               <>
-                <LiveDataStatus data={state.freshness()} onRetry={() => state.load()} />
+                <LiveDataStatus data={state.freshness()} after={LATE_MS} onRetry={() => state.load()} />
                 <Console state={state} manage={manage()} />
               </>
             )}

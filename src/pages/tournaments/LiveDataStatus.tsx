@@ -23,14 +23,15 @@ export function dayOrTime(at: number): string {
 /**
  * Quiet context alongside the last readable event; never replaces its
  * pairings. Without `onRetry`, for a screen the room reads, it offers no Retry.
+ * `after` is how long without a check counts as late, for a page whose looks are further apart.
  */
-export function LiveDataStatus(props: { data?: LiveData; onRetry?: () => unknown }) {
+export function LiveDataStatus(props: { data?: LiveData; after?: number; onRetry?: () => unknown }) {
   const now = createNow();
   const data = () => props.data ?? EMPTY_LIVE_DATA;
   const label = () => (data().failure ? t(LIVE_FAILURE_LABELS[data().failure!]) : t('Updates delayed'));
   const time = () => (data().checkedAt ? dayOrTime(data().checkedAt!) : '—');
   return (
-    <Show when={liveDataStale(data(), now())}>
+    <Show when={liveDataStale(data(), now(), props.after)}>
       <div class='tm-live-data' role='status'>
         <span>{label()}</span>
         <span>{tx('Last checked {time}', { time: <time>{time()}</time> })}</span>

@@ -23,10 +23,10 @@ export function liveFailure(error: unknown): LiveFailure {
   return status ? 'unavailable' : 'network';
 }
 
-/** A single missed check stays quiet; lost access, or no good check for a while, is disclosed. */
-export function liveDataStale(data: LiveData, now: number): boolean {
+/** A single missed check stays quiet; lost access, or no good check for `after` ms, is disclosed. */
+export function liveDataStale(data: LiveData, now: number, after = STALE_AFTER_MS): boolean {
   const since = Math.max(data.checkedAt ?? 0, data.shownAt ?? 0);
-  const waited = data.checkedAt === null ? data.failure !== null : now - since >= STALE_AFTER_MS;
+  const waited = data.checkedAt === null ? data.failure !== null : now - since >= after;
   return waited || data.failure === 'authorization' || data.kept !== undefined;
 }
 
