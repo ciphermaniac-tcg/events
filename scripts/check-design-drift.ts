@@ -3,7 +3,7 @@
  * Design-system drift check.
  *
  * A style guide that only documents the system is a suggestion. This is the
- * part that enforces it: every rule below encodes a ruling from /style, and
+ * part that enforces it: every rule below encodes a ruling from DESIGN.md, and
  * anything new that breaks one fails the build.
  *
  * Existing drift is not blocked — it is recorded in the baseline file and may
@@ -30,14 +30,6 @@ const BASELINE = join(ROOT, 'config', 'design-drift-baseline.json');
 const UPDATE = process.argv.includes('--update');
 const LIST = process.argv.includes('--list');
 
-/**
- * Sheets that draw something other than UI. The social graphics canvas exports
- * at a fixed scale and must look identical in both modes, so it cannot read
- * live tokens; the label maker draws physical thermal ink on physical stock.
- * Both are documented exceptions on /style.
- */
-const EXEMPT_SHEETS = ['pages/social-graphics.css', 'pages/label-maker.css'];
-
 interface Finding {
   /** Stable identity across line moves: sheet + rule id + selector. */
   key: string;
@@ -58,9 +50,6 @@ function collectFindings(): Finding[] {
   const findings: Finding[] = [];
   for (const file of sheetFiles()) {
     const short = file.replace('src/styles/', '');
-    if (EXEMPT_SHEETS.includes(short)) {
-      continue;
-    }
     for (const { rule, hit } of checkSheet(readFileSync(join(ROOT, file), 'utf8'))) {
       findings.push({
         key: `${short}|${hit.rule}|${rule.selector}`,
@@ -86,18 +75,9 @@ function collectCollisions(): Finding[] {
   const owners = new Map<string, Set<string>>();
   for (const file of sheetFiles()) {
     const short = file.replace('src/styles/', '');
-    if (short === 'tokens.css' || short === 'fonts.css') {
-      continue;
-    }
-    for (const rule of parseRules(readFileSync(join(ROOT, file), 'utf8'))) {
-      for (const selector of rule.selector.split(',').map(x => x.trim())) {
-        if (!selector.startsWith('.')) {
-          continue;
-        }
-        const set = owners.get(selector) ?? new Set<string>();
-        set.add(short);
-        owners.set(selector, set);
-      }
+    const selectors = parseRules(readFileSync(join(ROOT, file), 'utf8')).flatMap(rule => rule.selector.split(','));
+    for (const selector of selectors.map(x => x.trim()).filter(x => x.startsWith('.'))) {
+      owners.set(selector, (owners.get(selector) ?? new Set<string>()).add(short));
     }
   }
   const findings: Finding[] = [];
@@ -123,7 +103,7 @@ function writeBaseline(keys: string[]): void {
     BASELINE,
     `${JSON.stringify(
       {
-        note: 'Known design drift, recorded so new drift fails the build. This list may only shrink — see scripts/check-design-drift.ts and the ledger on /style.',
+        note: 'Known design drift, recorded so new drift fails the build. This list may only shrink — see scripts/check-design-drift.ts.',
         generated: new Date().toISOString().slice(0, 10),
         allowed: unique
       },
@@ -153,7 +133,7 @@ function runCheck(findings: Finding[]): void {
   }
 
   if (added.length > 0) {
-    console.error(`\ndesign-drift: ${added.length} new violation(s) — see the drift ledger on /style\n`);
+    console.error(`\ndesign-drift: ${added.length} new violation(s) of DESIGN.md\n`);
     for (const f of added) {
       console.error(`  ${f.file}:${f.line}  [${f.rule}] ${f.message}`);
     }
@@ -170,7 +150,7 @@ function runCheck(findings: Finding[]): void {
     process.exit(1);
   }
 
-  console.log(`design-drift: no new drift (${baseline.length} known, tracked on /style)`);
+  console.log(`design-drift: no new drift (${baseline.length} known)`);
 }
 
 const allFindings = [...collectFindings(), ...collectCollisions()];

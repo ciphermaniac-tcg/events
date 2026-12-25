@@ -31,9 +31,9 @@ const matches = (file, patterns) =>
 const touches = (files, patterns) => files.some(file => matches(file, patterns));
 
 const lintable = /\.(?:[cm]?[jt]s|tsx)$/;
-// Inputs ESLint reads for every file that no import shows: rule code, JSON
+// Inputs ESLint reads for every file that no import shows: JSON
 // (package and tsconfig settings, typed JSON imports) and ambient types.
-const lintedByEverything = [/\.json$/, /\.d\.ts$/, 'scripts/quality/maintainability.mjs'];
+const lintedByEverything = [/\.json$/, /\.d\.ts$/];
 
 // Files ESLint and its type programs never open, so a change to one lints only what imports it.
 const unseenByLint = [/^(?:static|\.husky)\//, /\.(?:css|html|md|sql|ya?ml)$/, 'config/quality/bundle-budgets.json'];

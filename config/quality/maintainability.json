@@ -1,5 +1,0 @@
-{
-  "scripts/check-design-drift.ts": [
-    "max-depth:7f75f128cd06cf5456cb5fddb1e465b3cca755f31077a59d4c29f8f90935a89f:Blocks are nested too deeply (4). Maximum allowed is 3."
-  ]
-}

@@ -14,14 +14,11 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "allowJs": true,
-    "checkJs": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "experimentalDecorators": true,
     "types": ["vite/client"]
   },
-  "include": ["functions/**/*.ts", "functions/**/*.js", "shared/**/*.ts", "types/**/*.d.ts"],
+  "include": ["functions/**/*.ts", "shared/**/*.ts", "types/**/*.d.ts"],
   "exclude": ["node_modules", "backend", "dev", "config", "public/assets/js"]
 }

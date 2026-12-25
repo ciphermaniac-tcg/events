@@ -79,14 +79,7 @@ test('docs-only changes run neither tests nor build', () => {
 });
 
 test('ESLint takes every file when a change reaches files that do not import it', () => {
-  const changes = [
-    'eslint.config.mjs',
-    'scripts/quality/maintainability.mjs',
-    'config/quality/maintainability.json',
-    'src/locales/en.json',
-    'types/env.d.ts',
-    'shared/cardTypes.d.ts'
-  ];
+  const changes = ['eslint.config.mjs', 'src/locales/en.json', 'types/env.d.ts', 'shared/cardTypes.d.ts'];
   for (const file of changes) {
     assert.equal(plan([file]).lint, 'all', file);
   }

@@ -10,9 +10,3 @@ trim_trailing_whitespace = true
 
 [*.md]
 trim_trailing_whitespace = false
-
-[*.{json,yml,yaml,md}]
-indent_size = 2
-
-[*.{ts,tsx,js,mjs,cjs}] 
-indent_size = 2

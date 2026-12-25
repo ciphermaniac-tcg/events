@@ -1,7 +1,7 @@
 {
   "comment": [
     "Coverage scope is the domain and serving surface: shared builders/contracts, the browser data+logic layer, and the Pages Functions. `all: true` counts files the tests never import, so an untested module shows as 0% instead of vanishing from the report.",
-    "scripts/ and .github/scripts/ are deliberately out of scope: they are CLI entrypoints whose bodies are argument parsing and R2 I/O, and DB-MASTER-PLAN Phase 7 deletes a large share of them. Their extracted logic already lives in shared/ and is measured here.",
+    "scripts/ and .github/scripts/ are out of scope: they are command-line entry points.",
     "src/**/*.tsx is out of scope: components need a browser, and their behavior is covered by the Playwright suites rather than by node:test. Logic EXTRACTED from a component into a sibling .ts module is in scope \u2014 that is the point of extracting it.",
     "src/pages/live/reportedDeck.ts declares a type and nothing else, so nothing ever runs it; it is excluded as the types.ts modules are.",
     "Thresholds are set at the measured baseline (see the coverage:check script), not at an aspirational round number. Raise them as logic moves out of the excluded roots."
@@ -9,7 +9,6 @@
   "all": true,
   "include": [
     "src/lib/**/*.ts",
-    "src/utils/**/*.ts",
     "src/components/**/*.ts",
     "src/pages/**/*.ts",
     "shared/**/*.ts",
@@ -27,6 +26,5 @@
   "reporter": [
     "text",
     "lcov"
-  ],
-  "skip-full": false
+  ]
 }

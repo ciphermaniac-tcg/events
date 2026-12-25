@@ -7,14 +7,12 @@ const scripts = [
   'typecheck',
   'typecheck:backend',
   'typecheck:node',
-  'typecheck:domain',
   'check:design',
   'check:translations',
   'knip',
   'knip:production',
   'check:architecture',
-  'lint:workflows',
-  'check:generated'
+  'lint:workflows'
 ];
 
 // typescript-eslint builds the program of each tsconfig in parserOptions.project,

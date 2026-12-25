@@ -4,14 +4,8 @@ module.exports = {
     {
       name: 'no-unresolved-imports',
       severity: 'error',
-      from: { pathNot: '^shared/data/hash\\.ts$' },
+      from: {},
       to: { couldNotResolve: true }
-    },
-    {
-      name: 'hash-imports-resolve',
-      severity: 'error',
-      from: { path: '^shared/data/hash\\.ts$' },
-      to: { couldNotResolve: true, pathNot: '^node$' }
     },
     {
       name: 'shared-has-no-adapters',
@@ -25,13 +19,13 @@ module.exports = {
       name: 'edge-has-no-browser-or-producer',
       severity: 'error',
       from: { path: '^functions/' },
-      to: { path: '^(src|scripts|\\.github)/|^shared/data/hash\\.ts$', reachable: true }
+      to: { path: '^(src|scripts|\\.github)/', reachable: true }
     },
     {
       name: 'browser-has-no-producer',
       severity: 'error',
       from: { path: '^src/' },
-      to: { path: '^(functions|scripts|\\.github)/|^shared/data/hash\\.ts$', reachable: true }
+      to: { path: '^(functions|scripts|\\.github)/', reachable: true }
     },
     {
       name: 'domain-has-no-ui',
@@ -42,7 +36,7 @@ module.exports = {
     {
       name: 'shared-has-no-node-builtins',
       severity: 'error',
-      from: { path: '^shared/', pathNot: '^shared/data/hash\\.ts$' },
+      from: { path: '^shared/' },
       to: { dependencyTypes: ['core'] }
     }
   ],
