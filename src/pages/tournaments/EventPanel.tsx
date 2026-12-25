@@ -912,7 +912,13 @@ function BigScreenPreset(props: { state: ManageState; manage: Manage }) {
       <SettingRow label={t('Display preset')} for='set-display'>
         <select id='set-display' class='select' value={value()} onChange={e => setPicked(e.currentTarget.value)}>
           <option value=''>{t('Automatic')}</option>
-          <For each={choices()}>{preset => <option value={preset.id}>{preset.name}</option>}</For>
+          <For each={choices()}>
+            {preset => (
+              <option value={preset.id} selected={preset.id === value()}>
+                {preset.name}
+              </option>
+            )}
+          </For>
         </select>
         {/* Under the field, as every setting's error is. */}
         <ErrorLine message={read.error ? errorText(read.error) : null} />

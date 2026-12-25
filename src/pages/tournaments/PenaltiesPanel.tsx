@@ -270,7 +270,13 @@ function NoteForm(props: FormProps) {
         <For each={PENALTIES}>{penalty => <option value={penalty}>{t(PENALTY_LABELS[penalty])}</option>}</For>
       </Select>
       <Select label={t('Judge')} value={props.draft.judgeId} onChange={judgeId => set({ judgeId })}>
-        <For each={props.judges}>{judge => <option value={judge.id}>{judge.name}</option>}</For>
+        <For each={props.judges}>
+          {judge => (
+            <option value={judge.id} selected={judge.id === props.draft.judgeId}>
+              {judge.name}
+            </option>
+          )}
+        </For>
         <option value={SOMEONE_ELSE}>{t('Someone else')}</option>
       </Select>
       <Show when={props.draft.judgeId === SOMEONE_ELSE}>

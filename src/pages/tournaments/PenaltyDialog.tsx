@@ -142,7 +142,13 @@ export function PenaltyDialog(props: {
               value={judgeId()}
               onChange={e => setJudgeId(e.currentTarget.value)}
             >
-              <For each={latestValue(judges)?.judges ?? []}>{j => <option value={j.id}>{j.name}</option>}</For>
+              <For each={latestValue(judges)?.judges ?? []}>
+                {j => (
+                  <option value={j.id} selected={j.id === judgeId()}>
+                    {j.name}
+                  </option>
+                )}
+              </For>
               <option value={SOMEONE_ELSE}>{t('Someone else')}</option>
             </select>
           </Field>

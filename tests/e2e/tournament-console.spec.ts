@@ -3940,6 +3940,58 @@ test('the plain reports are accepted in one go, each table named first, a disput
   expect(posts, 'in one request').toBe(1);
 });
 
+/** Answers the console's reads of `path` with `json` once the promise it returns is resolved. */
+async function late(page: Page, path: string, json: unknown) {
+  const answer = deferred<void>();
+  await page.route(`**/api/tournaments/${CODE}/${path}`, async route => {
+    await answer.promise;
+    await route.fulfill({ json });
+  });
+  return answer;
+}
+
+const shownIn = (select: Locator) => select.evaluate((el: HTMLSelectElement) => el.selectedOptions[0]?.text);
+
+test('the penalty forms show the judge they record, however late the judges arrive', async ({ page }) => {
+  await mockConsole(page, event(8, 0, true), settingsOf({}));
+  const judges = [
+    { id: 'u2', name: 'Alex' },
+    { id: 'u1', name: 'Organizer' }
+  ];
+  const dialogAnswer = await late(page, 'penalty-notes', { entries: [], judges });
+  const judge = page.getByLabel(/^Judge/);
+  await page.getByRole('button', { name: 'More for table 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Penalty…', exact: true }).click();
+  await expect(judge).toBeVisible();
+  dialogAnswer.resolve();
+  await expect(judge.locator('option')).toHaveCount(3);
+  expect(await shownIn(judge)).toBe('Organizer');
+  await page.reload();
+  const tabAnswer = await late(page, 'penalty-notes', { entries: [], judges });
+  await page.getByRole('tab', { name: 'Penalties', exact: true }).click();
+  await expect(judge).toBeVisible();
+  tabAnswer.resolve();
+  await expect(judge.locator('option')).toHaveCount(3);
+  expect(await shownIn(judge)).toBe('Organizer');
+});
+
+test('the preset an event uses stays shown once the store’s presets arrive', async ({ page }) => {
+  const preset = {
+    id: 'wall',
+    name: 'Wall TV',
+    options: { scale: 1.5, layout: 'alphabetical', pageSeconds: 15 }
+  } as const;
+  await mockConsole(page, event(8, 0, true), settingsOf({ display: { ...preset, storeId: 'store-1' } }));
+  const presets = [{ ...preset, id: 'gym', name: 'Gym TV' }, preset];
+  const answer = await late(page, 'display', { presets, selected: 'wall' });
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+  const select = page.getByLabel('Display preset');
+  await expect(select).toHaveValue('wall');
+  answer.resolve();
+  await expect(select.locator('option')).toHaveCount(3);
+  await expect(select).toHaveValue('wall');
+});
+
 test('the round clock names its pod only where the event pairs more than one', async ({ page }) => {
   const adds: Command[] = Array.from({ length: 12 }, (_, i) => ({
     type: 'addPlayer',
