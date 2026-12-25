@@ -3,7 +3,7 @@
     "collect": {
       "startServerCommand": "npx vite preview --outDir .cache/lighthouse-dist --port 4173 --strictPort",
       "startServerReadyPattern": "Local",
-      "url": ["http://localhost:4173/host"],
+      "url": ["http://localhost:4173/"],
       "numberOfRuns": 3,
       "settings": {
         "chromeFlags": ["--no-sandbox"],
