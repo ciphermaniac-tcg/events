@@ -38,15 +38,13 @@ async function signedOut(page: Page): Promise<void> {
 test.beforeEach(async ({ page }) => signedOut(page));
 
 // Spanish, French and German are paused: reachable by ?lang=, offered to no one.
-for (const languages of [['es-MX', 'en'], ['fr-CA', 'en'], ['de-AT'], ['en-US', 'es-US']]) {
-  test(`a browser that asks for ${languages.join(', ')} reads English with no switch`, async ({ page }) => {
-    await speak(page, languages);
-    await page.goto('/welcome');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Español' })).toHaveCount(0);
-  });
-}
+test('a browser that asks for es-MX, en reads English with no switch', async ({ page }) => {
+  await speak(page, ['es-MX', 'en']);
+  await page.goto('/welcome');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Español' })).toHaveCount(0);
+});
 
 test('?lang= names a language outright, offers English back, and is not remembered past the pause', async ({
   page

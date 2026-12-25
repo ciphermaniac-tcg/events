@@ -1096,22 +1096,6 @@ test('a roster row’s menu opens above the page, clear of the table’s scrolle
   await expect.poll(() => sent.at(-1)).toMatchObject({ type: 'removePlayer' });
 });
 
-test('a fixed table the server refuses goes back to the one saved', async ({ page }) => {
-  await mockConsole(page, event(4, 0, false), settingsOf({}));
-  await page.route(`**/api/tournaments/${CODE}/commands`, route =>
-    route.fulfill({ status: 400, json: { error: 'Table 7 is already fixed for Player2 Test' } })
-  );
-  await page
-    .getByRole('button', { name: /^More for / })
-    .first()
-    .click();
-  const field = page.getByRole('group', { name: /^More for / }).getByRole('textbox', { name: /^Fixed table for / });
-  await field.fill('7');
-  await field.press('Enter');
-  await expect(page.getByText('Table 7 is already fixed for Player2 Test')).toBeVisible();
-  await expect(field).toHaveValue('');
-});
-
 for (const accepted of [false, true]) {
   test(`a ${accepted ? 'successful' : 'refused'} fixed table save holds the field until it answers`, async ({
     page

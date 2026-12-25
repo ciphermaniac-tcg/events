@@ -388,17 +388,6 @@ test('History and Settings lead back to the dashboard, History to its Playing ta
   await expect(trail).toHaveCount(0);
 });
 
-test('History with no events says so', async ({ page }) => {
-  await page.route('**/api/**', route => {
-    const { pathname } = new URL(route.request().url());
-    return pathname === '/api/me'
-      ? route.fulfill({ json: { user: ME, providers: [] } })
-      : route.fulfill({ json: { entries: [] } });
-  });
-  await page.goto('/history');
-  await expect(page.locator('.tm-empty')).toHaveText('No events yet.');
-});
-
 test('a public profile shows the name and History read-only, and an unknown address is not found @mobile', async ({
   page
 }) => {

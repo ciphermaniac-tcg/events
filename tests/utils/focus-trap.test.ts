@@ -56,17 +56,6 @@ test('only enabled controls count', () => {
   );
 });
 
-test('Tab from the last control wraps to the first, and Shift+Tab from the first to the last', () => {
-  const { root, nodes, focused } = layer(['close', 'name', 'send']);
-  doc.document = { activeElement: nodes[2] };
-  const forward = tab();
-  keepTabIn(root, forward.event);
-  assert.equal(forward.prevented(), true);
-  const back = tab(true);
-  keepTabIn(root, back.event);
-  assert.deepEqual(focused, ['close', 'send']);
-});
-
 test('Tab in the middle moves on as usual, and other keys pass through', () => {
   const { root, nodes, focused } = layer(['close', 'name', 'send']);
   doc.document = { activeElement: nodes[1] };

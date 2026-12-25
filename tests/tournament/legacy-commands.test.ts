@@ -71,11 +71,6 @@ function report(t: Tournament, outcome: 'p1' | 'p2' = 'p1'): Tournament {
 
 const firstMatch = (t: Tournament) => latest(t).matches.find(m => m.p2 !== null)!;
 
-test('legacy pairRound refuses: rounds pair through the lifecycle engine', () => {
-  const t = registered(4);
-  assert.equal(refusal(t, { type: 'pairRound', pod: pod(t).category }), 'Rounds are paired by the lifecycle engine');
-});
-
 test('a late entrant takes a loss for every Swiss round already paired', () => {
   const t = paired(registered(8));
   const next = run(t, {

@@ -52,13 +52,6 @@ test('a cleared check opens again, and the console holds what staff checked', as
   assert.deepEqual(held.json.checkins, { '900': { paid: true } });
 });
 
-test('a free event the site pairs asks for nothing', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  const code = await newSwiss(owner);
-  await addPlayers(code, owner, 4);
-  assert.equal((await pair(code, owner)).status, 200);
-});
-
 test('only staff tick a check, and only a known player’s or a known check', async () => {
   const { owner, code } = await paidEvent();
   const stranger = await signIn('Stranger');

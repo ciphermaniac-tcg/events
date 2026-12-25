@@ -11,6 +11,7 @@ const required: [name: string, drop: string][] = [
   ['display_presets', 'DROP TABLE display_presets'],
   ['head_judge', 'ALTER TABLE tournaments RENAME COLUMN head_judge TO gone'],
   ['paired_through', 'ALTER TABLE tournaments RENAME COLUMN paired_through TO gone'],
+  ['proof_deletions', 'DROP TABLE proof_deletions'],
   ['deck_checks', 'DROP TABLE deck_checks'],
   ['deck_checks_replaced', 'DROP INDEX deck_checks_replaced'],
   ['penalty_notes', 'DROP TABLE penalty_notes'],

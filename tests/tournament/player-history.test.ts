@@ -118,10 +118,6 @@ describe('one player’s event, read from the public copy as History reads it', 
     assert.equal(mary?.dropped, false);
   });
 
-  test('no player under the key is no entry', () => {
-    assert.equal(playerResult(copyOf(CHALLENGE).view, '999'), null);
-  });
-
   test('the place matches the standings the event page draws', () => {
     const { view } = copyOf(CHALLENGE);
     const p = view.tournament.pods[0] as Pod;

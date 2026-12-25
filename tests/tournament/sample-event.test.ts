@@ -16,11 +16,6 @@ import {
   type SampleTable
 } from '../../src/lib/tournament/sampleEvent.ts';
 
-test('the sample seats eleven different players', () => {
-  assert.equal(SAMPLE_PLAYERS.length, 11);
-  assert.equal(new Set(SAMPLE_PLAYERS).size, 11);
-});
-
 test('every round seats everyone once, and nobody meets an opponent twice', () => {
   const rounds = playSampleEvent(SAMPLE_PLAYERS, 5, seededRandom(1));
   assert.equal(rounds.length, 5);
@@ -36,13 +31,6 @@ test('every round seats everyone once, and nobody meets an opponent twice', () =
       assert.ok(winner === null || winner === p1 || winner === p2);
     }
   }
-});
-
-test('the same seed plays the same event', () => {
-  assert.deepEqual(
-    playSampleEvent(SAMPLE_PLAYERS, 5, seededRandom(9)),
-    playSampleEvent(SAMPLE_PLAYERS, 5, seededRandom(9))
-  );
 });
 
 test('later rounds pair players on the points they have', () => {

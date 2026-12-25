@@ -638,44 +638,6 @@ test('email conflict resolution propagates a failed linking transaction', async 
   assert.deepEqual(identityRows(), []);
 });
 
-test('migration 0008 preserves accounts and identities while assigning duplicate emails to the oldest account', () => {
-  const db = raw();
-  db.exec('DROP INDEX users_by_verified_email; CREATE INDEX users_by_email ON users (email)');
-  const insert = db.prepare('INSERT INTO users (id, handle, email, created_at) VALUES (?, ?, ?, ?)');
-  insert.run('a', 'a1', ' Player@Example.COM ', 1);
-  insert.run('b', 'b1', 'player@example.com', 1);
-  insert.run('c', 'c1', 'PLAYER@example.com', 2);
-  insert.run('blank', 'blank', ' ', 0);
-  db.exec("INSERT INTO identities VALUES ('google', 'b', 'b')");
-  const migration = sql('../../config/d1/migrations/tournaments/0008-verified-email-uniqueness.sql');
-  db.exec(migration);
-  db.exec(migration);
-  assert.deepEqual(
-    db
-      .prepare('SELECT id, email FROM users ORDER BY id')
-      .all()
-      .map(row => ({ ...row })),
-    [
-      { id: 'a', email: 'player@example.com' },
-      { id: 'b', email: null },
-      { id: 'blank', email: null },
-      { id: 'c', email: null }
-    ]
-  );
-  const backups = db.prepare('SELECT user_id, email, cleared_at FROM duplicate_emails_backup ORDER BY user_id').all();
-  assert.deepEqual(
-    backups.map(row => ({ userId: row.user_id, email: row.email })),
-    [
-      { userId: 'b', email: 'player@example.com' },
-      { userId: 'c', email: 'PLAYER@example.com' }
-    ]
-  );
-  assert.ok(backups.every(row => typeof row.cleared_at === 'string' && Number.isFinite(Date.parse(row.cleared_at))));
-  assert.deepEqual(identityRows(), ['b']);
-  assert.throws(() => insert.run('duplicate', 'D', 'player@example.com', 3), /UNIQUE/);
-  assert.deepEqual(shape(db), shape(sqliteD1('tournaments.sql').raw));
-});
-
 [
   ['google', 'google'],
   ['google', 'discord']

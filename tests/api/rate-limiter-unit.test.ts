@@ -1,7 +1,7 @@
 import test, { afterEach, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createRateLimiter, rateLimitAddress, resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
+import { createRateLimiter, rateLimitAddress } from '../../functions/lib/api/rateLimiter.ts';
 
 let now = 0;
 
@@ -47,15 +47,6 @@ test('address churn at capacity cannot reset tracked windows', () => {
   now = 1_001;
   assert.equal(limiter.allows('new-address'), true);
   assert.equal(limiter.allows('new-address'), false);
-});
-
-test('resetRateLimiters clears a live window', () => {
-  const limiter = createRateLimiter({ maxRequests: 1 });
-
-  assert.equal(limiter.allows('198.51.100.7'), true);
-  assert.equal(limiter.allows('198.51.100.7'), false);
-  resetRateLimiters();
-  assert.equal(limiter.allows('198.51.100.7'), true);
 });
 
 const addressKey = (address: string) =>

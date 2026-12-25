@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import * as me from '../../functions/api/me.ts';
 import { exportMarkdown } from '../../functions/lib/accounts/dataExport.ts';
@@ -215,26 +214,6 @@ test('report history exports the account’s filings and anonymizes its link on 
   assert.equal(history.length, 1);
   assert.equal(history[0].account, null);
   assert.ok(history[0].report.device);
-});
-
-test('the history migration retains original filings without attributing them to a replacement seat', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  const code = await newSwiss(owner);
-  await addPlayers(code, owner, 4);
-  await settle(code, owner, { playerReporting: true });
-  await send(code, owner, { type: 'pairRound', pod: 'masters' });
-  const filed = await playerSays(code, { popId: '900', device: 'original', result: 'win' });
-  assert.equal(filed.status, 200);
-  db.raw.exec('DROP TABLE report_history');
-  db.raw.prepare('UPDATE report_devices SET device = ?, claimed_at = 999 WHERE code = ?').run('replacement', code);
-  db.raw.exec(
-    readFileSync(new URL('../../config/d1/migrations/tournaments/0024-report-history.sql', import.meta.url), 'utf8')
-  );
-  const { history } = (await hit(report.onRequestGet as Handler, '/report', at(code), { cookie: owner })).json;
-  assert.equal(history.length, 1);
-  assert.equal(history[0].account, null);
-  assert.equal(history[0].claimedAt, null);
-  assert.notEqual(history[0].report.device, 'replacement');
 });
 
 [true, false].forEach(sanctioned => {

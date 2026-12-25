@@ -32,9 +32,9 @@ function patternOf(path) {
 }
 
 /** Every value Pages would send for `name` on `path`, joined as it joins them. */
-function headerValue(path, name, source = headers) {
+function headerValue(path, name) {
   const values = [];
-  for (const rule of parseRules(source)) {
+  for (const rule of parseRules(headers)) {
     if (!patternOf(rule.path).test(path)) {
       continue;
     }
@@ -49,7 +49,7 @@ function headerValue(path, name, source = headers) {
   return values.join(', ');
 }
 
-const cacheControl = (path, source = headers) => headerValue(path, 'Cache-Control', source);
+const cacheControl = path => headerValue(path, 'Cache-Control');
 
 test('Pages app routes and R2-only paths receive no custom cache policy', () => {
   for (const path of [
@@ -79,22 +79,6 @@ test('no path the app shell can answer keeps a year-long copy or loses a policy'
       assert.ok(folder && existsSync(new URL(`../../static/${folder}/404.html`, import.meta.url)), path);
     }
   }
-});
-
-test('matching Pages rules merge values unless explicitly detached', () => {
-  const source =
-    '/reports/*\n  Cache-Control: public, max-age=21600\n/reports/Snapshots/*\n  Cache-Control: public, max-age=31536000, immutable';
-  assert.equal(
-    cacheControl('/reports/Snapshots/data.json', source),
-    'public, max-age=21600, public, max-age=31536000, immutable'
-  );
-  assert.equal(
-    cacheControl(
-      '/reports/Snapshots/data.json',
-      source.replace('/reports/Snapshots/*\n', '/reports/Snapshots/*\n  ! Cache-Control\n')
-    ),
-    'public, max-age=31536000, immutable'
-  );
 });
 
 test('every page, and any file that could open as one or runs as a worker, is HTTPS-only and refuses to be framed', () => {

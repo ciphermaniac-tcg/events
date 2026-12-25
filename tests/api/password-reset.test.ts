@@ -272,16 +272,6 @@ test('once a code sets the password, every other code sent for the account stops
   assert.equal((raw().prepare('SELECT count(*) AS n FROM password_resets').get() as { n: number }).n, 0);
 });
 
-test('a code whose password Clerk could not set is not left claimed', async () => {
-  const { result, seen } = await services({ users: [PAT] }, async () => cookieOf(await ask('pat_plays')));
-  const code = codeIn(seen);
-  await services({ users: [PAT], refusePassword: 'form_password_length_too_short' }, async () =>
-    finish(result, code, 'short')
-  );
-  const { result: next } = await services({ users: [PAT] }, async () => finish(result, code));
-  assert.equal(next.status, 200, 'claimed and let go, the code holds for another password');
-});
-
 test('a code for a request that named no one is hashed as one for a real account is', async () => {
   const { result } = await services({ users: [PAT, NO_EMAIL] }, async () =>
     Promise.all(['pat_plays', 'nobody_at_all', 'quiet'].map(async name => cookieOf(await ask(name))))

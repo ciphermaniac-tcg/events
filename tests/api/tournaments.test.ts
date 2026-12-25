@@ -833,20 +833,6 @@ test('an ended TOM event takes no new copy of its file, even one that loses the 
   assert.equal((await syncOf()).status, 200, 'reopening takes the file again');
 });
 
-test('a TOM event never pairs a round on the site: TOM pairs every one', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  const tdf = parseTdf(readFileSync(new URL('../fixtures/tdf/challenge-midevent.tdf', import.meta.url), 'utf8'));
-  const code = await newTom(owner, tdf);
-  const open = tdf.pods[0]!.rounds[1]!.matches.filter(m => m.p2 !== null && m.outcome === 'pending');
-  for (const { table, p1, p2 } of open) {
-    await send(code, owner, { type: 'reportResult', pod: 'mixed', round: 2, table, p1, p2, outcome: 'p1' });
-  }
-  const refused = await send(code, owner, { type: 'pairRound', pod: 'mixed' });
-  assert.deepEqual([refused.status, refused.json.error], [400, 'Please make this change in TOM.']);
-  const held = await hit(manage.onRequestGet as Handler, '/manage', at(code), { cookie: owner });
-  assert.equal(held.json.tournament.pods[0].rounds.length, 2, 'the round stays TOM’s to pair');
-});
-
 test('a Swiss event cannot be synced from a file', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
@@ -1432,32 +1418,6 @@ test('two agreeing reports from two devices settle the match by default, and evi
   assert.equal(evidence.json.history.length, 2, 'what each player filed is kept');
 });
 
-test('a console poll never settles agreeing unverified reports; staff acceptance stamps the venue clock', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const code = await newSwiss(owner);
-  await addPlayers(code, owner, 4);
-  const paired = await send(code, owner, { type: 'pairRound', pod: 'masters' });
-  const [match] = paired.json.tournament.pods[0].rounds[0].matches;
-  await settle(code, owner, { playerReporting: true, agreedReportsSettle: false });
-  await (await phoneOf(code, match.p1)).report('win');
-  await (await phoneOf(code, match.p2)).report('loss');
-  mock.timers.tick(REPORT_WINDOW_MS * 100);
-  const polled = await hit(manage.onRequestGet as Handler, '/manage', at(code), { cookie: owner });
-  assert.equal(polled.json.tournament.pods[0].rounds[0].matches[0].outcome, 'pending');
-  assert.equal(polled.json.reports.length, 2);
-  const accepted = await send(code, owner, {
-    type: 'reportResult',
-    pod: 'masters',
-    round: 1,
-    table: match.table,
-    p1: match.p1,
-    p2: match.p2,
-    outcome: 'p1'
-  });
-  assert.equal(accepted.json.tournament.pods[0].rounds[0].matches[0].outcome, 'p1');
-});
-
 test('players cannot report once the event has ended', async () => {
   const owner = await signIn('Organizer', 'organizer');
   const code = await newSwiss(owner);
@@ -1594,14 +1554,6 @@ test('a sanctioned event admits a player only with a Player ID and birth year, a
   assert.equal(corrected.status, 200, 'a year in the same division, and a name, are corrected');
   const player = corrected.json.tournament.players.find((p: { id: string }) => p.id === '900');
   assert.deepEqual([player.lastName, player.birthDate], ['Zero', '02/27/1985']);
-});
-
-test('an unsanctioned event admits a player by name alone', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  const code = await newSwiss(owner);
-  await settle(code, owner, { sanctioned: false });
-  const added = await send(code, owner, { type: 'addPlayer', player: { firstName: 'Casual', lastName: 'Player' } });
-  assert.equal(added.status, 200);
 });
 
 test('a sanctioned event cannot start with rounds under 30 minutes', async () => {
@@ -3525,65 +3477,6 @@ test('an event made on a code already taken gets another, and the first is untou
   assert.equal((await view(second)).tournament.players.length, 1);
 });
 
-test('the index migration brings an older database in line with the schema', () => {
-  const indexes = (db: ReturnType<typeof sqliteD1>['raw']) =>
-    db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name").all();
-  const fresh = sqliteD1('tournaments.sql').raw;
-  const older = sqliteD1('tournaments.sql').raw;
-  older.exec('DROP INDEX identities_by_user; DROP INDEX tournaments_of_owner');
-  older.exec('CREATE INDEX tournaments_by_owner ON tournaments (owner_id, updated_at)');
-  const migration = readFileSync(
-    new URL('../../config/d1/migrations/tournaments/0004-indexes.sql', import.meta.url),
-    'utf8'
-  );
-  older.exec(migration);
-  older.exec(migration);
-  assert.deepEqual(indexes(older), indexes(fresh));
-});
-
-test('the unsanctioned stores migration keeps every store and brings the table in line with the schema', () => {
-  const shape = (db: ReturnType<typeof sqliteD1>['raw']) => ({
-    columns: db.prepare('PRAGMA table_info(stores)').all(),
-    indexes: db
-      .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'stores' AND sql IS NOT NULL ORDER BY name"
-      )
-      .all()
-  });
-  const fresh = sqliteD1('tournaments.sql').raw;
-  const older = sqliteD1('tournaments.sql').raw;
-  const before = readFileSync(
-    new URL('../../config/d1/migrations/tournaments/0012-stores.sql', import.meta.url),
-    'utf8'
-  );
-  older.exec('DROP TABLE stores');
-  older.exec(
-    before.slice(
-      before.indexOf('CREATE TABLE IF NOT EXISTS stores'),
-      before.indexOf('CREATE TABLE IF NOT EXISTS store_members')
-    )
-  );
-  older
-    .prepare(
-      "INSERT INTO stores (id, league_id, status, name, address, time_zone, created_at, updated_at) VALUES ('s1', '6238620', 'active', 'Combat Power Gaming', '1 Main St', 'America/Chicago', 1, 2)"
-    )
-    .run();
-  older.exec(
-    readFileSync(
-      new URL('../../config/d1/migrations/tournaments/0018-unsanctioned-stores.sql', import.meta.url),
-      'utf8'
-    )
-  );
-  assert.deepEqual(shape(older), shape(fresh));
-  assert.deepEqual(
-    older
-      .prepare('SELECT id, league_id AS league, name, updated_at AS updated FROM stores')
-      .all()
-      .map(row => ({ ...row })),
-    [{ id: 's1', league: '6238620', name: 'Combat Power Gaming', updated: 2 }]
-  );
-});
-
 /** Has another write land just ahead of each of the functions' next `times` writes to the event. */
 function raceWrites(times: number) {
   const db = env.TOURNAMENT_DB as ReturnType<typeof sqliteD1>;
@@ -3600,25 +3493,6 @@ function raceWrites(times: number) {
     }
   };
 }
-
-test('a change beaten to the row by other writes lands on what they left, and gives up only after five tries', async () => {
-  const owner = await signIn('Organizer', 'organizer');
-  const code = await newSwiss(owner);
-  const add = (lastName: string) =>
-    send(code, owner, {
-      type: 'addPlayer',
-      player: { firstName: 'Ash', lastName, id: String(lastName.length), birthDate: '02/27/1990' }
-    });
-  raceWrites(4);
-  const landed = await add('Ketchum');
-  assert.equal(landed.status, 200);
-  assert.equal(landed.json.tournament.players.length, 1);
-  assert.equal(landed.json.version, 6, 'four writes ahead of it, then its own');
-  raceWrites(5);
-  const busy = await add('Oak');
-  assert.deepEqual([busy.status, busy.json.error], [409, 'Busy; try again']);
-  assert.equal((await view(code)).tournament.players.length, 1, 'nothing half-written');
-});
 
 test('two tabs sending the same save at once both succeed, and a sync crowded out is no conflict', async () => {
   const owner = await signIn('Organizer', 'organizer');

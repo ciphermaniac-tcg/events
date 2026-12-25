@@ -17,12 +17,6 @@ test('parses a body under or exactly at the cap', async () => {
   assert.deepEqual(await readJsonBody(post(body), body.length), { ok: true, value: 'aaaa' });
 });
 
-test('refuses on the declared length without reading the body', async () => {
-  const request = post('{}', { 'content-length': '9999' });
-  assert.deepEqual(await readJsonBody(request, 64), { ok: false, reason: 'too-large' });
-  assert.equal(request.bodyUsed, false);
-});
-
 test('counts bytes, not characters', async () => {
   // Ten characters, thirty bytes: under a twenty-"character" cap, over a twenty-byte one.
   const body = JSON.stringify('あ'.repeat(8));

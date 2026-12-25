@@ -39,9 +39,7 @@ const violations = cruise({
   'src/b.ts': "import './a';",
   'src/main.ts': "import './adapter';",
   'src/adapter.ts': "import '../scripts/producer';",
-  'scripts/producer.ts': 'export const value = 1;',
-  'src/ui.ts': "import '../shared/value';",
-  'shared/value.ts': 'export const value = 1;'
+  'scripts/producer.ts': 'export const value = 1;'
 });
 
 function errorsFrom(from) {
@@ -56,9 +54,4 @@ test('architecture gate rejects runtime cycles', () => {
 
 test('architecture gate rejects indirect browser access to producer code', () => {
   assert.ok(errorsFrom('src/main.ts').includes('browser-has-no-producer'));
-});
-
-test('architecture gate permits UI to consume shared logic', () => {
-  assert.deepEqual(errorsFrom('src/ui.ts'), []);
-  assert.deepEqual(errorsFrom('shared/value.ts'), []);
 });

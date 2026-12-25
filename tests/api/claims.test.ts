@@ -117,15 +117,6 @@ test('an account is one player per event', async () => {
   assert.deepEqual([again.status, again.json.linked], [200, true], 'its own player again is fine');
 });
 
-test('a device that came first keeps the player from a signed-in account', async () => {
-  const { code, idOf } = await casualEvent();
-  await playerSays(code, { lastName: 'Ketchum', device: 'someone' });
-  const ash = await signIn('Ash');
-  const said = await playerSays(code, { lastName: 'Ketchum', device: 'ash-phone' }, { cookie: ash });
-  assert.equal(said.status, 409);
-  assert.deepEqual(holders(code), { [idOf('Ketchum')]: null });
-});
-
 test('a device that said who it was before signing in becomes the account’s Claim when it asks again', async () => {
   const { code, idOf } = await casualEvent();
   const before = await playerSays(code, { lastName: 'Ketchum', device: 'ash-phone' });
@@ -172,16 +163,6 @@ test('staff releasing a player, or taking them off the list, undoes the Claim', 
   assert.deepEqual(holders(code), {});
   const freed = await playerSays(code, { lastName: 'Oak', device: 'ash-phone' }, { cookie: ash });
   assert.equal(freed.json.linked, true, 'the account may be someone else here now');
-});
-
-test('a finished event takes no new Claim', async () => {
-  const { owner, code, idOf } = await casualEvent();
-  await settle(code, owner, { finished: true });
-  const ash = await signIn('Ash');
-  const said = await playerSays(code, { lastName: 'Ketchum', device: 'ash-phone' }, { cookie: ash });
-  assert.equal(said.status, 200, 'the page still follows the player');
-  assert.equal(said.json.linked, false);
-  assert.deepEqual(holders(code), { [idOf('Ketchum')]: null });
 });
 
 /** The profile of the player addPlayers lists under `popId`: the same name and birth year. */

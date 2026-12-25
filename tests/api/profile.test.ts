@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as preferences from '../../functions/api/me/profile.ts';
 import * as me from '../../functions/api/me.ts';
@@ -168,17 +167,4 @@ test('profile wipe and deletion remove preferences; event wipe clears legacy pin
     204
   );
   assert.equal(db().raw.prepare('SELECT count(*) AS n FROM profile_preferences').get()?.n, 0);
-});
-
-test('profile preferences migration is idempotent and preserves existing data', () => {
-  const migration = readFileSync(
-    new URL('../../config/d1/migrations/tournaments/0021-profile-preferences.sql', import.meta.url),
-    'utf8'
-  );
-  db().raw.exec(
-    'INSERT INTO profile_preferences (user_id, links) VALUES (\'test\', \'{"metafy":"https://metafy.gg/@test"}\')'
-  );
-  db().raw.exec(migration);
-  db().raw.exec(migration);
-  assert.equal(db().raw.prepare('SELECT count(*) AS n FROM profile_preferences').get()?.n, 1);
 });

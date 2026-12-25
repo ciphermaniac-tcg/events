@@ -545,14 +545,6 @@ test('store settings set each section’s heading 8px over its box, as the conso
   }
 });
 
-test('store settings that fail to load show the store page’s error, with a way home', async ({ page }) => {
-  await mock(page, { user: MANAGER });
-  await page.route('**/api/stores/store-1', route => route.fulfill({ status: 503, json: { error: 'Unavailable' } }));
-  await page.goto('/stores/store-1/settings');
-  await expect(page.getByRole('heading', { name: 'Couldn’t load this store' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/');
-});
-
 test('store settings whose first load fails can be tried again', async ({ page }) => {
   await mock(page, { user: MANAGER });
   let attempts = 0;

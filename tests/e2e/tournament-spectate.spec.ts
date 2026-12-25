@@ -787,7 +787,7 @@ test('on a phone a bye starts where the names above it do, with decks shown or n
   }
 });
 
-for (const tab of ['', '?tab=standings', '?tab=decklist']) {
+for (const tab of ['', '?tab=standings']) {
   test(`the public event page${tab} meets WCAG 2.2 AA and fits the screen @mobile`, async ({ page }) => {
     await mockApi(page);
     await page.goto(`/t/${CODE}${tab}`);

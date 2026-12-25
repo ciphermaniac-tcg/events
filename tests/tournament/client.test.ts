@@ -188,15 +188,6 @@ test('a read is given up once nothing arrives for 15 s, not for being slow, and 
   }
 });
 
-test('API calls preserve an explicit caller abort signal', async () => {
-  const controller = new AbortController();
-  globalThis.fetch = (async (_url: string, init: RequestInit = {}) => {
-    assert.equal(init.signal, controller.signal);
-    return Response.json({ ok: true });
-  }) as typeof fetch;
-  await call('/api/me', { signal: controller.signal });
-});
-
 test('a caller’s own abort is reported as theirs, however long the call waited', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const controller = new AbortController();

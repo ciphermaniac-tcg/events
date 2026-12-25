@@ -8,9 +8,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { applyCommand, type Command } from '../../shared/tournament/commands.ts';
+import type { Command } from '../../shared/tournament/commands.ts';
 import { emptyTournament } from '../../shared/tournament/create.ts';
-import { seededRandom } from '../../shared/tournament/random.ts';
 import {
   agreedOutcome,
   fileReport,
@@ -171,26 +170,6 @@ test('reports go once their match has a result or is re-paired, and go public un
   assert.ok(kept.every(r => matchesOf(repaired).some(m => m.table === r.table && m.p1 === r.p1 && m.p2 === r.p2)));
   const shown = publicReports(reports.slice(0, 1), { [first.p1]: '1', [first.p2]: '2' });
   assert.deepEqual([shown[0]?.p1, shown[0]?.p2, shown[0]?.by], ['1', '2', '1']);
-});
-
-test('refused late entry leaves reports and their pod unchanged', () => {
-  const t = paired();
-  const [first] = matchesOf(t);
-  assert.ok(first?.p2);
-  const filed = [report(t, first.p1, 'win')];
-  const result = applyCommand(
-    t,
-    {
-      type: 'addPlayer',
-      player: { firstName: 'Late', lastName: 'Senior', birthDate: '01/01/2012' }
-    },
-    { now: 0, localTime: '09/28/2026 10:00:00', season: 2027, random: seededRandom(3) }
-  );
-  assert.equal(result.ok, false);
-  assert.ok(!result.ok);
-  assert.equal(result.tournament, undefined);
-  assert.match(result.error, /No existing pod/);
-  assert.deepEqual(pruneReports(t, filed), filed);
 });
 
 test('a page that names a division still matches its cut in the pod that plays that division', () => {

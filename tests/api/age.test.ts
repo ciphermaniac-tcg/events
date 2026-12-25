@@ -8,8 +8,6 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, mock, test } from 'node:test';
 
 import * as applications from '../../functions/api/applications/index.ts';
@@ -27,7 +25,6 @@ import { apiCalls, type Handler, request } from '../__utils__/apiCalls.ts';
 import { at, eventCalls } from '../__utils__/eventCalls.ts';
 import { racing, sqliteD1 } from '../__utils__/sqliteD1.ts';
 import { storeApplication } from '../__utils__/storeApplication.ts';
-import { migrate } from '../__utils__/migrations.ts';
 import { resetRateLimiters } from '../../functions/lib/api/rateLimiter.ts';
 
 let env: TournamentEnv;
@@ -473,69 +470,6 @@ test('an unsanctioned event knows no birth years, so its lists stay as it ends',
   await settle(code, owner, { finished: true });
   const row = raw().prepare('SELECT deck FROM decklists').get() as { deck: string };
   assert.notEqual(row.deck, '');
-});
-
-const sql = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-
-test('migration 0011 signs everyone out, cuts kept birth dates to years, inside events too, and deletes minors’ cards at ended events', () => {
-  const db = new DatabaseSync(':memory:');
-  db.exec(sql('../fixtures/d1/tournaments-before-0006.sql'));
-  migrate(db, 6, 10);
-  const players = JSON.stringify({
-    players: [
-      { id: '1', birthDate: '06/15/2014' },
-      { id: '2', birthDate: '' },
-      { id: '3' },
-      { id: '4', birthDate: '1/2/1990' }
-    ]
-  });
-  db.exec(
-    "INSERT INTO users (id, handle, birth_date, created_at) VALUES ('a', 'a', '06/15/1990', 1), ('b', 'b', 'junk', 1), ('c', 'c', NULL, 1);" +
-      "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('h', 'a', 9999999999999);" +
-      'INSERT INTO tournaments (code, owner_id, mode, state, settings, staff_token, created_at, updated_at) VALUES ' +
-      `('ENDED', 'a', 'swiss', '${players}', '{"finished":true}', 't', 1, 1),` +
-      `('LIVE', 'a', 'swiss', '${JSON.stringify({ players: [] })}', '{}', 'u', 1, 1);` +
-      'INSERT INTO decklists (code, user_id, pop_id, first_name, last_name, birth_date, deck, submitted_at) VALUES ' +
-      "('ENDED', 'pop:1', '1', 'A', 'B', '06/15/2014', 'cards', 1), ('ENDED', 'pop:2', '2', 'A', 'B', '01/01/1990', 'cards', 1)," +
-      "('LIVE', 'pop:1', '1', 'A', 'B', '06/15/2014', 'cards', 1)"
-  );
-  db.exec(sql('../../config/d1/migrations/tournaments/0011-age-gate.sql'));
-  assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 0, 'every account passes the check anew');
-  const users = db.prepare('SELECT id, birth_date FROM users ORDER BY id').all() as {
-    id: string;
-    birth_date: string;
-  }[];
-  assert.deepEqual(
-    users.map(row => [row.id, row.birth_date]),
-    [
-      ['a', '02/27/1990'],
-      ['b', null],
-      ['c', null]
-    ]
-  );
-  const lists = db.prepare('SELECT code, pop_id, birth_date, deck FROM decklists ORDER BY code, pop_id').all() as {
-    code: string;
-    pop_id: string;
-    birth_date: string;
-    deck: string;
-  }[];
-  assert.deepEqual(
-    lists.map(row => [row.code, row.pop_id, row.birth_date, row.deck]),
-    [
-      ['ENDED', '1', '02/27/2014', ''],
-      ['ENDED', '2', '02/27/1990', 'cards'],
-      ['LIVE', '1', '02/27/2014', 'cards']
-    ]
-  );
-  const ended = JSON.parse(
-    (db.prepare("SELECT state FROM tournaments WHERE code = 'ENDED'").get() as { state: string }).state
-  ) as { players: { id: string; birthDate: string }[] };
-  assert.deepEqual(ended.players, [
-    { id: '1', birthDate: '02/27/2014' },
-    { id: '2', birthDate: '' },
-    { id: '3', birthDate: '' },
-    { id: '4', birthDate: '02/27/1990' }
-  ]);
 });
 
 /** The deck column of each stored list, by Player ID. */

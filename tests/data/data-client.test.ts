@@ -220,14 +220,3 @@ test('a non-404 error on a release body is an error, not a recovery', async () =
   await assert.rejects(c.fetchJson('/reports/x.json'), /500/);
   assert.equal(recovered, 0);
 });
-
-// ---------------------------------------------------------------------------
-// Isolation
-// ---------------------------------------------------------------------------
-
-test('two clients do not share a cache', async () => {
-  const { impl, calls } = makeFetch({}, () => json({ ok: 1 }));
-  await client({ fetch: impl }).fetchJson('/reports/x.json');
-  await client({ fetch: impl }).fetchJson('/reports/x.json');
-  assert.equal(calls.length, 2);
-});

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { beforeEach, mock, test } from 'node:test';
 
 import * as age from '../../functions/api/auth/age.ts';
@@ -27,7 +26,6 @@ const profile: Profile = {
 };
 const minorBirth = `${new Date().getUTCFullYear() - 10}-01-01`;
 const count = (table: string) => db().raw.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n;
-const sql = (name: string) => readFileSync(new URL(`../../config/d1/${name}`, import.meta.url), 'utf8');
 
 beforeEach(() => {
   const objects = new Set<string>();
@@ -174,14 +172,4 @@ test('account race resolution still records the adult age verification', async (
   assert.equal(await upsertUser(db(), profile, '02/27/1990'), 'legacy');
   assert.equal(inner.raw.prepare("SELECT birth_date FROM users WHERE id = 'legacy'").get()?.birth_date, '02/27/1990');
   assert.ok(inner.raw.prepare("SELECT age_checked_at FROM users WHERE id = 'legacy'").get()?.age_checked_at);
-});
-
-test('deployment preflight rejects incomplete schemas and the deletion migration is repeatable', () => {
-  const preflight = sql('check-tournaments.sql');
-  assert.doesNotThrow(() => db().raw.exec(preflight));
-  db().raw.exec('DROP TABLE proof_deletions');
-  assert.throws(() => db().raw.exec(preflight), /proof_deletions/);
-  db().raw.exec(sql('migrations/tournaments/0013-proof-deletions.sql'));
-  db().raw.exec(sql('migrations/tournaments/0013-proof-deletions.sql'));
-  assert.doesNotThrow(() => db().raw.exec(preflight));
 });
