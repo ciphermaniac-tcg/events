@@ -30,8 +30,11 @@ let warming = 0;
 /** Chunks that failed and may bring a reload, until the site was asked. */
 let lost = 0;
 
-/** Whether someone pressed Try again on a page that failed, which may reload it however lately it last did. */
-let pressed = false;
+/** 1 for the moment after Try again is pressed: a load that starts in it is the one asked for. */
+let pressing = 0;
+
+/** Loads under way that Try again asked for, whose failure may reload the page however lately it last did. */
+let pressed = 0;
 
 /** Whether the site was out of reach when last asked, as a chunk failed: its answering is then reason to try again. */
 let outOfReach = false;
@@ -72,7 +75,9 @@ export function retryOnceAnswering(retry: () => void, always = outOfReach): void
 
 /** Try again, pressed on a page that failed: Chromium keeps its failed import, so there only a reload helps. */
 export function tryAgain(retry: () => void): void {
-  pressed = true;
+  pressing = 1;
+  // Not at once: a page drawn inside another starts its load a beat after the outer one is back.
+  setTimeout(() => (pressing = 0));
   retry();
 }
 
@@ -86,7 +91,7 @@ export function tryAgain(retry: () => void): void {
  */
 export function installPreloadRecovery(): void {
   addEventListener('vite:preloadError', event => {
-    if (warming > 0) {
+    if (warming > 0 && !pressed) {
       return;
     }
     // One reload fixes a stale shell. A failure soon after means the asset is genuinely gone, so the
@@ -119,13 +124,15 @@ export function installPreloadRecovery(): void {
  */
 function retryable<T>(load: () => Promise<T>): () => Promise<T> {
   return () => {
+    const mine = pressing;
+    pressed += mine;
     // The question makes a browser give up a dead connection, which a chunk would otherwise wait on for good.
     const asking = setInterval(() => void window.cmBack(), PROBE_MS);
     return load()
       .then(module => (module as T | undefined) ?? Promise.reject(new TypeError('A chunk did not load')))
       .finally(() => {
         clearInterval(asking);
-        pressed = false;
+        pressed -= mine;
       });
   };
 }

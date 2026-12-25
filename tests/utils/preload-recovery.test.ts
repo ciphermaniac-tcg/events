@@ -19,6 +19,7 @@ import {
   tryAgain,
   warmChunks
 } from '../../src/lib/preloadRecovery.ts';
+import { deferred } from '../__utils__/deferred.ts';
 
 const turn = () =>
   new Promise(resolve => {
@@ -107,6 +108,42 @@ test('Try again may reload a page that has had its reload, once for each press',
   assert.equal(seen.reloads, 1);
   await assert.rejects(Page.preload());
   assert.equal(seen.reloads, 1);
+});
+
+test('Try again reloads the page whatever else is on its way, and only for the load it started', async t => {
+  const { seen, fail } = fakeBrowser(t, () => true, false);
+  const lose = async () => {
+    await fail();
+    throw new TypeError('Failed to fetch dynamically imported module');
+  };
+  // Pressed while another panel is still being fetched ahead.
+  const ahead = deferred<void>();
+  warmChunks([() => ahead.promise]);
+  let retried: Promise<unknown> | undefined;
+  tryAgain(() => {
+    retried = assert.rejects(lazyChunk(lose).preload());
+  });
+  await retried;
+  ahead.resolve();
+  assert.equal(seen.reloads, 1);
+  // Asked for a beat after the press, by a page inside another, and lost once some other chunk has arrived.
+  const other = deferred<{ default: () => null }>();
+  const arrived = lazyChunk(() => other.promise).preload();
+  tryAgain(() => {
+    retried = Promise.resolve().then(() => assert.rejects(lazyChunk(() => arrived.then(lose)).preload()));
+  });
+  other.resolve({ default: () => null });
+  await retried;
+  assert.equal(seen.reloads, 2);
+  // Pressed on an error no chunk caused, it leaves nothing behind for a chunk fetched ahead later.
+  tryAgain(() => undefined);
+  await new Promise(resolve => {
+    setTimeout(resolve, 1);
+  });
+  await new Promise<void>(resolve => {
+    warmChunks([() => assert.rejects(lazyChunk(lose).preload()).then(resolve)]);
+  });
+  assert.equal(seen.reloads, 2);
 });
 
 test('a chunk that failed with the site out of reach does not reload into the offline page', async t => {

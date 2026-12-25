@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './network-guard';
-import { deferred } from '../__utils__/deferred';
+import { deferred, never } from '../__utils__/deferred';
 import { chunkOf } from './build-manifest';
 import { manageOf, organizerMe, runCommands } from './console-fixture';
 import { emptyTournament } from '../../shared/tournament/create';
@@ -326,7 +326,8 @@ test('Try again brings back a page that lost its file to a second drop soon afte
   }
 });
 
-test('Try again brings back a console panel lost to a second drop soon after the first', async ({ page }) => {
+/** Opens a console whose Players panel a drop has lost, soon after a reload, and answers its Try again once the signal is back. */
+async function lostPanel(page: Page) {
   const manage = manageOf('PANEL', emptyTournament({ name: 'Panel' }));
   await page.route('**/api/**', route => {
     const { pathname, searchParams } = new URL(route.request().url());
@@ -349,6 +350,20 @@ test('Try again brings back a console panel lost to a second drop soon after the
     sessionStorage.setItem('cm-file', JSON.stringify([build, Date.now()]));
   });
   offline = false;
+  return again;
+}
+
+test('Try again brings back a console panel lost to a second drop soon after the first', async ({ page }) => {
+  await (await lostPanel(page)).click();
+  await expect(page.getByRole('button', { name: 'Add player' }).first()).toBeVisible();
+});
+
+test('Try again brings back a console panel while another is still being fetched ahead', async ({ page }) => {
+  const ahead = `**/${chunkOf('src/pages/tournaments/StaffSheet.tsx')}`;
+  const asked = page.waitForRequest(ahead);
+  await page.route(ahead, () => never());
+  const again = await lostPanel(page);
+  await asked;
   await again.click();
   await expect(page.getByRole('button', { name: 'Add player' }).first()).toBeVisible();
 });
