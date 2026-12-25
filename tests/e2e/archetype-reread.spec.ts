@@ -216,3 +216,24 @@ test('a site registrant’s paper list reads as received once ticked, before the
   await page.getByRole('tab', { name: 'Decklists' }).click();
   await expect(page.locator('.tm-lists tbody tr').first().locator('.tm-list-check')).toHaveText('Handed in on paper.');
 });
+
+test('with archetypes off, a site registrant’s row has a cell for each heading, so their boxes stand under it', async ({
+  page
+}) => {
+  const manage = manageOf(CODE, emptyTournament({ name: 'Friday League' }), {
+    mode: 'tom',
+    settings: { ...DEFAULT_SETTINGS, sanctioned: false, entryFee: 5, decklists: 'closed', deckVisibility: 'off' }
+  });
+  await page.route('**/api/me', route => route.fulfill({ json: organizerMe() }));
+  await page.route(`**/api/tournaments/${CODE}/*`, route => {
+    const last = new URL(route.request().url()).pathname.split('/').at(-1);
+    const lists = { decklists: [{ ...list('Dragapult'), popId: '1001' }], mine: null };
+    return route.fulfill({ json: last === 'decklists' ? lists : manage });
+  });
+  await page.goto(`/host/${CODE}`);
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  const roster = page.locator('.tm-roster');
+  await expect(roster.locator('tbody tr', { hasText: 'Test, Player1' })).toBeVisible();
+  const cells = await roster.locator('tbody tr', { hasText: 'Test, Player1' }).locator('td').count();
+  expect(cells).toBe(await roster.locator('thead th').count());
+});

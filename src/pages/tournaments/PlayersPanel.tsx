@@ -411,7 +411,9 @@ export function PlayersPanel(props: { state: ManageState; manage: Manage; onPlay
                       </span>
                       <span class='tm-who-sub tm-num'>{player.id}</span>
                     </td>
-                    <td />
+                    <Show when={archetypes()}>
+                      <td />
+                    </Show>
                     <Show when={showsCheckIn(props.manage)}>
                       <CheckInCells
                         state={props.state}
