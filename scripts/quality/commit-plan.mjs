@@ -22,6 +22,9 @@ const shippedToBrowser = [
   'scripts/quality/bundle-budget.mjs'
 ];
 
+// Files the tests in tests/static/ open by path, which no import shows.
+const readByStaticTests = ['index.html', 'vite.config.ts', /^static\//];
+
 const matches = (file, patterns) =>
   patterns.some(pattern => (typeof pattern === 'string' ? pattern === file : pattern.test(file)));
 
@@ -32,13 +35,16 @@ const lintable = /\.(?:[cm]?[jt]s|tsx)$/;
 // (package and tsconfig settings, typed JSON imports) and ambient types.
 const lintedByEverything = [/\.json$/, /\.d\.ts$/, 'scripts/quality/maintainability.mjs'];
 
+// Files ESLint and its type programs never open, so a change to one lints only what imports it.
+const unseenByLint = [/^(?:static|\.husky)\//, /\.(?:css|html|md|sql|ya?ml)$/, 'config/quality/bundle-budgets.json'];
+
 const insideRoots = file => roots.some(root => file.startsWith(`${root}/`));
 
 const declaresGlobally = text => /^\s*declare\s+(?:global|module)\b/m.test(text ?? '');
 
 /** Whether a change can alter lint results in files that do not import it; `previous` holds HEAD's text. */
 function reachesEveryFile(file, sources, previous) {
-  if (file.endsWith('.md')) {
+  if (matches(file, unseenByLint)) {
     return false;
   }
   if (!insideRoots(file) || matches(file, lintedByEverything)) {
@@ -61,7 +67,10 @@ function lintTargets(changed, affected, sources, previous) {
 }
 
 function nodeTests(changed, affected, tests) {
-  return touches(changed, sharedByNodeTests) ? 'all' : tests.filter(test => affected.has(test));
+  const page = touches(changed, readByStaticTests);
+  return touches(changed, sharedByNodeTests)
+    ? 'all'
+    : tests.filter(test => affected.has(test) || (page && test.startsWith('tests/static/')));
 }
 
 /**

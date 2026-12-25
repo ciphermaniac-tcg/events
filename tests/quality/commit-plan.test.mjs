@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { commitPlan } from '../../scripts/quality/commit-plan.mjs';
 
-const tests = ['tests/api/stores.test.ts', 'tests/quality/x.test.mjs'];
+const tests = ['tests/api/stores.test.ts', 'tests/quality/x.test.mjs', 'tests/static/headers.test.mjs'];
 
 function plan(changed, affected = changed, inCoverageScope = () => false, sources = undefined) {
   const modules = sources ?? new Map(affected.map(file => [file, '']));
@@ -52,6 +52,12 @@ test('an untested in-scope change still runs the coverage check', () => {
   assert.equal(result.coverage, true);
 });
 
+test('the page and its headers run the tests that hold them together', () => {
+  for (const file of ['index.html', 'vite.config.ts', 'static/_headers']) {
+    assert.deepEqual(plan([file]).tests, ['tests/static/headers.test.mjs'], file);
+  }
+});
+
 test('shared files run every node test', () => {
   for (const file of ['package.json', 'tsconfig.json']) {
     assert.deepEqual(plan([file]), { build: true, lint: 'all', tests: 'all', coverage: false });
@@ -60,9 +66,12 @@ test('shared files run every node test', () => {
   assert.equal(plan(['config/d1/tournaments.sql']).tests, 'all');
 });
 
-test('a quality limit builds and lints without running the node tests', () => {
-  const result = plan(['config/quality/bundle-budgets.json']);
-  assert.deepEqual([result.build, result.lint, result.tests], [true, 'all', []]);
+test('files ESLint never opens build without linting everything', () => {
+  for (const file of ['config/quality/bundle-budgets.json', 'index.html', 'static/_headers']) {
+    const result = plan([file]);
+    assert.deepEqual([result.build, result.lint], [true, []], file);
+  }
+  assert.deepEqual(plan(['.github/workflows/quality-gates.yml', '.husky/pre-commit']).lint, []);
 });
 
 test('docs-only changes run neither tests nor build', () => {
