@@ -15,6 +15,7 @@ import {
   type Tournament
 } from '../../../shared/tournament/types';
 import { decksVisible, type PendingResult, type TournamentView } from '../../../shared/tournament/view';
+import { keepBrowserMemory, readBrowserMemory, readStored } from './browserMemory';
 import { shownOutcome } from './present';
 
 export type Showing = 'all' | 'playing' | 'following';
@@ -73,7 +74,9 @@ const followKey = (code: string) => `cm-tournament-follow:${code}`;
 /** The players this device follows at the event, by their public keys. */
 export function readFollowing(code: string): Set<string> {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(followKey(code)) ?? '[]');
+    const stored: unknown = JSON.parse(
+      readStored(true, followKey(code)) ?? readBrowserMemory(followKey(code), true) ?? '[]'
+    );
     return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
   } catch {
     return new Set();
@@ -86,7 +89,7 @@ export function toggleFollowing(code: string, id: string): Set<string> {
   if (!next.delete(id)) {
     next.add(id);
   }
-  localStorage.setItem(followKey(code), JSON.stringify([...next]));
+  keepBrowserMemory(followKey(code), JSON.stringify([...next]), true);
   return next;
 }
 

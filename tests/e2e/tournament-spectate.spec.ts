@@ -123,6 +123,39 @@ test('an icon map that failed once is asked for again by the next deck drawn', a
   await expect(page.locator('.tm-standings .tm-deck[title="Gardevoir ex"] img')).toHaveCount(2);
 });
 
+/** A browser that refuses the page its storage. */
+const denyStorage = (page: Page) =>
+  page.addInitScript(() => {
+    for (const key of ['localStorage', 'sessionStorage']) {
+      Object.defineProperty(window, key, {
+        get() {
+          throw new DOMException('Denied', 'SecurityError');
+        }
+      });
+    }
+  });
+
+test('following a player holds for the visit where the browser refuses storage', async ({ page }) => {
+  await denyStorage(page);
+  await mockApi(page);
+  await page.goto(`/t/${CODE}`);
+  await page.locator('.tm-matches .tm-seat-link').first().click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Follow', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Following' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('radio', { name: 'Following 1' })).toBeVisible();
+});
+
+test('the big screen draws, and keeps its speed, where the browser refuses storage', async ({ page }) => {
+  await denyStorage(page);
+  await mockApi(page);
+  await page.goto(`/t/${CODE}?screen=1`);
+  await expect(page.locator('.tm-screen-tables li').first()).toBeVisible();
+  await page.keyboard.press('s');
+  await expect(page.getByRole('radio', { name: 'Moderate' })).toHaveAttribute('aria-checked', 'true');
+});
+
 test('the player sheet dims the page in dark mode too, and floats over it', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await mockApi(page);

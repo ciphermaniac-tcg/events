@@ -35,6 +35,7 @@ import { displayFont, pagedDisplay } from './displayLayout';
 import { screenWakeLock } from './wakeLock';
 import { PagedDisplay } from './PagedDisplay';
 import { Segmented } from '@ciphermaniac/design/components/Segmented';
+import { keepBrowserMemory, readBrowserMemory } from '../../lib/tournament/browserMemory';
 import { cutSeeds } from '../../lib/tournament/bracket';
 import {
   divisionHeading,
@@ -86,7 +87,7 @@ const PIXELS: Record<Speed, number> = { off: 0, slow: 1, moderate: 2, fast: 4 };
 
 /** The stored speed; an older "on" is the old pace, Slow. */
 function storedSpeed(): Speed {
-  const stored = localStorage.getItem(SPEED_KEY);
+  const stored = readBrowserMemory(SPEED_KEY, true);
   if (stored === null && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return 'off';
   }
@@ -124,15 +125,15 @@ function autoScroll(el: HTMLElement, step: () => number): () => void {
 function createScreenPrefs() {
   const [speed, setSpeedSignal] = createSignal<Speed>(storedSpeed());
   const setSpeed = (next: Speed) => {
-    localStorage.setItem(SPEED_KEY, next);
+    keepBrowserMemory(SPEED_KEY, next, true);
     setSpeedSignal(next);
   };
   const cycle = () => setSpeed(SPEEDS[(SPEEDS.findIndex(s => s.value === speed()) + 1) % SPEEDS.length].value);
   const [view, setViewSignal] = createSignal<MatchView>(
-    localStorage.getItem(VIEW_KEY) === 'bracket' ? 'bracket' : 'table'
+    readBrowserMemory(VIEW_KEY, true) === 'bracket' ? 'bracket' : 'table'
   );
   const setView = (next: MatchView) => {
-    localStorage.setItem(VIEW_KEY, next);
+    keepBrowserMemory(VIEW_KEY, next, true);
     setViewSignal(next);
   };
   const toggleView = () => setView(view() === 'bracket' ? 'table' : 'bracket');
