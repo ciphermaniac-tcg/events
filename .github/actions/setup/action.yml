@@ -7,12 +7,26 @@ inputs:
 runs:
   using: composite
   steps:
+    # The key is the manifest, lockfile and Node version, so a hit is what npm ci would install.
+    - id: modules
+      uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+      with:
+        path: node_modules
+        key: modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package.json', 'package-lock.json') }}
     - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
       with:
         node-version-file: .node-version
-        cache: npm
-    - shell: bash
+        cache: ${{ steps.modules.outputs.cache-hit != 'true' && 'npm' || '' }}
+        package-manager-cache: false
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
       run: npm ci
+    # Saved before any check runs, so nothing a check writes is kept.
+    - if: steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+      with:
+        path: node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}
     - if: inputs.python == 'true'
       uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
       with:

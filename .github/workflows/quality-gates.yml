@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --only-shell chromium
         timeout-minutes: 5
       - run: npm run test:e2e:local -- --shard=${{ matrix.shard }}/4
   quality-gates:
@@ -89,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup
-      - run: npx playwright install --with-deps --no-shell chromium
+      - run: npx playwright install --no-shell chromium
         timeout-minutes: 5
       - run: npm run test:lighthouse
   deploy:
@@ -126,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --only-shell chromium
         timeout-minutes: 5
       - run: npm run test:demo
   deploy-demo:
