@@ -7,14 +7,19 @@ import { checkoutCommit } from './quality/index-snapshot.mjs';
 const windows = process.platform === 'win32';
 const npm = windows ? 'npm.cmd' : 'npm';
 
+/** Whether the commit is already the tip of a branch on the remote being pushed to. */
+const onRemote = sha =>
+  execFileSync('git', ['for-each-ref', '--count=1', '--points-at', sha, `refs/remotes/${process.argv[2]}/`]).length > 0;
+
 // Git writes "<local ref> <local sha> <remote ref> <remote sha>" for each ref
-// it pushes; a deleted ref sends the all-zero sha and has nothing to test.
+// it pushes; a deleted ref sends the all-zero sha and has nothing to test. A
+// commit that is already a branch's tip on the remote was tested when it was pushed there.
 // Refs on the same tree, such as a branch and its tag, are tested once.
 const trees = new Set(
   readFileSync(0, 'utf8')
     .split('\n')
     .map(line => line.split(' ')[1])
-    .filter(sha => sha && !/^0+$/.test(sha))
+    .filter(sha => sha && !/^0+$/.test(sha) && !onRemote(sha))
     .map(sha => execFileSync('git', ['rev-parse', `${sha}^{tree}`], { encoding: 'utf8' }).trim())
 );
 const localVariables = new Set(

@@ -19,6 +19,22 @@ test('a push that only deletes a ref runs no browser specs', () => {
   assert.equal(result.stdout, '');
 });
 
+test('a push of a commit the remote already has runs no browser specs', () => {
+  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const head = git(['rev-parse', 'HEAD']);
+  // Worktrees share their refs, so each run names its own remote.
+  const remote = `check-push-test-${process.pid}`;
+  git(['update-ref', `refs/remotes/${remote}/x`, head]);
+  try {
+    const input = `refs/heads/x ${head} refs/heads/main ${'a'.repeat(40)}\n`;
+    const result = spawnSync(process.execPath, [hook, remote], { cwd: root, input, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, '');
+  } finally {
+    git(['update-ref', '-d', `refs/remotes/${remote}/x`]);
+  }
+});
+
 test(
   'a push interrupted during the install runs no browser specs and removes its snapshot',
   { skip: process.platform === 'win32' },
@@ -33,7 +49,7 @@ test(
     chmodSync(join(scratch, 'npm'), 0o755);
     try {
       const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-      const child = spawn(process.execPath, [hook], {
+      const child = spawn(process.execPath, [hook, 'no-such-remote'], {
         cwd: root,
         stdio: ['pipe', 'ignore', 'ignore'],
         env: { ...process.env, PATH: `${scratch}:${process.env.PATH}`, NPM_LOG: log, TMPDIR: scratch }

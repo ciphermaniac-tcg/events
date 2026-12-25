@@ -1,4 +1,4 @@
 #!/usr/bin/env sh
 set -eu
 
-node scripts/check-push.mjs
+node scripts/check-push.mjs "$1"
