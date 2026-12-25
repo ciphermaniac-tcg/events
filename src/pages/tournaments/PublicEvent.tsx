@@ -18,6 +18,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -259,6 +260,36 @@ const yearsCorrectable = (view: TournamentView) => isSanctioned(view) && view.mo
 /** Every round paired so far, across the event's pods: one more each time any of them pairs. */
 const pairedRounds = (view: TournamentView) => view.tournament.pods.reduce((n, pod) => n + pod.rounds.length, 0);
 
+/**
+ * What `read` gives once it has stood for POLL_MS in view, however late a look
+ * lands: pods paired one after another are one change, and so is all that a
+ * hidden tab missed.
+ */
+function createSettled<T>(read: () => T): () => T {
+  const latest = createMemo(read);
+  const [settled, setSettled] = createSignal(latest());
+  createEffect(
+    on(
+      latest,
+      next => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const wait = () => {
+          clearTimeout(timer);
+          timer = document.hidden ? undefined : setTimeout(() => setSettled(() => next), POLL_MS);
+        };
+        wait();
+        document.addEventListener('visibilitychange', wait);
+        onCleanup(() => {
+          clearTimeout(timer);
+          document.removeEventListener('visibilitychange', wait);
+        });
+      },
+      { defer: true }
+    )
+  );
+  return settled;
+}
+
 /** Whether the form is open: to register before round 1, or to a late entrant's list in their round (see lateListsOpen). */
 const takingLists = (view: TournamentView) => canRegister(view) || lateListsOpen(view);
 
@@ -475,7 +506,7 @@ function EventBody(props: {
   // Read again as each round pairs, in any pod, which is when a late entrant's list goes public (see lateLists.ts);
   // a failed read leaves the names unmarked.
   const [listed] = createResource(
-    () => listsPublic(props.view) && [props.view.code, pairedRounds(props.view)].join(' '),
+    createSettled(() => listsPublic(props.view) && [props.view.code, pairedRounds(props.view)].join(' ')),
     key =>
       fetchListReaders(key.split(' ')[0] ?? '').then(
         answer => new Set(answer.players),

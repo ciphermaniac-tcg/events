@@ -24,7 +24,7 @@ import {
   SCREEN_POLL_MS,
   seesMoreThanPublished
 } from '../../src/lib/tournament/viewPoll.ts';
-import { createViewPoll, type ViewSource } from '../../src/pages/tournaments/eventPoll.ts';
+import { createViewPoll, type ViewSource, withGlances } from '../../src/pages/tournaments/eventPoll.ts';
 
 const viewAt = (version: number, role: 'owner' | 'staff' | null = null) =>
   ({ version, viewer: { role, me: null, signedIn: role !== null } }) as unknown as TournamentView;
@@ -64,6 +64,47 @@ test('a player takes a newer published copy and never asks the API while it can 
   assert.equal(s.shown()?.version, 4);
   assert.equal(s.shown()?.viewer.role, null, 'the viewer is kept');
   assert.equal(s.calls.api, 0);
+});
+
+test('a glance takes a newer published copy, and one that finds none waits longer for the next', async () => {
+  const s = source({ shown: viewAt(3) });
+  const files = [{ version: 4 } as PublishedView, null];
+  const { glance } = withGlances(s.poll, async () => files.shift() ?? null);
+  assert.deepEqual([await glance(), s.shown()?.version], [true, 4]);
+  assert.deepEqual([await glance(), s.shown()?.version], [false, 4]);
+  assert.deepEqual(s.calls, { api: 0, published: 0, reload: 0 });
+});
+
+test('a glance never shares the link with a look: it waits for one, and one that starts lets go of it', async () => {
+  let answer: (file: PublishedView) => void = () => {};
+  const s = source({
+    shown: viewAt(3),
+    published: () =>
+      new Promise(resolve => {
+        answer = resolve;
+      })
+  });
+  const read: { signal: AbortSignal; answer: (file: PublishedView) => void }[] = [];
+  const { look, glance } = withGlances(
+    s.poll,
+    signal =>
+      new Promise(resolve => {
+        read.push({ signal, answer: resolve });
+      })
+  );
+  const glanced = glance();
+  const looked = look();
+  assert.equal(read[0]!.signal.aborted, true);
+  read[0]!.answer({ version: 4 } as PublishedView);
+  assert.equal(await glanced, true, 'let go of, it did not fail');
+  assert.equal(s.shown()?.version, 3);
+  assert.equal(await glance(), true);
+  assert.equal(read.length, 1, 'none while the look runs');
+  answer({ version: 5 } as PublishedView);
+  await looked;
+  s.poll.wary();
+  await glance();
+  assert.equal(read.length, 1, 'none while the connection is doubtful');
 });
 
 test('a player whose published copy cannot be read asks the API every half minute, not every poll', async () => {

@@ -8,7 +8,7 @@ import { createEffect, createMemo, createResource, createSignal, on, onCleanup, 
 import { hasStarted, livePods } from '../../../shared/tournament/rounds';
 import type { PublishedView, TournamentView } from '../../../shared/tournament/view';
 import { latestValue } from '../../lib/resource';
-import { ApiError, fetchPublished, fetchView } from '../../lib/tournament/api';
+import { ApiError, fetchPublished, fetchView, readPublished } from '../../lib/tournament/api';
 import { onChange } from '../../lib/tournament/changes';
 import { dropEventCopy, keepEventCopy, readEventCopy } from '../../lib/tournament/eventCopies';
 import { EMPTY_LIVE_DATA, type LiveData, liveFailure } from '../../lib/tournament/liveData';
@@ -18,6 +18,7 @@ import {
   askOnReturn,
   firstCopy,
   firstView,
+  GLANCE_MS,
   keepsPace,
   lookOnReturn,
   schedulePolls,
@@ -25,7 +26,7 @@ import {
   seesMoreThanPublished,
   unanswered
 } from '../../lib/tournament/viewPoll';
-import { createViewPoll } from './eventPoll';
+import { createViewPoll, withGlances } from './eventPoll';
 
 /** No event has this code: asking again will not find one. */
 export const missing = (error: unknown): error is ApiError => error instanceof ApiError && error.status === 404;
@@ -162,6 +163,11 @@ function createApiReads(code: () => string, held: () => TournamentView | undefin
 function createCopies(code: () => string, signedIn: () => boolean, fresh: Freshness) {
   const { freshness, checked, failed } = fresh;
   const { fromApi, outdate, staffVersion, closed } = createApiReads(code, () => held());
+  /** How many first reads are still out: a retry can start one of its own. */
+  let loading = 0;
+  const loaded = () => {
+    loading -= 1;
+  };
   const wholeFromApi = () => fromApi().then(next => next as TournamentView);
   /** The event's first copy (see firstCopy): a kept one shows as behind, its clocks stopped, until the event answers. */
   async function load(c: string, { refetching }: { refetching: unknown }): Promise<TournamentView> {
@@ -171,6 +177,8 @@ function createCopies(code: () => string, signedIn: () => boolean, fresh: Freshn
     const now = Date.now();
     const kept = readEventCopy(c, now);
     const read = firstView({ published: () => fetchPublished(c), api: wholeFromApi }, kept?.view.version);
+    loading += 1;
+    void read.then(loaded, loaded);
     const first = await firstCopy(read, kept && kept.view, now - (kept?.savedAt ?? 0), missing).catch(
       (error: unknown) => {
         failed(error);
@@ -261,7 +269,7 @@ function createCopies(code: () => string, signedIn: () => boolean, fresh: Freshn
       mutate({ ...current, viewer: { role, me: null, via: null, signedIn: known } });
     }
   }
-  return { view, fromApi, accept, whoAmI, reload, take, unlinked, keep, fail };
+  return { view, loading: () => loading > 0, fromApi, accept, whoAmI, reload, take, unlinked, keep, fail };
 }
 
 /**
@@ -293,11 +301,17 @@ export function createView(code: () => string, signedIn: () => boolean, options:
     // While the room waits on the next round's pairings, look as often as the big screen does. Only at the
     // published file, which costs the functions nothing: a copy of the viewer's own keeps its pace.
     const quick = (shown = latestValue(view)) => shown != null && awaitingPairings(shown) && !ownCopy(shown);
+    const { look, glance } = withGlances(poll, signal => readPublished(code(), { cache: 'no-cache', signal }));
     const polls = schedulePolls(
-      poll,
+      look,
       () => document.hidden,
       () => (quick() ? SCREEN_POLL_MS : options.every)
     );
+    // Between those looks, the file alone every second, so pairings show as they go up: at a TOM event through
+    // the round too, as above. Nobody is about to pair an event left alone for two hours, so a page left on one rests.
+    const due = (shown = latestValue(view)) => quick(shown) && Date.now() - shown!.updatedAt < 2 * 60 * 60_000;
+    // None while the first read is out behind a kept copy: it turns to the API if it is slowed.
+    const glances = schedulePolls(glance, () => document.hidden || copies.loading() || !due(), GLANCE_MS);
     retry = () => {
       poll.retry();
       return polls.now();
@@ -331,6 +345,7 @@ export function createView(code: () => string, signedIn: () => boolean, options:
     });
     onCleanup(() => {
       polls.stop();
+      glances.stop();
       unsubscribe();
       forget();
       forgetViewer();

@@ -26,6 +26,8 @@ import { podProgress } from './present';
 export const POLL_MS = 10_000;
 /** The big screen's poll: it is what the room reads, and one per venue. The console's Pairings matches it. */
 export const SCREEN_POLL_MS = 4_000;
+/** How often a page waiting on pairings reads the published file between its looks (see withGlances). */
+export const GLANCE_MS = 1_000;
 /** The console's poll on Pairings with no table open, and on any other tab. */
 const CONSOLE_IDLE_MS = 15_000;
 const CONSOLE_AWAY_MS = 30_000;

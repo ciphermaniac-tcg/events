@@ -25,8 +25,18 @@ export interface ViewSource {
   failed?: (error: unknown) => void;
 }
 
+interface ViewPoll {
+  (): Promise<boolean>;
+  /** Takes a copy read some other way, if it is newer. */
+  take: (published: PublishedView | null) => void;
+  /** Whether the connection may be dead: the last look failed, or the page was away. */
+  doubtful: () => boolean;
+  retry: () => void;
+  wary: () => void;
+}
+
 /** One look at the event: false when it failed and the next should wait longer. */
-export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & { retry: () => void; wary: () => void } {
+export function createViewPoll(source: ViewSource): ViewPoll {
   /** When the API was last asked, and how long that holds back the next ask. */
   let askedAt = 0;
   let hold = 0;
@@ -140,6 +150,8 @@ export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & {
     return true;
   };
   return Object.assign(look, {
+    take,
+    doubtful: () => wary,
     retry: () => {
       wary = true;
       hold = 0;
@@ -150,4 +162,40 @@ export function createViewPoll(source: ViewSource): (() => Promise<boolean>) & {
       hold = hold === FALLBACK_MS ? hold : Math.min(hold, WARY_MS);
     }
   });
+}
+
+/**
+ * The looks, and a `glance` between them that reads the published file alone
+ * and never asks the API. Nor does it make a look ask: a look that is slow on
+ * a doubtful connection does, so the two never share the link. A glance waits
+ * while a look runs or the connection is doubtful, and a look that starts
+ * lets go of the glance under way.
+ */
+export function withGlances(poll: ViewPoll, read: (signal: AbortSignal) => Promise<PublishedView | null>) {
+  let looks = 0;
+  let glancing = new AbortController();
+  return {
+    look: async () => {
+      glancing.abort();
+      looks += 1;
+      try {
+        return await poll();
+      } finally {
+        looks -= 1;
+      }
+    },
+    glance: async () => {
+      if (looks > 0 || poll.doubtful()) {
+        return true;
+      }
+      glancing = new AbortController();
+      const { signal } = glancing;
+      const published = await read(signal).catch(() => null);
+      if (signal.aborted) {
+        return true;
+      }
+      poll.take(published);
+      return published !== null;
+    }
+  };
 }

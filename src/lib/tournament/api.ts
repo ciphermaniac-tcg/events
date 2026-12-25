@@ -306,12 +306,16 @@ const base = (code: string) => `/api/tournaments/${encodeURIComponent(code)}`;
  * answer (`cache: 'default'`).
  */
 export function fetchPublished(code: string, cache: RequestCache = 'no-cache'): Promise<PublishedView | null> {
-  return early.take(code) ?? readPublished(code, cache);
+  return early.take(code) ?? readPublished(code, { cache });
 }
 
-async function readPublished(code: string, cache: RequestCache = 'no-cache'): Promise<PublishedView | null> {
+/** The same, always read afresh. A `signal` in `init` takes the place of giving up on a stalled read. */
+export async function readPublished(
+  code: string,
+  init: RequestInit = { cache: 'no-cache' }
+): Promise<PublishedView | null> {
   const url = `${EVENTS_DATA_ORIGIN}/${publishedViewKey(code)}`;
-  const response = await wholeAnswer(url, { cache });
+  const response = await wholeAnswer(url, init);
   return response.ok ? copyNow((await response.json()) as PublishedView) : null;
 }
 

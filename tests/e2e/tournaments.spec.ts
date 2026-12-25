@@ -432,7 +432,7 @@ test('at an event with open decklists the page stays up while the list marks are
   const { rounds } = view.tournament.pods[0]!;
   rounds.push({ ...rounds.at(-1)!, number: rounds.length + 1 });
   await announce(page, view.version);
-  await expect.poll(() => asks).toBe(2);
+  await expect.poll(() => asks, { timeout: 20_000 }).toBe(2);
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('lamarr');
 });
@@ -2044,6 +2044,121 @@ test('a large big screen with no preset scrolls its tables rather than paging th
   await page.goto(`/t/${CODE}?screen=1`);
   await expect(page.getByRole('region', { name: 'Pairings' })).toBeVisible();
   await expect(page.locator('.tm-screen-pagination')).toHaveCount(0);
+});
+
+test('a page waiting on pairings shows them about a second later, and asks the server nothing more for it', async ({
+  page
+}) => {
+  await page.clock.install();
+  let view: TournamentView = { ...structuredClone(VIEW), mode: 'swiss', updatedAt: Date.now() };
+  view.settings.decklists = 'open';
+  const { rounds } = view.tournament.pods[0]!;
+  const last = rounds.at(-1)!;
+  last.matches = last.matches.map(match => (match.outcome === 'pending' ? { ...match, outcome: 'p1' } : match));
+  const reads = { file: 0, server: 0, lists: 0 };
+  await mockApi(page, view);
+  await publish(page, () => {
+    reads.file += 1;
+    return view;
+  });
+  await page.route(`**/api/tournaments/${CODE}/lists`, route => {
+    reads.lists += 1;
+    return route.fulfill({ json: { players: [] } });
+  });
+  /** Time passes on the page alone, in steps short enough for each read to be answered on its way. */
+  const pass = async (ms: number) => {
+    for (let gone = 0; gone < ms; gone += 100) {
+      await page.clock.runFor(100);
+    }
+  };
+  /** The next round goes up, its tables open or already played. */
+  const pair = (outcome: 'p1' | 'pending') => {
+    view = structuredClone(view);
+    view.version += 1;
+    const matches = last.matches.map(match => (match.p2 === null ? match : { ...match, outcome }));
+    const { rounds: paired } = view.tournament.pods[0]!;
+    paired.push({ ...last, number: paired.length + 1, matches });
+  };
+  const round = page.getByRole('combobox', { name: 'Round', exact: true });
+  await page.goto(`/t/${CODE}`);
+  await expect.poll(() => reads.lists).toBe(1);
+  page.on('request', request => (reads.server += Number(request.url().includes('/api/'))));
+  await page.clock.pauseAt(Date.now() + 1_000);
+  const waiting = reads.file;
+  await pass(8_000);
+  expect(reads.file - waiting, 'the looks alone are two').toBeGreaterThan(5);
+  expect(reads.server).toBe(0);
+  // Two rounds go up two seconds apart, as two divisions paired one after the other do: one read of the lists.
+  pair('p1');
+  await pass(2_000);
+  await expect(round).toHaveValue(`${rounds.length + 1}`);
+  pair('pending');
+  await pass(2_000);
+  await expect(round).toHaveValue(`${rounds.length + 2}`);
+  // Its tables are playing, so the file is read as on any page: at most the one look already due.
+  const playing = reads.file;
+  await pass(5_000);
+  expect(reads.file - playing).toBeLessThan(2);
+  await pass(6_000);
+  await expect.poll(() => reads.lists).toBe(2);
+  expect(reads.server).toBe(1);
+  // A round seen just before the tab is hidden and one that goes up meanwhile are one read too, once it is back.
+  const turn = (hidden: boolean) =>
+    page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { get: () => value, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  pair('p1');
+  await pass(22_000);
+  await expect.poll(() => reads.lists).toBe(3);
+  pair('p1');
+  await pass(2_000);
+  await expect(round).toHaveValue(`${rounds.length + 4}`);
+  await turn(true);
+  await pass(15_000);
+  expect(reads.lists).toBe(3);
+  pair('pending');
+  await turn(false);
+  await expect(round).toHaveValue(`${rounds.length + 5}`);
+  await pass(12_000);
+  await expect.poll(() => reads.lists).toBe(4);
+  expect(reads.server).toBe(3);
+});
+
+test('a page showing the copy it kept leaves the link to its first read', async ({ page }) => {
+  const view: TournamentView = { ...structuredClone(VIEW), updatedAt: Date.now() };
+  delete view.tournament.startedAt;
+  delete view.tournament.settings;
+  view.tournament.pods = view.tournament.pods.map(pod => ({ ...pod, rounds: [] }));
+  await mockApi(page, view);
+  await page.goto(`/t/${CODE}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fixture Challenge & Friends');
+  let answerWho = () => {};
+  const who = new Promise<void>(resolve => {
+    answerWho = resolve;
+  });
+  await page.route('**/api/me', route => route.fulfill({ json: organizerMe() }));
+  // Asked once more, as a slow machine gets to, the server is as silent as the file.
+  let asks = 0;
+  await page.route(`**/api/tournaments/${CODE}`, async route => {
+    asks += 1;
+    if (asks > 1) {
+      return;
+    }
+    await who;
+    await route.fulfill({ json: { ...view, viewer: { ...view.viewer, signedIn: true } } });
+  });
+  let reads = 0;
+  await page.route(`**/${CODE}.json*`, () => {
+    reads += 1;
+  });
+  await page.reload();
+  await expect(page.getByText('Updates delayed', { exact: true })).toBeVisible();
+  // The server says who is looking, which brings the page up to date with the read still out.
+  answerWho();
+  await expect(page.getByText('Updates delayed', { exact: true })).toHaveCount(0);
+  await page.waitForTimeout(2_000);
+  expect(reads).toBe(1);
 });
 
 test('timed pages on the big screen turn on time while results keep coming in', async ({ page }) => {
