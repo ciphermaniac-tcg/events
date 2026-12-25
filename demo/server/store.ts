@@ -4,10 +4,13 @@
  * save, so a tab can tell when another tab saved since it last looked.
  */
 
+import schema from '../../config/d1/tournaments.sql?raw';
+
 const NAME = 'ciphermaniac-demo';
 const STORE = 'database';
 const KEY = 'tournaments';
 const VERSION = 'version';
+const SCHEMA = 'schema';
 
 export interface Saved {
   bytes: Uint8Array;
@@ -53,14 +56,13 @@ async function inStore<T>(mode: IDBTransactionMode, use: (store: IDBObjectStore)
   }
 }
 
-/** The saved database; null when there is none, or storage is closed to the page (a private window). */
+/** The saved database; null when there is none, it was made on another schema, or storage is closed to the page (a private window). */
 export async function loadSaved(): Promise<Saved | null> {
   try {
-    const [bytes, version] = await inStore('readonly', store =>
-      Promise.all([done<unknown>(store.get(KEY)), done<unknown>(store.get(VERSION))])
+    const [bytes, version, madeOn] = await inStore('readonly', store =>
+      Promise.all([KEY, VERSION, SCHEMA].map(key => done<unknown>(store.get(key))))
     );
-    // A database saved before versions were kept counts as one version of its own.
-    return bytes instanceof Uint8Array ? { bytes, version: typeof version === 'string' ? version : '' } : null;
+    return bytes instanceof Uint8Array && typeof version === 'string' && madeOn === schema ? { bytes, version } : null;
   } catch {
     return null;
   }
@@ -82,6 +84,7 @@ export async function save(bytes: Uint8Array, version: string): Promise<boolean>
     await inStore('readwrite', store => {
       store.put(bytes, KEY);
       store.put(version, VERSION);
+      store.put(schema, SCHEMA);
     });
     return true;
   } catch {

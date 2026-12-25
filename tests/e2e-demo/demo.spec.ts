@@ -134,3 +134,30 @@ test('a request for anywhere else is refused before it leaves', async ({ page })
   expect(refused).toContain('The demo sends nothing');
   expect(out).toEqual([]);
 });
+
+test('a demo saved under another database schema starts over', async ({ page }) => {
+  await watched(page);
+  await openConsole(page);
+  await page.getByRole('button', { name: 'Pair round 1' }).click();
+  await expect(page.getByText('Round 1 of 5 in progress')).toBeVisible();
+  await page.goto('/logo.svg');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('ciphermaniac-demo');
+        opening.onerror = () => reject(new Error('IndexedDB would not open'));
+        opening.onsuccess = () => {
+          const saving = opening.result.transaction('database', 'readwrite');
+          // As an older demo left it: a database without today's tables, and no word of its schema.
+          saving.objectStore('database').put(new Uint8Array(), 'tournaments');
+          saving.objectStore('database').delete('schema');
+          saving.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      })
+  );
+  await openConsole(page);
+  await expect(page.getByRole('button', { name: 'Pair round 1' })).toBeVisible();
+});

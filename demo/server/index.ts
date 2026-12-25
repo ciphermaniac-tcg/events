@@ -52,7 +52,7 @@ let db: Database;
  */
 let version: string | null = null;
 
-/** The demo a version belongs to; empty for a database saved before versions were kept. */
+/** The demo a version belongs to. */
 const demoOf = (saved: string): string => saved.split(' ')[0] ?? '';
 
 /** Saves the database if a request changed it, before that request's answer is handed back. */
@@ -99,6 +99,20 @@ async function catchUp(): Promise<void> {
   db = new SQL.Database(loaded.bytes);
 }
 
+/** Drops what the site remembers of an old demo (its events, lists it was sent), all but the light or dark choice. */
+function forgetSite(): void {
+  try {
+    sessionStorage.clear();
+    for (const key of Object.keys(localStorage)) {
+      if (key !== 'cm:mode') {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // No storage: nothing was remembered.
+  }
+}
+
 /** The database as it was left, or a new one with the sample event in it. */
 async function openDatabase(): Promise<boolean> {
   SQL = await initSqlJs({ locateFile: () => wasmUrl });
@@ -108,6 +122,7 @@ async function openDatabase(): Promise<boolean> {
     ({ version } = saved);
     return false;
   }
+  forgetSite();
   db = new SQL.Database();
   db.exec(schema);
   return true;
@@ -177,8 +192,8 @@ export async function startDemoServer(): Promise<void> {
     if (fresh) {
       await seed(made, db, answer);
     }
-    // A new database, or one saved before tabs shared it, gets a version the other tabs can see.
-    dirty = fresh || version === '';
+    // A new database gets a version the other tabs can see.
+    dirty = fresh;
     await saveIfChanged();
     return { env: made, bucket: ready };
   });
@@ -207,16 +222,6 @@ export async function startDemoServer(): Promise<void> {
 export async function resetDemo(): Promise<void> {
   resetting = true;
   await alone(forget);
-  // What the site remembers of the old demo goes too (its events, lists it was sent), all but the light or dark choice.
-  try {
-    sessionStorage.clear();
-    for (const key of Object.keys(localStorage)) {
-      if (key !== 'cm:mode') {
-        localStorage.removeItem(key);
-      }
-    }
-  } catch {
-    // No storage: nothing was remembered.
-  }
+  forgetSite();
   location.assign('/');
 }

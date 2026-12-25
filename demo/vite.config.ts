@@ -60,9 +60,22 @@ function demoHeaders(): Plugin {
   };
 }
 
+/** Puts the site's own recovery script (see index.html) in the demo's page, so the two never differ. */
+function siteRecovery(): Plugin {
+  const site = readFileSync(resolve(repo, 'index.html'), 'utf8');
+  const script = /<script>\s*\(function \(\) \{\s*var lost[\s\S]*?<\/script>/.exec(site)?.[0];
+  if (!script) {
+    throw new Error('index.html has no recovery script');
+  }
+  return {
+    name: 'site-recovery',
+    transformIndexHtml: { order: 'pre', handler: html => html.replace('<!-- recovery -->', () => script) }
+  };
+}
+
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [solid(), demoHeaders(), withoutColumnRoles()],
+  plugins: [solid(), siteRecovery(), demoHeaders(), withoutColumnRoles()],
   publicDir: resolve(repo, 'static'),
   define: {
     'import.meta.env.VITE_EVENTS_DATA_ORIGIN': JSON.stringify('/demo-data')
