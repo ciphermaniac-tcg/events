@@ -339,6 +339,48 @@ interface Constraints {
   division: number;
 }
 
+/** How many players are level on points in one division: any two of them may meet, unless they have already. */
+interface Level {
+  points: number;
+  category: number;
+  count: number;
+}
+
+function levelsOf(entrants: readonly Entrant[]): Level[] {
+  const levels = new Map<string, Level>();
+  for (const { points, category } of entrants) {
+    const key = `${points} ${category ?? 2}`;
+    const level = levels.get(key) ?? { points, category: category ?? 2, count: 0 };
+    level.count += 1;
+    levels.set(key, level);
+  }
+  return [...levels.values()];
+}
+
+/** How many players can meet within the constraints starting from `level`, taking each level it reaches out of `apart`. */
+function linkedCount(level: Level, apart: Set<Level>, constraints: Constraints): number {
+  apart.delete(level);
+  let { count } = level;
+  for (const other of apart) {
+    if (
+      Math.abs(level.points - other.points) <= constraints.points &&
+      Math.abs(level.category - other.category) <= constraints.division
+    ) {
+      count += linkedCount(other, apart, constraints);
+    }
+  }
+  return count;
+}
+
+/**
+ * Whether an odd number of players can meet only one another within the constraints. One of them is always left
+ * over, so no walk can pair the field: it would only spend its whole budget finding nothing.
+ */
+function leavesOneOver(levels: readonly Level[], constraints: Constraints): boolean {
+  const apart = new Set(levels);
+  return levels.some(level => apart.has(level) && linkedCount(level, apart, constraints) % 2 === 1);
+}
+
 function pairAt(field: Field, constraints: Constraints, walks: number[]): Pairing[] | null {
   const constrained = { ...field, pointDifference: constraints.points, divisionDifference: constraints.division };
   const state = newSearch(constrained, 0);
@@ -481,6 +523,7 @@ interface PreparedCandidate {
   entrants: Entrant[];
   /** No point band narrower than this pairs the candidate's field, whatever its seat priority. */
   minimumDifference: number;
+  levels: Level[];
   fields: Map<readonly string[], Field>;
 }
 interface Inputs {
@@ -503,6 +546,7 @@ function prepareCandidate(candidate: Candidate, history: PairingHistory, inputs:
     priorities: retryPriorities(ranked, entrants, inputs.random),
     entrants,
     minimumDifference: minimumDifference(entrants, history),
+    levels: levelsOf(entrants),
     fields: new Map<readonly string[], Field>()
   };
   inputs.cache.set(candidate, prepared);
@@ -546,7 +590,8 @@ function searchByes(
 ): Pairing[] | null {
   for (const candidate of candidates) {
     const prepared = prepareCandidate(candidate, history, attempt.inputs);
-    if (attempt.constraints.points < prepared.minimumDifference) {
+    const { constraints } = attempt;
+    if (constraints.points < prepared.minimumDifference || leavesOneOver(prepared.levels, constraints)) {
       continue;
     }
     for (const priority of prepared.priorities) {

@@ -118,6 +118,18 @@ test('a field whose bottom has all met each other pairs within the step budget, 
   assert.equal(new Set(pairings.flatMap(p => [p.p1, p.p2]).filter(id => id !== null)).size, 512);
 });
 
+test('a point group left odd by the bye pairs across groups at once, not by walking every way down', () => {
+  // Round 2 of 29: 14 won and one had the bye, 14 lost. A bye for one who lost leaves groups of 15 and 13.
+  const field = entrants(Array.from({ length: 29 }, (_, i) => (i < 15 ? 3 : 0)));
+  const met = history(
+    Array.from({ length: 14 }, (_, i) => [`p${i}`, `p${i + 15}`] as [string, string]),
+    ['p14']
+  );
+  const { pairings, steps } = pairSwissCounted(field, met, seededRandom(1));
+  assert.ok(steps < 1_000, `took ${steps} steps`);
+  assert.equal(new Set(pairings.flatMap(p => [p.p1, p.p2]).filter(id => id !== null)).size, 29);
+});
+
 test('a forty-player field with five rounds of history pairs rematch-free', () => {
   const random = seededRandom(99);
   const field = entrants(Array.from({ length: 40 }, () => 0));
