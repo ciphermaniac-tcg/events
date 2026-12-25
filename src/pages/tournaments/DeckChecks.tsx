@@ -47,6 +47,12 @@ export function createDeckChecks(code: () => string, onPenalty?: (start: Penalty
     }
     return checks;
   });
+  /** Shows an answer that holds more than what is shown: the record only grows, so any other is older or the same. */
+  const take = (next: DeckCheckRecord) => {
+    if (next.entries.length > (latestValue(record)?.entries.length ?? -1)) {
+      mutate(next);
+    }
+  };
   return {
     code,
     onPenalty,
@@ -56,7 +62,12 @@ export function createDeckChecks(code: () => string, onPenalty?: (start: Penalty
     loading: () => record.loading && !latestValue(record),
     failed: () => Boolean(record.error),
     retry: () => void refetch(),
-    take: (next: DeckCheckRecord) => mutate(next)
+    take,
+    /** Looks for checks other staff recorded. */
+    look: () =>
+      void fetchDeckChecks(code())
+        .then(take)
+        .catch(() => undefined)
   };
 }
 
@@ -226,7 +237,13 @@ function CheckForm(props: FormProps) {
       <label>
         {t('Deck checker')}
         <select class='select' value={props.draft.checkerId} onChange={e => set({ checkerId: e.currentTarget.value })}>
-          <For each={props.checkers}>{checker => <option value={checker.id}>{checker.name}</option>}</For>
+          <For each={props.checkers}>
+            {checker => (
+              <option value={checker.id} selected={checker.id === props.draft.checkerId}>
+                {checker.name}
+              </option>
+            )}
+          </For>
           <option value={SOMEONE_ELSE}>{t('Someone else')}</option>
         </select>
       </label>

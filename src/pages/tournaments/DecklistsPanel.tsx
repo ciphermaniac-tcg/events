@@ -353,7 +353,11 @@ export function DecklistsPanel(props: {
   // Lists come in while submission is open, or from a late entrant in their round: the tab looks then, and once as it closes.
   onMount(() => {
     const timer = setInterval(() => {
-      if (!document.hidden && (accepting() || lateListsOpen(props.manage)) && lists.state === 'ready') {
+      if (document.hidden) {
+        return;
+      }
+      checks()?.look();
+      if ((accepting() || lateListsOpen(props.manage)) && lists.state === 'ready') {
         look();
       }
     }, LISTS_REFRESH_MS);

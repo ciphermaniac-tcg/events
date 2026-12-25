@@ -231,13 +231,10 @@ test('deck checks on their way read as loading, and ones that could not be read 
   await expect(row).toContainText('Not checked');
 });
 
-test('the Decklists tab reads the lists and checks once, however often the event changes', async ({ page }) => {
+test('another judge’s new check shows in the open tab, and the lists are not read again as the event changes', async ({
+  page
+}) => {
   await page.clock.install();
-  const reads: string[] = [];
-  page.on('request', request => {
-    reads.push(new URL(request.url()).pathname.split('/').at(-1)!);
-  });
-  const count = (path: string) => reads.filter(read => read === path).length;
   await mockConsole(page, pairedEvent());
   let version = 3;
   await page.route(`**/api/tournaments/${CODE}/manage?since=*`, route => {
@@ -245,15 +242,28 @@ test('the Decklists tab reads the lists and checks once, however often the event
     const settings = { ...DEFAULT_SETTINGS, sanctioned: false, decklists: 'open' } as const;
     return route.fulfill({ json: manageOf(CODE, pairedEvent(), { settings, version }) });
   });
+  let reads = 0;
+  page.on('request', request => {
+    reads += request.url().endsWith('/decklists') ? 1 : 0;
+  });
   await page.getByRole('tab', { name: 'Decklists' }).click();
-  await expect(page.locator('.tm-lists tbody tr').first()).toContainText('Not checked');
-  const looks = count('manage');
+  const row = page.locator('.tm-lists tbody tr').first();
+  await expect(row).toContainText('Not checked');
+  const { id: playerId } = pairedEvent().players.find(player => player.firstName === 'Player1')!;
+  const about = { playerId, playerName: 'Player1 Test', round: 1, notes: '' };
+  const by = { checker: CHECKERS[1]!, recordedBy: 'Dana Kim', recordedAt: 0, replaces: null, removed: false };
+  await page.route(`**/api/tournaments/${CODE}/deck-checks`, route =>
+    route.fulfill({ json: { entries: [{ ...about, ...by, id: 'e1', result: 'pass' }], checkers: CHECKERS } })
+  );
+  await row.getByRole('button', { name: 'View' }).click();
+  const checker = page.locator('.tm-check-side').getByLabel('Deck checker');
+  await expect(checker).toHaveValue('u1');
   await page.clock.runFor(31_000);
-  await expect.poll(() => count('manage')).toBeGreaterThan(looks);
-  // The next look goes out only once the copy before it is drawn.
-  await page.clock.runFor(31_000);
-  await expect.poll(() => count('manage')).toBeGreaterThan(looks + 1);
-  expect({ lists: count('decklists'), checks: count('deck-checks') }).toEqual({ lists: 1, checks: 1 });
+  await expect(row).toContainText('R1 Pass');
+  // A form being filled in keeps the checker it will save.
+  await expect(checker).toHaveValue('u1');
+  expect(version).toBeGreaterThan(3);
+  expect(reads).toBe(1);
 });
 
 test('an opened paper list nobody has ticked says it is not received, beside its checks', async ({ page }) => {
