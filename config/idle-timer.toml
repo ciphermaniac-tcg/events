@@ -1,6 +1,6 @@
-# A Worker that runs the idle sweep on time (functions/lib/idleTimer.ts). Deployed by hand:
-#   npx wrangler deploy -c config/idle-timer.toml
-#   npx wrangler secret put IDLE_SWEEP_TOKEN -c config/idle-timer.toml
+# A Worker that runs the idle sweep on time (functions/lib/idleTimer.ts). Deployed, with its
+# token, by the Idle timer workflow, which is started by hand. To remove it:
+#   npx wrangler delete -c config/idle-timer.toml
 name = "ciphermaniac-events-idle"
 main = "../functions/lib/idleTimer.ts"
 compatibility_date = "2024-09-23"
