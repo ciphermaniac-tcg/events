@@ -100,15 +100,56 @@ test('a row no newer than one already taken is not published again', async () =>
   assert.deepEqual(calls, ['head', 'put 3']);
 });
 
-test('a publish that fails takes its copy down and still lets the newest waiting row go up', async () => {
+test('one refused write is tried again, and the copy already up stays', async () => {
   const row = await eventRow();
   const { bucket, calls, release, version } = heldBucket();
-  let failed = false;
+  let refused = false;
   env.EVENTS_DATA = {
     ...bucket,
     put: async (key, body, options) => {
-      if (!failed) {
-        failed = true;
+      if (options.customMetadata.version === '3' && !refused) {
+        refused = true;
+        calls.push('put refused');
+        throw new Error('R2 answered 503');
+      }
+      const put = bucket.put(key, body, options);
+      await release();
+      return put;
+    }
+  };
+  await publishView(env, { ...row, version: 2 });
+  await publishView(env, { ...row, version: 3 });
+  assert.deepEqual(calls, ['head', 'put 2', 'head', 'put refused', 'head', 'put 3']);
+  assert.equal(version(), '3');
+});
+
+test('a refused write that landed all the same is taken down with its deleted event', async () => {
+  const row = await eventRow();
+  const { bucket, calls, release, version } = heldBucket();
+  env.EVENTS_DATA = {
+    ...bucket,
+    put: async (key, body, options) => {
+      const put = bucket.put(key, body, options);
+      await release();
+      await put;
+      throw new Error('R2 answered 500');
+    }
+  };
+  await db.prepare('DELETE FROM tournaments WHERE code = ?').bind(row.code).run();
+  await publishView(env, { ...row, version: 2 });
+  assert.deepEqual(calls, ['head', 'put 2', 'head', 'delete']);
+  assert.equal(version(), undefined);
+});
+
+test('a publish that fails twice takes its copy down and still lets the newest waiting row go up', async () => {
+  const row = await eventRow();
+  const { bucket, calls, release, version } = heldBucket();
+  let failures = 2;
+  env.EVENTS_DATA = {
+    ...bucket,
+    put: async (key, body, options) => {
+      if (failures > 0) {
+        failures -= 1;
         calls.push('put failed');
         throw new Error('R2 is down');
       }
@@ -124,7 +165,7 @@ test('a publish that fails takes its copy down and still lets the newest waiting
   } finally {
     log.mock.restore();
   }
-  assert.deepEqual(calls, ['head', 'put failed', 'delete', 'head', 'put 3']);
+  assert.deepEqual(calls, ['head', 'put failed', 'head', 'put failed', 'delete', 'head', 'put 3']);
   assert.equal(version(), '3');
 });
 
@@ -238,12 +279,12 @@ test('takeover waits for an already issued unconditional cleanup delete', async 
   const held = heldBucket();
   const deleting = deferred<void>();
   const deleted = deferred<void>();
-  let fail = true;
+  let failures = 2;
   env.EVENTS_DATA = {
     ...held.bucket,
     head: async key => {
-      if (fail) {
-        fail = false;
+      if (failures > 0) {
+        failures -= 1;
         throw new Error('R2 head failed');
       }
       return held.bucket.head(key);

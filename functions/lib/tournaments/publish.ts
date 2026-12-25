@@ -81,9 +81,13 @@ async function publishOnce(
 ): Promise<void> {
   const view: PublishedView = publicViewOf(row);
   const body = JSON.stringify(view);
+  const look = () => putOver(bucket, row, body);
+  // R2 fails a call now and then, so one that fails looks again. Its write may have landed all the
+  // same, so a copy found then is checked as a new one is.
+  const again = async () => ((await look()) === 'raced' ? 'raced' : 'landed');
   try {
     for (let tries = 0; tries < MAX_TRIES; tries += 1) {
-      const outcome = await putOver(bucket, row, body);
+      const outcome = await look().catch(again);
       if (outcome === 'landed') {
         await takeDownIfGone(env, row.code, cleanup);
       }
