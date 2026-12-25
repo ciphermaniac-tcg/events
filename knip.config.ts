@@ -7,10 +7,9 @@ const config: KnipConfig = {
   entry: [
     // SPA entry point (src/main.tsx) is picked up by knip's Vite plugin.
 
-    // Cloudflare Pages Functions (file-based routing; everything outside lib/ is a route), and the idle timer's Worker
+    // Cloudflare Pages Functions (file-based routing; everything outside lib/ is a route)
     'functions/**/*.{ts,js}!',
-    '!functions/lib/!(idleTimer).ts!',
-    '!functions/lib/*/**!',
+    '!functions/lib/**!',
 
     // Node scripts
     'scripts/*.{ts,mjs}!',
