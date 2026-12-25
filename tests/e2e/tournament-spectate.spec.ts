@@ -230,7 +230,7 @@ test('a stream overlay shows one table on a transparent page, and says when it i
   const bar = page.locator('.tm-stream-bar');
   await expect(bar.locator('.tm-stream-seat')).toHaveCount(2);
   await expect(bar).toContainText(`Table ${first?.table ?? 1}`);
-  await expect(page.locator('.topnav')).toBeHidden();
+  await expect(page.locator('.site-head')).toHaveCSS('display', 'none');
   const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(background).toBe('rgba(0, 0, 0, 0)');
   await page.goto(`/t/${CODE}?stream=table&table=99`);
@@ -791,7 +791,8 @@ for (const tab of ['', '?tab=standings', '?tab=decklist']) {
   test(`the public event page${tab} meets WCAG 2.2 AA and fits the screen @mobile`, async ({ page }) => {
     await mockApi(page);
     await page.goto(`/t/${CODE}${tab}`);
-    await expect(page.locator('main')).toBeVisible();
+    // The page's own rows: the shell it loads in already has a main.
+    await expect(page.locator('main tbody tr').first()).toBeVisible();
     await expectAccessible(page);
   });
 }

@@ -13,6 +13,8 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
+  // The demo starts a server in the page before it draws, which a busy machine takes over 5 s to do.
+  expect: { timeout: 15_000 },
   use: { baseURL: `http://127.0.0.1:${PORT}` },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

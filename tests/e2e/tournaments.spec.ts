@@ -1046,7 +1046,7 @@ test('the big screen hides the site chrome and shows a QR code to the event', as
   const rows = page.locator('.tm-screen-tables li');
   await expect(rows).toHaveCount(4);
   await expect(rows.first().locator('.tm-screen-table')).toHaveText('1');
-  await expect(page.locator('.topnav')).toBeHidden();
+  await expect(page.locator('.site-head')).toHaveCSS('display', 'none');
   await expect(page.getByRole('img', { name: 'Event page QR code' })).toBeVisible();
 });
 
@@ -2609,7 +2609,9 @@ test('a TOM upload another device synced ahead of goes up the second time, with 
   await upload();
   await expect(page.getByText('The site has a different copy of this event.')).toBeVisible();
   ahead = false;
+  const refused = bases.length;
   await upload();
+  await expect.poll(() => bases.length).toBeGreaterThan(refused);
   await expect(file).not.toContainText('Following');
   expect(bases.at(-1)).not.toBe(bases.at(-2));
 });

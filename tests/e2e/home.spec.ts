@@ -19,7 +19,8 @@ const START = new Date('2026-10-18T18:00:00');
 async function signedOutPaused(page: Page) {
   await page.clock.install({ time: START });
   await signedOut(page);
-  await page.clock.pauseAt(new Date(START.getTime() + 2000));
+  // Past the page's own time: a slow load has already run its clock on.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000);
 }
 
 test('the home page plays a sample event on the big screen and a phone @mobile', async ({ page }) => {

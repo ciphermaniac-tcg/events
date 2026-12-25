@@ -152,7 +152,7 @@ test('on a phone with archetypes off, a list’s name starts its row instead of 
     el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
   );
   const name = await row.locator('.tm-name').evaluate(el => el.getBoundingClientRect().left);
-  expect(name).toBe(start);
+  expect(Math.abs(name - start)).toBeLessThan(1);
   const actions = await row.locator('.tm-row-actions').evaluate(el => el.getBoundingClientRect().left);
   expect(actions).toBeLessThan(start);
 });

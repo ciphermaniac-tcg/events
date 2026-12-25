@@ -31,10 +31,9 @@ await import('../../src/lib/errorReport.ts');
 /** Lets the client load, build the envelope and hand it to fetch. */
 const settle = () => sleep(200);
 
-test('an uncaught error reaches Sentry without the visitor or the query', async () => {
+test('an uncaught error reaches Sentry without the visitor or the query', async t => {
   handlers.get('error')?.({ error: thrown('Round failed to pair') });
-  await settle();
-  assert.equal(sent.length, 1);
+  await t.waitFor(() => assert.equal(sent.length, 1), { timeout: 10_000 });
   assert.match(sent[0], /Round failed to pair/);
   assert.match(sent[0], /"release":"web"/);
   assert.doesNotMatch(sent[0], /Jane|player=|ip_address/);

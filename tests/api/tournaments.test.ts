@@ -1026,8 +1026,8 @@ test('every change publishes the public view to R2, and deleting the event remov
   });
   const published = bodyOf(objects.get(key));
   assert.equal(published.tournament.players.length, 2, 'a player just added is published');
-  const stable = JSON.stringify({ ...published, updatedAt: 0, version: 0 });
-  assert.ok(!stable.includes('900'), 'no Player IDs, not even for a player just added');
+  // The whole number: digits inside a timestamp or a code don't count, but "pop:900" does.
+  assert.ok(!/\b900\b/.test(JSON.stringify(published)), 'no Player IDs, not even for a player just added');
   assert.ok(!('viewer' in published));
   assert.deepEqual(published.decks, {}, 'decks stay hidden until the event allows them');
   assert.equal(objects.get(key)?.cacheControl, 'public, max-age=1');

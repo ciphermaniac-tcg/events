@@ -94,14 +94,14 @@ test('the big screen in another tab follows what the console does', async ({ con
   await expect(screen.locator('.tm-screen-table')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pair round 1' }).click();
   await expect(page.getByText('Round 1 of 5 in progress')).toBeVisible();
-  await expect(screen.locator('.tm-screen-table').first()).toBeVisible({ timeout: 10_000 });
+  await expect(screen.locator('.tm-screen-table').first()).toBeVisible();
 
   // Reset in the console's tab starts the screen over too.
   const bar = page.getByRole('region', { name: 'Demo' });
   await bar.getByRole('button', { name: 'Reset demo' }).click();
   await bar.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(screen.locator('.tm-screen-table')).toHaveCount(0, { timeout: 10_000 });
+  await expect(screen.locator('.tm-screen-table')).toHaveCount(0);
 });
 
 test('signing out and deleting the account are not part of the demo', async ({ page }) => {
