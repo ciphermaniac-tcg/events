@@ -87,3 +87,18 @@ test('a result repeated after it landed is answered without a write, and another
   assert.deepEqual([again.status, again.json.version], [200, first.json.version]);
   assert.equal((await send(code, owner, result(match!, 1, 'p2'))).status, 400);
 });
+
+test('a list of results is taken whole in one write, or not at all', async () => {
+  const { owner, code, matches, result } = await pairedEvent();
+  const [a, b] = (await matches()) as [Match, Match];
+  const outcomes = async () => (await matches()).map(match => match.outcome);
+  const before = await rowOf(code);
+  const stale = await send(code, owner, [result(a, 1, 'p1'), result(b, 1, 'p2', 'p1')]);
+  assert.equal(stale.status, 400);
+  assert.deepEqual([await outcomes(), (await rowOf(code)).version], [['pending', 'pending'], before.version]);
+  const list = [result(a, 1, 'p1'), result(b, 1, 'p2')];
+  const taken = await send(code, owner, list);
+  assert.deepEqual([taken.status, taken.json.version, await outcomes()], [200, before.version + 1, ['p1', 'p2']]);
+  assert.equal((await send(code, owner, list)).json.version, before.version + 1, 'a repeat writes nothing');
+  assert.equal((await send(code, owner, [result(a, 1, 'p1'), pair(1)])).status, 400, 'only results go in a list');
+});

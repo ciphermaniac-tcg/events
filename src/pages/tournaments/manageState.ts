@@ -36,9 +36,9 @@ export interface ManageState {
   send: (command: Command, shows?: Unanswered) => Promise<boolean>;
   /**
    * As send, but null when it can go again: no answer came, as when the
-   * connection is down, or the site was too busy.
+   * connection is down, or the site was too busy. A list of results is taken whole or not at all.
    */
-  deliver: (command: Command, shows?: Unanswered) => Promise<boolean | null>;
+  deliver: (command: Command | readonly Command[], shows?: Unanswered) => Promise<boolean | null>;
   /** Shows why something the console tried did not happen, where no request failed to say so. */
   fail: (message: string) => void;
   clearError: () => void;
@@ -135,7 +135,8 @@ export function createManage(code: () => string): ManageState {
   }
 
   const act = (request: Promise<unknown>) => attempt(request).then(Boolean);
-  const deliver = (command: Command, shows?: Unanswered) => attempt(sendCommand(code(), command).then(take), shows);
+  const deliver = (command: Command | readonly Command[], shows?: Unanswered) =>
+    attempt(sendCommand(code(), command).then(take), shows);
 
   return {
     data,

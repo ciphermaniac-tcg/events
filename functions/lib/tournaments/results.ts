@@ -169,6 +169,19 @@ export function commandChanges(row: TournamentRow, command: Command, localTime: 
   return { tournament: conceded(row, command, result.tournament, ctx) };
 }
 
+/** The changes all of `results` make together, or why one of them cannot be taken: then none is. */
+export function resultsChanges(row: TournamentRow, results: readonly Command[], localTime: unknown): Changes | string {
+  let { tournament } = row;
+  for (const result of results) {
+    const next = commandChanges({ ...row, tournament }, result, localTime);
+    if (typeof next === 'string' || next.refusal) {
+      return typeof next === 'string' ? next : next.refusal!;
+    }
+    tournament = next.tournament ?? tournament;
+  }
+  return tournament === row.tournament ? {} : { tournament };
+}
+
 function commandSource(row: TournamentRow, command: Command): Tournament {
   return row.mode === 'tom' && command.type === 'setTimeExtension'
     ? applyPending(row.tournament, row.pending)

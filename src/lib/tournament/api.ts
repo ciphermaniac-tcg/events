@@ -392,7 +392,7 @@ export function fetchManage(code: string, since?: number) {
 }
 
 /** Sends one command, stamped with the venue's clock (see functions/lib/tournaments/commandContext.ts). */
-export const sendCommand = (code: string, command: Command) =>
+export const sendCommand = (code: string, command: Command | readonly Command[]) =>
   call<Manage>(`${base(code)}/commands`, json('POST', { command, localTime: tomDateTime(new Date()) }));
 
 export const findReturningPlayers = (code: string, query: string, signal: AbortSignal) =>

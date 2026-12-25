@@ -105,10 +105,10 @@ async function mockConsole(
       return url.searchParams.has('since') ? route.fulfill({ status: 204 }) : route.fulfill({ json: manage });
     }
     if (url.pathname === `/api/tournaments/${CODE}/commands`) {
-      const { command } = route.request().postDataJSON() as { command: Command };
-      sent.push(command);
+      const commands = [(route.request().postDataJSON() as { command: Command | Command[] }).command].flat();
+      sent.push(...commands);
       if (apply) {
-        manage.tournament = runCommands(manage.tournament, command);
+        manage.tournament = runCommands(manage.tournament, ...commands);
         manage.version += 1;
       }
       return route.fulfill({ json: manage });
@@ -3919,6 +3919,8 @@ test('the plain reports are accepted in one go, each table named first, a disput
     reportOf(c!, c!.p1, 'p1'),
     reportOf(c!, c!.p2, 'p2')
   ]);
+  let posts = 0;
+  page.on('request', request => (posts += Number(request.url().endsWith('/commands'))));
   await page.getByRole('button', { name: 'Accept 2 reports' }).click();
   const dialog = page.getByRole('dialog', { name: 'Accept 2 reported results?' });
   await expect(dialog.locator('.tm-accept-line')).toHaveText([
@@ -3935,6 +3937,7 @@ test('the plain reports are accepted in one go, each table named first, a disput
       [a!.table, 'p1'],
       [b!.table, 'p2']
     ]);
+  expect(posts, 'in one request').toBe(1);
 });
 
 test('the round clock names its pod only where the event pairs more than one', async ({ page }) => {

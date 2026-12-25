@@ -70,6 +70,14 @@ function standingFor(manage: Event, entered: Entered): Outcome | undefined {
   return pod && round && match ? shownOutcome(match, pod, round, manage.pending).outcome : undefined;
 }
 
+/** Sends results as one command, or as a list the server takes whole or not at all. */
+function deliver(state: ManageState, results: readonly EnteredResult[]): Promise<boolean | null> {
+  const commands = results.map(result => ({ type: 'reportResult' as const, ...result }));
+  return state.deliver(commands.length > 1 ? commands : commands[0]!, now =>
+    results.every(result => standingFor(now, result) === result.outcome)
+  );
+}
+
 export function reconcileResult(manage: Event, entered: EnteredResult): Reconciled {
   const standing = standingFor(manage, entered);
   if (standing === entered.outcome) {
@@ -88,7 +96,7 @@ export interface ResultEntry {
   conflictFor: (round: Round, match: Match) => Outcome | undefined;
   /** `expected`: what must stand for it to land, in place of what the console shows now. */
   send: (round: Round, match: Match, outcome: Outcome, expected?: Outcome) => void;
-  /** Several results, each sent once the one before is answered, all for the pod they were entered in. */
+  /** Several results in one request, all for the pod they were entered in; one after another if the server refuses it. */
   sendAll: (round: Round, results: readonly { match: Match; outcome: Outcome }[]) => Promise<void>;
   retry: (round: Round, match: Match) => Promise<void>;
   /**
@@ -226,21 +234,25 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod | und
   const { ticket, latest } = createTickets();
   const queues = createQueues();
 
-  /** Sends the result once every earlier send for its match has been answered, unless a newer one came first. */
-  function sendEntered(result: EnteredResult): Promise<unknown> {
+  /**
+   * Sends the result once every earlier send for its match has been answered,
+   * unless a newer one came first. `together`: the answer to the list it went
+   * in; it goes alone only when that was refused.
+   */
+  function sendEntered(
+    result: EnteredResult,
+    together: Promise<boolean | null> = Promise.resolve(false)
+  ): Promise<unknown> {
     const key = keyOf(result);
     const mine = ticket(key);
-    const { pod: category, ...command } = result;
     show(key, { sent: result });
     return queues.after(key, async landed => {
+      const listed = await together;
       if (!latest(key, mine)) {
-        return landed;
+        return listed ? result.outcome : landed;
       }
       const expected = landed ?? result.expected;
-      const ok = await state().deliver(
-        { type: 'reportResult', pod: category, ...command, expected },
-        now => standingFor(now, result) === result.outcome
-      );
+      const ok = listed === false ? await deliver(state(), [{ ...result, expected }]) : listed;
       if (latest(key, mine)) {
         void afterSend({ ...result, expected }, ok);
       }
@@ -306,17 +318,16 @@ export function createResultEntry(state: () => ManageState, pod: () => Pod | und
       return standing && standing !== result.expected && standing !== result.outcome ? standing : undefined;
     },
     send: (round, match, outcome, expected) => void sendEntered(entered(round, match, outcome, expected)),
-    // Sent at once, many results race for the event's one version and can run out of tries.
     sendAll: async (round, results) => {
-      const waiting = results
-        .map(each => entered(round, each.match, each.outcome))
-        .map(result => ({ result, mine: ticket(keyOf(result)) }));
-      for (const { result, mine } of waiting) {
-        // Whatever staff entered for the match since stands.
-        if (latest(keyOf(result), mine)) {
-          await sendEntered(result);
-        }
+      const all = results.map(each => entered(round, each.match, each.outcome));
+      const together = deliver(state(), all);
+      // After a refusal, sent at once, many results race for the event's one version and can run out of tries.
+      let turn: Promise<unknown> = together;
+      for (const result of all) {
+        const answer = turn.then(() => together);
+        turn = sendEntered(result, answer);
       }
+      await turn;
     },
     retry: (round, match) => retry(matchKey(round, match)),
     settle,

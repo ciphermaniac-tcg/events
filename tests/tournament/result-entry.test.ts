@@ -101,7 +101,8 @@ test('results for one match reach the server in the order entered, the later onl
   assert.equal(entry.sentFor(round, table), undefined);
 });
 
-test('results accepted together go one at a time, each for the pod they were accepted in', async () => {
+/** Two tables' reports accepted together, in a console whose pod moves on as they go. */
+function acceptTwo() {
   const fake = fakeConsole(() => ({ tournament: paired, pending: [] }));
   let shown = pod;
   const entry = createResultEntry(
@@ -111,42 +112,58 @@ test('results accepted together go one at a time, each for the pod they were acc
   const second = round.matches[1]!;
   const done = entry.sendAll(round, [
     { match: table, outcome: 'p1' },
-    { match: second, outcome: 'p2' }
-  ]);
-  shown = { ...pod, category: 'junior' };
-  await settle();
-  assert.deepEqual(outcomes(fake), ['p1'], 'the second waits on the first');
-  fake.sends[0]!.answer(true);
-  await settle();
-  assert.deepEqual(outcomes(fake), ['p1', 'p2']);
-  fake.sends[1]!.answer(true);
-  await done;
-  assert.deepEqual(
-    fake.sends.map(s => (s.command as { pod: string }).pod),
-    ['masters', 'masters']
-  );
-});
-
-test('a result entered while accepted ones are still going out is not replaced by the one accepted', async () => {
-  const fake = fakeConsole(() => ({ tournament: paired, pending: [] }));
-  const entry = createResultEntry(
-    () => fake.state,
-    () => pod
-  );
-  const second = round.matches[1]!;
-  void entry.sendAll(round, [
-    { match: table, outcome: 'p1' },
     { match: second, outcome: 'p1' }
   ]);
+  shown = { ...pod, category: 'junior' };
+  return { fake, entry, second, done, back: () => (shown = pod) };
+}
+
+test('results accepted together go in one request, for the pod they were accepted in', async () => {
+  const { fake, entry, second, done, back } = acceptTwo();
+  back();
+  assert.deepEqual([entry.sentFor(round, table), entry.sentFor(round, second)], ['p1', 'p1']);
+  fake.sends[0]!.answer(true);
+  await done;
+  assert.equal(fake.sends.length, 1);
+  const list = fake.sends[0]!.command as unknown as { pod: string; table: number }[];
+  assert.deepEqual(
+    list.map(command => [command.pod, command.table]),
+    [
+      ['masters', table.table],
+      ['masters', second.table]
+    ]
+  );
+  assert.deepEqual([entry.sentFor(round, table), entry.sentFor(round, second)], [undefined, undefined]);
+});
+
+test('a refused list goes one at a time, and one that got no answer waits in its rows', async () => {
+  const refused = acceptTwo();
+  refused.fake.sends[0]!.answer(false);
   await settle();
+  assert.deepEqual(outcomes(refused.fake).slice(1), ['p1'], 'the second waits on the first');
+  refused.fake.sends[1]!.answer(true);
+  await settle();
+  refused.fake.sends[2]!.answer(true);
+  await refused.done;
+  const lost = acceptTwo();
+  lost.back();
+  lost.fake.sends[0]!.answer(null);
+  await lost.done;
+  assert.equal(lost.fake.sends.length, 1);
+  assert.deepEqual([lost.entry.failedFor(round, table), lost.entry.failedFor(round, lost.second)], ['p1', 'p1']);
+});
+
+test('a result entered while accepted ones are on their way lands after them', async () => {
+  const { fake, entry, second, back } = acceptTwo();
+  back();
   entry.send(round, second, 'p2');
   await settle();
+  assert.equal(fake.sends.length, 1, 'it waits on the list');
   fake.sends[0]!.answer(true);
   await settle();
   assert.equal(entry.sentFor(round, second), 'p2');
-  fake.sends[1]!.answer(true);
-  await settle();
-  assert.deepEqual(outcomes(fake), ['p1', 'p2']);
+  const { outcome, expected } = fake.sends[1]!.command as { outcome: string; expected: string };
+  assert.deepEqual([outcome, expected], ['p2', 'p1']);
 });
 
 test('a result overtaken before its turn is not sent, and an older failure leaves a newer result alone', async () => {
