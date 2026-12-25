@@ -5,29 +5,20 @@
       "id": "ex",
       "label": "RS-PK",
       "group": "past",
-      "players": 2731,
-      "windows": 1,
-      "scrapedAt": "2026-09-03",
       "archetypes": [
         {
           "name": "Dark Tyranitar",
           "icons": [
             "tyranitar"
           ],
-          "share": 13.51,
-          "cards": [
-            "TRR/019"
-          ]
+          "share": 13.51
         },
         {
           "name": "Gardevoir δ",
           "icons": [
             "gardevoir"
           ],
-          "share": 7.47,
-          "cards": [
-            "DF/093"
-          ]
+          "share": 7.47
         },
         {
           "name": "Rayler",
@@ -35,11 +26,7 @@
             "rayquaza",
             "stantler"
           ],
-          "share": 7.36,
-          "cards": [
-            "DF/097",
-            "UF/032"
-          ]
+          "share": 7.36
         },
         {
           "name": "Dragtrode",
@@ -47,31 +34,21 @@
             "dragonite",
             "electrode"
           ],
-          "share": 5.57,
-          "cards": [
-            "TRR/015",
-            "TRR/004"
-          ]
+          "share": 5.57
         },
         {
           "name": "Flygon δ",
           "icons": [
             "flygon"
           ],
-          "share": 5.2,
-          "cards": [
-            "DF/092"
-          ]
+          "share": 5.2
         },
         {
           "name": "Banette",
           "icons": [
             "banette"
           ],
-          "share": 4.87,
-          "cards": [
-            "LM/085"
-          ]
+          "share": 4.87
         },
         {
           "name": "Rai-Eggs",
@@ -79,31 +56,21 @@
             "raichu",
             "exeggutor"
           ],
-          "share": 3.77,
-          "cards": [
-            "HP/015",
-            "HP/041"
-          ]
+          "share": 3.77
         },
         {
           "name": "Arcanine ex",
           "icons": [
             "arcanine"
           ],
-          "share": 3.11,
-          "cards": [
-            "LM/083"
-          ]
+          "share": 3.11
         },
         {
           "name": "Scizor",
           "icons": [
             "scizor"
           ],
-          "share": 2.45,
-          "cards": [
-            "UF/108"
-          ]
+          "share": 2.45
         },
         {
           "name": "Blastoise Lugia",
@@ -111,11 +78,7 @@
             "blastoise",
             "lugia"
           ],
-          "share": 2.42,
-          "cards": [
-            "RG/104",
-            "UF/105"
-          ]
+          "share": 2.42
         },
         {
           "name": "Camler",
@@ -123,11 +86,7 @@
             "camerupt",
             "stantler"
           ],
-          "share": 2.42,
-          "cards": [
-            "DX/004",
-            "UF/032"
-          ]
+          "share": 2.42
         },
         {
           "name": "Nidoqueen",
@@ -135,21 +94,14 @@
             "nidoqueen",
             "pidgeot"
           ],
-          "share": 2.27,
-          "cards": [
-            "RG/009",
-            "RG/010"
-          ]
+          "share": 2.27
         },
         {
           "name": "Sceptile",
           "icons": [
             "sceptile"
           ],
-          "share": 1.87,
-          "cards": [
-            "CG/096"
-          ]
+          "share": 1.87
         },
         {
           "name": "Bombcatty",
@@ -157,21 +109,14 @@
             "delcatty",
             "electrode"
           ],
-          "share": 1.83,
-          "cards": [
-            "CG/091",
-            "RG/107"
-          ]
+          "share": 1.83
         },
         {
           "name": "Dragonite ex δ",
           "icons": [
             "dragonite"
           ],
-          "share": 1.65,
-          "cards": [
-            "DF/091"
-          ]
+          "share": 1.65
         },
         {
           "name": "Mewtric",
@@ -179,11 +124,7 @@
             "manectric",
             "mew"
           ],
-          "share": 1.46,
-          "cards": [
-            "DX/101",
-            "LM/088"
-          ]
+          "share": 1.46
         },
         {
           "name": "Latias Mewtwo δ",
@@ -191,31 +132,21 @@
             "latias",
             "mewtwo"
           ],
-          "share": 1.43,
-          "cards": [
-            "DF/095",
-            "DS/012"
-          ]
+          "share": 1.43
         },
         {
           "name": "Dark Steelix",
           "icons": [
             "steelix"
           ],
-          "share": 1.14,
-          "cards": [
-            "TRR/010"
-          ]
+          "share": 1.14
         },
         {
           "name": "Meganium",
           "icons": [
             "meganium"
           ],
-          "share": 1.03,
-          "cards": [
-            "UF/106"
-          ]
+          "share": 1.03
         },
         {
           "name": "Metanite",
@@ -223,11 +154,7 @@
             "metagross",
             "dragonite"
           ],
-          "share": 1.03,
-          "cards": [
-            "DS/011",
-            "DS/003"
-          ]
+          "share": 1.03
         },
         {
           "name": "Rat Lock",
@@ -235,11 +162,7 @@
             "raticate",
             "pidgeot"
           ],
-          "share": 1.03,
-          "cards": [
-            "RG/048",
-            "RG/010"
-          ]
+          "share": 1.03
         },
         {
           "name": "Exeggutor Electrode",
@@ -247,11 +170,7 @@
             "exeggutor",
             "electrode"
           ],
-          "share": 0.99,
-          "cards": [
-            "RG/005",
-            "RG/107"
-          ]
+          "share": 0.99
         },
         {
           "name": "Exeggutor Rayquaza δ",
@@ -259,21 +178,14 @@
             "exeggutor",
             "rayquaza"
           ],
-          "share": 0.84,
-          "cards": [
-            "HP/041",
-            "DF/097"
-          ]
+          "share": 0.84
         },
         {
           "name": "Kingdra δ",
           "icons": [
             "kingdra"
           ],
-          "share": 0.77,
-          "cards": [
-            "DF/094"
-          ]
+          "share": 0.77
         }
       ]
     },
@@ -281,19 +193,13 @@
       "id": "2010",
       "label": "2010",
       "group": "past",
-      "players": 315,
-      "windows": 1,
-      "scrapedAt": "2026-09-03",
       "archetypes": [
         {
           "name": "Gardevoir",
           "icons": [
             "gardevoir"
           ],
-          "share": 13.02,
-          "cards": [
-            "SW/131"
-          ]
+          "share": 13.02
         },
         {
           "name": "Cursegar",
@@ -301,11 +207,7 @@
             "gengar",
             "spiritomb"
           ],
-          "share": 12.06,
-          "cards": [
-            "AR/097",
-            "AR/032"
-          ]
+          "share": 12.06
         },
         {
           "name": "Luxchomp",
@@ -313,31 +215,21 @@
             "luxray",
             "garchomp"
           ],
-          "share": 10.48,
-          "cards": [
-            "RR/109",
-            "DPP/046"
-          ]
+          "share": 10.48
         },
         {
           "name": "Flygon",
           "icons": [
             "flygon"
           ],
-          "share": 7.62,
-          "cards": [
-            "RR/105"
-          ]
+          "share": 7.62
         },
         {
           "name": "Gyarados",
           "icons": [
             "gyarados"
           ],
-          "share": 7.3,
-          "cards": [
-            "SF/019"
-          ]
+          "share": 7.3
         },
         {
           "name": "Dialgachomp",
@@ -345,61 +237,42 @@
             "dialga",
             "garchomp"
           ],
-          "share": 6.98,
-          "cards": [
-            "PL/122",
-            "DPP/046"
-          ]
+          "share": 6.98
         },
         {
           "name": "Jumpluff",
           "icons": [
             "jumpluff"
           ],
-          "share": 5.08,
-          "cards": [
-            "HS/006"
-          ]
+          "share": 5.08
         },
         {
           "name": "Tyranitar",
           "icons": [
             "tyranitar"
           ],
-          "share": 4.13,
-          "cards": [
-            "UL/088"
-          ]
+          "share": 4.13
         },
         {
           "name": "Magnezone",
           "icons": [
             "magnezone"
           ],
-          "share": 2.86,
-          "cards": [
-            "LA/142"
-          ]
+          "share": 2.86
         },
         {
           "name": "Kingdra",
           "icons": [
             "kingdra"
           ],
-          "share": 2.22,
-          "cards": [
-            "UL/085"
-          ]
+          "share": 2.22
         },
         {
           "name": "Donphan",
           "icons": [
             "donphan"
           ],
-          "share": 1.9,
-          "cards": [
-            "HS/107"
-          ]
+          "share": 1.9
         },
         {
           "name": "Palkia Lock",
@@ -407,41 +280,28 @@
             "palkia",
             "mesprit"
           ],
-          "share": 1.59,
-          "cards": [
-            "PL/125",
-            "LA/034"
-          ]
+          "share": 1.59
         },
         {
           "name": "Gengar",
           "icons": [
             "gengar"
           ],
-          "share": 0.95,
-          "cards": [
-            "AR/097"
-          ]
+          "share": 0.95
         },
         {
           "name": "Glaceon",
           "icons": [
             "glaceon"
           ],
-          "share": 0.95,
-          "cards": [
-            "MD/098"
-          ]
+          "share": 0.95
         },
         {
           "name": "Porygon-Z",
           "icons": [
             "porygon-z"
           ],
-          "share": 0.95,
-          "cards": [
-            "MD/100"
-          ]
+          "share": 0.95
         }
       ]
     },
@@ -449,19 +309,13 @@
       "id": "2011",
       "label": "2011",
       "group": "past",
-      "players": 59,
-      "windows": 1,
-      "scrapedAt": "2026-09-03",
       "archetypes": [
         {
           "name": "Yanmega",
           "icons": [
             "yanmega"
           ],
-          "share": 28.81,
-          "cards": [
-            "TM/098"
-          ]
+          "share": 28.81
         },
         {
           "name": "Reshiram Typhlosion",
@@ -469,31 +323,21 @@
             "reshiram",
             "typhlosion"
           ],
-          "share": 15.25,
-          "cards": [
-            "BLW/026",
-            "HS/110"
-          ]
+          "share": 15.25
         },
         {
           "name": "Kingdra",
           "icons": [
             "kingdra"
           ],
-          "share": 13.56,
-          "cards": [
-            "UL/085"
-          ]
+          "share": 13.56
         },
         {
           "name": "Magnezone",
           "icons": [
             "magnezone"
           ],
-          "share": 13.56,
-          "cards": [
-            "TM/096"
-          ]
+          "share": 13.56
         },
         {
           "name": "Vileplume Reuniclus",
@@ -501,31 +345,21 @@
             "vileplume",
             "reuniclus"
           ],
-          "share": 10.17,
-          "cards": [
-            "UD/024",
-            "BLW/057"
-          ]
+          "share": 10.17
         },
         {
           "name": "Tyranitar",
           "icons": [
             "tyranitar"
           ],
-          "share": 3.39,
-          "cards": [
-            "UL/088"
-          ]
+          "share": 3.39
         },
         {
           "name": "Magmortar",
           "icons": [
             "magmortar"
           ],
-          "share": 1.69,
-          "cards": [
-            "TM/027"
-          ]
+          "share": 1.69
         },
         {
           "name": "Typhlosion RDL",
@@ -533,11 +367,7 @@
             "typhlosion",
             "rayquaza"
           ],
-          "share": 1.69,
-          "cards": [
-            "HS/110",
-            "UD/089"
-          ]
+          "share": 1.69
         }
       ]
     },
@@ -545,19 +375,13 @@
       "id": "2016",
       "label": "2016",
       "group": "past",
-      "players": 108,
-      "windows": 1,
-      "scrapedAt": "2026-09-03",
       "archetypes": [
         {
           "name": "Greninja",
           "icons": [
             "greninja"
           ],
-          "share": 15.74,
-          "cards": [
-            "BKP/041"
-          ]
+          "share": 15.74
         },
         {
           "name": "Night March",
@@ -565,31 +389,21 @@
             "joltik",
             "pumpkaboo"
           ],
-          "share": 12.96,
-          "cards": [
-            "PHF/026",
-            "PHF/044"
-          ]
+          "share": 12.96
         },
         {
           "name": "Vespiquen",
           "icons": [
             "vespiquen"
           ],
-          "share": 8.33,
-          "cards": [
-            "AOR/010"
-          ]
+          "share": 8.33
         },
         {
           "name": "Seismitoad",
           "icons": [
             "seismitoad"
           ],
-          "share": 7.41,
-          "cards": [
-            "FFI/020"
-          ]
+          "share": 7.41
         },
         {
           "name": "Bronzong Box",
@@ -597,91 +411,63 @@
             "bronzong",
             "aegislash"
           ],
-          "share": 6.48,
-          "cards": [
-            "FCO/062",
-            "PHF/065"
-          ]
+          "share": 6.48
         },
         {
           "name": "Mega Audino",
           "icons": [
             "audino-mega"
           ],
-          "share": 6.48,
-          "cards": [
-            "FCO/085"
-          ]
+          "share": 6.48
         },
         {
           "name": "Mega Manectric",
           "icons": [
             "manectric-mega"
           ],
-          "share": 6.48,
-          "cards": [
-            "PHF/024"
-          ]
+          "share": 6.48
         },
         {
           "name": "Volcanion",
           "icons": [
             "volcanion"
           ],
-          "share": 5.56,
-          "cards": [
-            "STS/026"
-          ]
+          "share": 5.56
         },
         {
           "name": "Darkrai",
           "icons": [
             "darkrai"
           ],
-          "share": 4.63,
-          "cards": [
-            "BKP/074"
-          ]
+          "share": 4.63
         },
         {
           "name": "Trevenant",
           "icons": [
             "trevenant"
           ],
-          "share": 4.63,
-          "cards": [
-            "BKP/066"
-          ]
+          "share": 4.63
         },
         {
           "name": "Yveltal",
           "icons": [
             "yveltal"
           ],
-          "share": 3.7,
-          "cards": [
-            "XY/079"
-          ]
+          "share": 3.7
         },
         {
           "name": "Mega Gardevoir",
           "icons": [
             "gardevoir-mega"
           ],
-          "share": 0.93,
-          "cards": [
-            "PRC/106"
-          ]
+          "share": 0.93
         },
         {
           "name": "Primal Groudon",
           "icons": [
             "groudon-primal"
           ],
-          "share": 0.93,
-          "cards": [
-            "PRC/086"
-          ]
+          "share": 0.93
         }
       ]
     },
@@ -689,49 +475,34 @@
       "id": "sumlot",
       "label": "SUM-LOT",
       "group": "past",
-      "players": 189,
-      "windows": 1,
-      "scrapedAt": "2026-09-03",
       "archetypes": [
         {
           "name": "Zoroark",
           "icons": [
             "zoroark"
           ],
-          "share": 24.87,
-          "cards": [
-            "SLG/053"
-          ]
+          "share": 24.87
         },
         {
           "name": "Malamar",
           "icons": [
             "malamar"
           ],
-          "share": 11.64,
-          "cards": [
-            "FLI/051"
-          ]
+          "share": 11.64
         },
         {
           "name": "Blacephalon (GX)",
           "icons": [
             "blacephalon"
           ],
-          "share": 11.11,
-          "cards": [
-            "LOT/052"
-          ]
+          "share": 11.11
         },
         {
           "name": "Gardevoir",
           "icons": [
             "gardevoir"
           ],
-          "share": 7.94,
-          "cards": [
-            "BUS/093"
-          ]
+          "share": 7.94
         },
         {
           "name": "Regigigas Stall",
@@ -739,21 +510,14 @@
             "regigigas",
             "hoopa-unbound"
           ],
-          "share": 6.35,
-          "cards": [
-            "CIN/084",
-            "SLG/055"
-          ]
+          "share": 6.35
         },
         {
           "name": "Granbull",
           "icons": [
             "granbull"
           ],
-          "share": 5.82,
-          "cards": [
-            "LOT/138"
-          ]
+          "share": 5.82
         },
         {
           "name": "Lost March",
@@ -761,41 +525,28 @@
             "jumpluff",
             "natu"
           ],
-          "share": 4.23,
-          "cards": [
-            "LOT/014",
-            "LOT/087"
-          ]
+          "share": 4.23
         },
         {
           "name": "Tapu Koko Spread",
           "icons": [
             "tapu-koko"
           ],
-          "share": 3.7,
-          "cards": [
-            "SMP/030"
-          ]
+          "share": 3.7
         },
         {
           "name": "Buzzwole (GX)",
           "icons": [
             "buzzwole"
           ],
-          "share": 2.65,
-          "cards": [
-            "CIN/057"
-          ]
+          "share": 2.65
         },
         {
           "name": "Buzzwole (FLI)",
           "icons": [
             "buzzwole"
           ],
-          "share": 2.12,
-          "cards": [
-            "FLI/077"
-          ]
+          "share": 2.12
         },
         {
           "name": "Meganium Box",
@@ -803,51 +554,35 @@
             "meganium",
             "swampert"
           ],
-          "share": 2.12,
-          "cards": [
-            "LOT/008",
-            "CES/035"
-          ]
+          "share": 2.12
         },
         {
           "name": "Rayquaza",
           "icons": [
             "rayquaza"
           ],
-          "share": 2.12,
-          "cards": [
-            "CES/109"
-          ]
+          "share": 2.12
         },
         {
           "name": "Sylveon",
           "icons": [
             "sylveon"
           ],
-          "share": 1.59,
-          "cards": [
-            "GRI/092"
-          ]
+          "share": 1.59
         },
         {
           "name": "Decidueye",
           "icons": [
             "decidueye"
           ],
-          "share": 1.06,
-          "cards": [
-            "SUM/012"
-          ]
+          "share": 1.06
         },
         {
           "name": "White Kyurem",
           "icons": [
             "kyurem-white"
           ],
-          "share": 1.06,
-          "cards": [
-            "LOT/063"
-          ]
+          "share": 1.06
         }
       ]
     },
@@ -855,40 +590,27 @@
       "id": "rmep",
       "label": "EFG",
       "group": "past",
-      "points": 14495,
-      "top": 22,
-      "windows": 1,
-      "scrapedAt": "2026-09-04",
       "archetypes": [
         {
           "name": "Giratina",
           "icons": [
             "giratina-origin"
           ],
-          "share": 15.7,
-          "cards": [
-            "LOR/131"
-          ]
+          "share": 15.7
         },
         {
           "name": "Gardevoir",
           "icons": [
             "gardevoir"
           ],
-          "share": 14.47,
-          "cards": [
-            "SVI/086"
-          ]
+          "share": 14.47
         },
         {
           "name": "Charizard",
           "icons": [
             "charizard"
           ],
-          "share": 14.4,
-          "cards": [
-            "OBF/125"
-          ]
+          "share": 14.4
         },
         {
           "name": "Mew Genesect",
@@ -896,11 +618,7 @@
             "mew",
             "genesect"
           ],
-          "share": 9.01,
-          "cards": [
-            "FST/114",
-            "FST/185"
-          ]
+          "share": 9.01
         },
         {
           "name": "Lost Zone Box",
@@ -908,51 +626,35 @@
             "comfey",
             "sableye"
           ],
-          "share": 8.89,
-          "cards": [
-            "LOR/079",
-            "LOR/070"
-          ]
+          "share": 8.89
         },
         {
           "name": "Roaring Moon",
           "icons": [
             "roaring-moon"
           ],
-          "share": 8.46,
-          "cards": [
-            "PAR/124"
-          ]
+          "share": 8.46
         },
         {
           "name": "Miraidon",
           "icons": [
             "miraidon"
           ],
-          "share": 8.04,
-          "cards": [
-            "SVI/081"
-          ]
+          "share": 8.04
         },
         {
           "name": "Snorlax Stall",
           "icons": [
             "snorlax"
           ],
-          "share": 4.89,
-          "cards": [
-            "PGO/055"
-          ]
+          "share": 4.89
         },
         {
           "name": "Inteleon",
           "icons": [
             "inteleon-gmax"
           ],
-          "share": 3.36,
-          "cards": [
-            "FST/079"
-          ]
+          "share": 3.36
         },
         {
           "name": "Chien-Pao Baxcalibur",
@@ -960,61 +662,42 @@
             "chien-pao",
             "baxcalibur"
           ],
-          "share": 3.07,
-          "cards": [
-            "PAL/061",
-            "PAL/060"
-          ]
+          "share": 3.07
         },
         {
           "name": "Entei",
           "icons": [
             "entei"
           ],
-          "share": 2.77,
-          "cards": [
-            "BRS/022"
-          ]
+          "share": 2.77
         },
         {
           "name": "Arceus",
           "icons": [
             "arceus"
           ],
-          "share": 2.14,
-          "cards": [
-            "BRS/123"
-          ]
+          "share": 2.14
         },
         {
           "name": "Gholdengo",
           "icons": [
             "gholdengo"
           ],
-          "share": 1.14,
-          "cards": [
-            "PAR/139"
-          ]
+          "share": 1.14
         },
         {
           "name": "Palkia",
           "icons": [
             "palkia-origin"
           ],
-          "share": 1.01,
-          "cards": [
-            "ASR/040"
-          ]
+          "share": 1.01
         },
         {
           "name": "Klawf",
           "icons": [
             "klawf"
           ],
-          "share": 0.96,
-          "cards": [
-            "PAR/105"
-          ]
+          "share": 0.96
         },
         {
           "name": "Lugia Archeops",
@@ -1022,71 +705,49 @@
             "lugia",
             "archeops"
           ],
-          "share": 0.84,
-          "cards": [
-            "SIT/139",
-            "SIT/147"
-          ]
+          "share": 0.84
         },
         {
           "name": "Zoroark Box",
           "icons": [
             "zoroark"
           ],
-          "share": 0.29,
-          "cards": [
-            "EVS/103"
-          ]
+          "share": 0.29
         },
         {
           "name": "Rapid Strike Urshifu",
           "icons": [
             "urshifu-rapid-strike-gmax"
           ],
-          "share": 0.19,
-          "cards": [
-            "BST/088"
-          ]
+          "share": 0.19
         },
         {
           "name": "Regis",
           "icons": [
             "regigigas"
           ],
-          "share": 0.08,
-          "cards": [
-            "ASR/130"
-          ]
+          "share": 0.08
         },
         {
           "name": "Dialga",
           "icons": [
             "dialga-origin"
           ],
-          "share": 0.07,
-          "cards": [
-            "ASR/114"
-          ]
+          "share": 0.07
         },
         {
           "name": "Hisuian Goodra",
           "icons": [
             "goodra-hisui"
           ],
-          "share": 0.07,
-          "cards": [
-            "LOR/136"
-          ]
+          "share": 0.07
         },
         {
           "name": "Banette",
           "icons": [
             "banette"
           ],
-          "share": 0.07,
-          "cards": [
-            "SVI/088"
-          ]
+          "share": 0.07
         }
       ]
     }
