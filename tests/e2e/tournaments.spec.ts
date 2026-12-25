@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, type Route } from '@playwright/test';
 import { test } from './network-guard';
-import { deferred } from '../__utils__/deferred';
+import { deferred, never } from '../__utils__/deferred';
 import { chunkOf } from './build-manifest';
 
 import { applyCommand } from '../../shared/tournament/commands';
@@ -412,6 +412,30 @@ function afterOneResult(): TournamentView {
 /** Word from the console in another tab that the event moved on, as lib/tournament/changes.ts sends it. */
 const announce = (page: Page, version: number) =>
   page.evaluate(change => new BroadcastChannel('cm-tournament-changes').postMessage(change), { code: CODE, version });
+
+test('at an event with open decklists the page stays up while the list marks are read as a round pairs', async ({
+  page
+}) => {
+  let view: TournamentView = { ...VIEW, settings: { ...VIEW.settings, decklists: 'open' } };
+  await mockApi(page, view);
+  await publish(page, () => view);
+  let asks = 0;
+  await page.route(`**/api/tournaments/${CODE}/lists`, () => {
+    asks += 1;
+    return never();
+  });
+  await page.goto(`/t/${CODE}`);
+  const search = page.getByRole('searchbox', { name: 'Find a player' });
+  await search.fill('lamarr');
+  view = structuredClone(view);
+  view.version += 1;
+  const { rounds } = view.tournament.pods[0]!;
+  rounds.push({ ...rounds.at(-1)!, number: rounds.length + 1 });
+  await announce(page, view.version);
+  await expect.poll(() => asks).toBe(2);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('lamarr');
+});
 
 test('a player waiting on the next pairings looks every four seconds, not ten', async ({ page }) => {
   const view = structuredClone(VIEW);

@@ -621,7 +621,7 @@ function EventBody(props: {
               following={following()}
               registered={<RegisteredList view={props.view} me={me()} query={query()} onPlayer={openAfresh} />}
               onPlayer={openAfresh}
-              listed={listed() ?? NO_LISTS}
+              listed={latestValue(listed) ?? NO_LISTS}
               miss={miss(msg('No tables match in {division}.'))}
             />
             <Show when={started() && deckNote(props.view)}>
@@ -643,7 +643,7 @@ function EventBody(props: {
               me={me()}
               query={query()}
               onPlayer={openAfresh}
-              listed={listed() ?? NO_LISTS}
+              listed={latestValue(listed) ?? NO_LISTS}
               bar={bar(false)}
               note={deckNote(props.view)}
               miss={miss(msg('No players match in {division}.'))}
