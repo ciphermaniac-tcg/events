@@ -60,6 +60,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # Compiled libraries, not the app or its installers. A release tag builds from nothing.
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: native/src-tauri
       - run: npm ci --prefix native
       - name: Build
         working-directory: native
@@ -100,6 +105,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Compiled libraries, not the app or its installers. A release tag builds from nothing.
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: native/src-tauri
       - run: npm ci --prefix native
       - name: Build
         working-directory: native
@@ -137,6 +147,12 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: rustup target add "$ANDROID_TARGET-linux-android"
+      # Compiled libraries, not the app or its installers. A release tag builds from nothing.
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: native/src-tauri
+          key: ${{ inputs.android-target }}
       - run: npm ci --prefix native
       - name: Write the signing config
         env:
