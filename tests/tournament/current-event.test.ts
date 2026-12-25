@@ -51,6 +51,17 @@ describe('the event someone is at now', () => {
     assert.equal(row?.detail, 'Friday League · Round 1');
   });
 
+  it('tells no one dropped before round 1 when to check in', () => {
+    const today = { startsAt: '2026-12-16T18:00', playerReporting: true };
+    const before = view(BEFORE, today);
+    const key = firstKey(before);
+    assert.equal(rowFor({ code: 'FRI001', key }, before, NOW)?.title, 'Registered');
+    const [first, ...rest] = before.tournament.players;
+    const players = [{ ...first!, droppedAfter: 0 }, ...rest];
+    const dropped = { ...before, tournament: { ...before.tournament, players } };
+    assert.equal(rowFor({ code: 'FRI001', key }, dropped, NOW), null);
+  });
+
   it('says nothing to a player where the organizer takes the results, or once the event has gone quiet', () => {
     const key = firstKey(view(PAIRED));
     assert.equal(rowFor({ code: 'FRI001', key }, view(PAIRED), NOW), null);

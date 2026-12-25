@@ -128,7 +128,7 @@ function playingNow(view: PublishedView, key: string): CurrentRow | null {
 /** Playing in it, before round 1: when check-in is. */
 function playingSoon(view: PublishedView, key: string): CurrentRow | null {
   const { checkInAt } = view.settings;
-  return view.tournament.players.some(player => player.id === key)
+  return view.tournament.players.some(player => player.id === key && player.droppedAfter === null)
     ? {
         href: `/t/${view.code}`,
         title: isWallClock(checkInAt) ? t('Check-in {time}', { time: wallTime(checkInAt) }) : t('Registered'),
