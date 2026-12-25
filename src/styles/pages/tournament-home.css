@@ -16,20 +16,24 @@ body.tm-home-mode {
   --row-hover: color-mix(in srgb, var(--fg) 12%, var(--surface));
   --segment-on: #45453f;
   --accent: #eeaa11;
-  --accent-hover: #ffbb33;
   --accent-ink: var(--accent);
   --positive: #30d158;
   --negative: #ff453a;
-  --badge-tier-1: #d0915f;
-  --badge-tier-2: #b4bcc3;
-  --badge-tier-3: #e2bb3c;
-  --badge-tier-4: #b49be0;
   --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
   --focus-color: var(--fg);
   --focus-ring: 0 0 0 1px var(--fg);
   color-scheme: dark;
   /* Arrives dark rather than fading from the light page. */
   transition: none;
+  /* The raised band under the doors, and the edge every preview on it shares. */
+  --home-raised: #232321;
+  --home-edge: #4a4a44;
+  --home-divide: #3a3a35;
+  --home-prose: #d9d6cb;
+  /* The band runs into the footer, which keeps the page's own dark, and out to
+     the window's edges: the page lets it past its column, and the body clips
+     what overflows sideways instead (main.page's clip, global.css). */
+  overflow-x: clip;
 }
 /* The page is dark whatever the mode, so the footer's mode switch would do nothing here. */
 body.tm-home-mode .site-footer .chip {
@@ -41,19 +45,6 @@ body.tm-home-mode .head-bar {
   --border: #4a4c48;
 }
 
-/* The raised band under the doors, and the edge every preview on it shares. */
-body.tm-home-mode {
-  --home-raised: #232321;
-  --home-edge: #4a4a44;
-  --home-divide: #3a3a35;
-  --home-prose: #d9d6cb;
-}
-/* The band runs into the footer, which keeps the page's own dark, and out to
-   the window's edges: the page lets it past its column, and the body clips
-   what overflows sideways instead (main.page's clip, global.css). */
-body.tm-home-mode {
-  overflow-x: clip;
-}
 body.tm-home-mode main.page {
   padding-bottom: 0;
   overflow-x: visible;
@@ -349,9 +340,6 @@ body.tm-home-mode main.page {
   border-radius: var(--radius-md);
   background: var(--surface);
 }
-.tm-hc .tm-hc-panel > .tm-hc-table {
-  border: 0;
-}
 .tm-hc-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -421,6 +409,8 @@ body.tm-home-mode main.page {
 }
 .tm-hc-record {
   flex: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 @container (max-width: 240px) {
   .tm-hc-pairs .tm-hc-record {
@@ -438,10 +428,6 @@ body.tm-home-mode main.page {
 }
 .tm-hc-lead {
   font-weight: 600;
-}
-.tm-hc-record {
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 .tm-hc-problem {
   color: var(--negative);
@@ -471,7 +457,6 @@ body.tm-home-mode main.page {
 /* ---------- The phone ---------- */
 .tm-hp {
   width: 290px;
-  height: fit-content;
   overflow: hidden;
   border: 8px solid #0d0d0c;
   border-bottom: 0;

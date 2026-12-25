@@ -33,9 +33,6 @@
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-input {
   border-color: var(--border);
 }
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-setup-name {
-  min-height: 44px;
-}
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-input[aria-invalid='true'] {
   border-color: var(--negative);
 }
@@ -49,11 +46,6 @@
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-problem,
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-problems {
   color: var(--negative);
-}
-.tm-organizer-surface .tm-page:not(.tm-console) .data thead th {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 600;
 }
 .tm-organizer-surface .tm-page:not(.tm-console) .data td {
   height: var(--tm-row-height);
@@ -71,9 +63,6 @@
 .tm-organizer-surface .tm-page:not(.tm-console) .tm-confirm {
   white-space: normal;
   flex-wrap: wrap;
-}
-.tm-organizer-surface .tm-page:not(.tm-console) .tm-path-held {
-  font-weight: 500;
 }
 @media (max-width: 640px) {
   .tm-organizer-surface .tm-page:not(.tm-console) .tm-set-label {

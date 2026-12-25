@@ -457,7 +457,7 @@ function SetupName(props: { swiss: boolean; name: string; tdfName?: string; onIn
         >
           <input
             id='setup-name'
-            class='tm-input tm-setup-name'
+            class='tm-input'
             maxLength={120}
             placeholder={t('Event name')}
             aria-label={t('Event name')}

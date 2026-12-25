@@ -68,27 +68,6 @@
   border-top: 0;
 }
 
-@media (max-width: 640px) {
-  .tm-store-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tm-night.tm-night-heads {
-    display: none;
-  }
-  .tm-night-heads + .tm-night {
-    padding-top: 0;
-  }
-  .tm-night-label {
-    display: block;
-  }
-  .tm-night > .is-wide {
-    grid-column: 1 / -1;
-  }
-  /* Remove ends its row at the fields' edge, rather than floating at the middle of the line. */
-  .tm-night > .btn {
-    justify-self: end;
-  }
-}
 /* As the field's own 16px there. */
 @media (max-width: 640px), (pointer: coarse) {
   .tm-fee-symbol {
@@ -125,6 +104,25 @@
 }
 /* On a phone a night stacks: day and time, then its name, then fee and Remove. */
 @media (max-width: 640px) {
+  .tm-store-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tm-night.tm-night-heads {
+    display: none;
+  }
+  .tm-night-heads + .tm-night {
+    padding-top: 0;
+  }
+  .tm-night-label {
+    display: block;
+  }
+  .tm-night > .is-wide {
+    grid-column: 1 / -1;
+  }
+  /* Remove ends its row at the fields' edge, rather than floating at the middle of the line. */
+  .tm-night > .btn {
+    justify-self: end;
+  }
   .tm-night {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     min-width: 0;

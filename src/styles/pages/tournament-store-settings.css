@@ -24,8 +24,7 @@
   margin-top: var(--space-3);
 }
 /* The grid's gap alone sets a heading over its box, 8px as on every page. */
-.tm-store-section > h2,
-.tm-store-save .tm-error {
+.tm-store-section > h2 {
   margin: 0;
 }
 .tm-store-dot {
@@ -90,9 +89,6 @@
   .tm-night.tm-night-exception {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tm-night.tm-night-exception > .btn {
-    justify-self: end;
-  }
   .tm-night-change > :is(.select, .tm-night-time) {
     flex: 1 1 0;
     width: auto;
@@ -117,11 +113,6 @@
   background: color-mix(in srgb, var(--fg) 25%, var(--surface));
 }
 @media (hover: hover) {
-  .tm-store-staff tbody tr:hover {
-    background: var(--row-hover);
-  }
-}
-@media (hover: hover) {
   .tm-staff-more > button:hover:not(:disabled) {
     background: color-mix(in srgb, var(--fg) 25%, var(--surface));
   }
@@ -131,7 +122,6 @@
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
-  right: auto;
   white-space: normal;
 }
 .tm-staff-options > .btn {
@@ -150,13 +140,7 @@
 }
 .tm-staff-options .tm-confirm {
   display: flex;
-  flex-wrap: wrap;
-  margin: 0;
   padding: 8px 12px;
-}
-.tm-staff-options .tm-confirm-label {
-  flex-basis: 100%;
-  white-space: normal;
 }
 
 @media (max-width: 760px) {
@@ -188,9 +172,6 @@
   }
   .tm-store-staff td:nth-child(2) {
     color: var(--muted);
-  }
-  .tm-store-staff td.tm-extra-col {
-    grid-column: auto;
   }
   .tm-store-staff td.tm-wide-col,
   .tm-store-staff td:empty {

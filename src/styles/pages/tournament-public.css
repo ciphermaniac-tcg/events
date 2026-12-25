@@ -35,7 +35,6 @@
 .tm-you-mid .tm-seat-link,
 .tm-you-who .tm-seat-link {
   display: inline;
-  width: auto;
   font: inherit;
 }
 /* Its padding is a hit area, not space: the dot after the name sits where the words end. */
@@ -48,14 +47,9 @@
 }
 /* Under a finger the opponent is a whole row's height to hit, their deck beside the name. */
 @media (pointer: coarse) {
-  .tm-you-who .tm-seat-link {
-    min-height: 44px;
-  }
   .tm-you-mid .tm-seat-link {
     display: inline-flex;
-    align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
     vertical-align: middle;
   }
 }
@@ -140,14 +134,9 @@
   /* Narrower than its basis, the group wraps its answers rather than running out of the box. */
   min-width: 0;
   max-width: 760px;
-  margin: 0;
 }
 .tm-you-status.is-bad {
   color: color-mix(in srgb, var(--negative) 82%, var(--fg));
-}
-.tm-you-note {
-  margin: 0;
-  font-size: var(--text-base);
 }
 .tm-you-who {
   display: flex;
@@ -185,13 +174,6 @@
 }
 .tm-you-close {
   margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .tm-you-close {
-    min-width: 44px;
-    min-height: 44px;
-    justify-content: center;
-  }
 }
 /* Sign-in, a link set under the question, so the form stays the box's one step. */
 .tm-you-signin {
@@ -317,9 +299,6 @@
   font-weight: 600;
 }
 @media (max-width: 640px), (pointer: coarse) {
-  .tm-you-end .btn,
-  .tm-you-who .btn,
-  .tm-identify .btn,
   .tm-you-signin {
     min-height: 44px;
   }
@@ -426,22 +405,18 @@
   .tm-pairings-bar > :is(.segmented, .tm-spectate) {
     flex: none;
   }
-  .tm-pairings-bar .segmented button {
-    white-space: nowrap;
-  }
   .tm-public-pairings .data tr {
     grid-template-columns: 26px minmax(0, 1fr);
     grid-template-areas:
       'table player'
       'table opponent';
-    column-gap: var(--space-2);
+    /* Each name keeps its 44px target and nothing more, so a table's two names sit as one pairing. */
+    gap: 0 var(--space-2);
     padding: var(--space-1) 14px;
   }
   .tm-public-pairings .data td.tm-table-col {
     align-self: start;
     padding-top: var(--space-3);
-    font-weight: 600;
-    color: var(--fg);
   }
   .tm-public-pairings .data td.tm-status-col {
     display: none;
@@ -452,22 +427,12 @@
     font-size: var(--text-xs);
     font-weight: 600;
   }
-  /* Each name keeps its 44px target and nothing more, so a table's two names sit as one pairing. */
-  .tm-public-pairings .data tr {
-    row-gap: 0;
-  }
   .tm-public-pairings .tm-seat-link {
     flex: 0 1 auto;
-    min-height: 44px;
     padding-block: 0;
   }
   .tm-public-pairings .tm-record {
     margin-left: 0;
-  }
-  /* The full sprite slot, as on desktop, so a two-Pokémon deck does not push its name out of line. */
-  .tm-public-pairings .has-decks .tm-seat-link .tm-deck,
-  .tm-public-pairings .has-decks .tm-seat-link:not(:has(.tm-deck))::before {
-    min-width: 38px;
   }
   .tm-public-pairings td.tm-seat > .muted-cell {
     display: flex;
@@ -760,9 +725,6 @@
   display: grid;
   gap: var(--space-4);
   margin-block: var(--space-2) var(--space-4);
-}
-.tm-final > .tm-subhead {
-  margin: 0;
 }
 .tm-final-row {
   display: grid;

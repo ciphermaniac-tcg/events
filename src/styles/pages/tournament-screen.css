@@ -61,12 +61,7 @@
 .tm-screen-main {
   min-height: 0;
   padding-top: 1.1vw;
-  animation: tm-screen-fade var(--ms-slow) var(--ease-base) 100ms both;
-}
-@keyframes tm-screen-fade {
-  from {
-    opacity: 0;
-  }
+  animation: reveal-in var(--ms-slow) var(--ease-base) 100ms both;
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-screen-main {
@@ -460,6 +455,8 @@
 }
 .tm-screen-dense-table {
   display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 0.3em;
   text-align: right;
   flex-shrink: 0;
 }
@@ -519,10 +516,6 @@
   color: var(--fg);
 }
 
-.tm-screen-dense-table {
-  grid-template-columns: auto auto;
-  column-gap: 0.3em;
-}
 .tm-screen-dense-table strong {
   grid-row: 1;
   grid-column: 1;

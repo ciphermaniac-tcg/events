@@ -12,9 +12,6 @@
   padding: var(--space-4) 14px;
   border-top: 1px solid var(--rule);
 }
-.tm-box > .tm-app:first-of-type {
-  border-top: 0;
-}
 .tm-box-bar + .tm-app {
   border-top: 0;
 }
@@ -48,9 +45,6 @@
   justify-items: start;
   gap: var(--space-3);
   min-width: 0;
-}
-.tm-app-what p {
-  margin: 0;
 }
 /* The applicant's own words, kept as they wrote them, at reading length. */
 .tm-app-explanation {
@@ -88,9 +82,6 @@
 .tm-app-decide-gap {
   flex: 0 0 var(--space-4);
 }
-.tm-app-decide .tm-error {
-  margin: 0;
-}
 
 /* ---------- Organizers ---------- */
 .tm-people td {
@@ -108,9 +99,6 @@
 }
 .tm-person-acts .tm-row-actions {
   justify-content: flex-end;
-}
-.tm-person-acts .tm-error {
-  margin: 0;
 }
 .tm-admin .tm-phone-only {
   display: none;
@@ -142,9 +130,6 @@
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4) 14px;
-}
-.tm-account p {
-  margin: 0;
 }
 .tm-account .tm-row-actions {
   flex-wrap: wrap;

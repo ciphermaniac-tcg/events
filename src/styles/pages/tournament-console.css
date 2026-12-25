@@ -15,18 +15,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.tm-box-bar .tm-clock-group {
-  margin-left: 0;
-}
-/* Both classes, so the strip keeps its side padding over .tm-champion's own. */
-.tm-strip.tm-champion {
-  padding: 10px 14px;
-}
-.tm-strip .tm-champion-name {
-  font-size: var(--text-lg);
-}
 /* The clock is one control, drawn as one: the time, then its three actions,
-   in the round stepper's bordered strip (live.css .round-step). */
+   in a bordered strip. */
 .tm-clock-group {
   display: inline-flex;
   flex-wrap: wrap;
@@ -40,11 +30,8 @@
    the actions' ring draws the rule beside the time or above them, the edge clipping the rest. */
 .tm-clock-face {
   display: inline-flex;
-  flex: 999 0 auto;
   align-items: center;
   min-width: 76px;
-  /* Whole pixels, so a line of its own leaves the page a whole height. */
-  padding: var(--space-2) var(--space-3);
   line-height: 1;
 }
 .tm-clock-acts {
@@ -153,11 +140,6 @@
   gap: var(--space-2);
   margin-left: auto;
 }
-@media (pointer: coarse) {
-  .tm-clock-setter .btn {
-    min-height: 44px;
-  }
-}
 @media (max-width: 640px), (pointer: coarse) {
   .tm-clock-group > button,
   .tm-clock-acts > button {
@@ -165,24 +147,17 @@
   }
 }
 .tm-champion {
-  display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  padding: 10px 14px;
 }
 .tm-champion-label {
   font-size: var(--text-base);
   color: var(--muted);
 }
 .tm-champion-name {
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   letter-spacing: -0.015em;
-}
-.tm-champion .btn {
-  margin-left: auto;
 }
 
 /* ---------- The console's next step: a split button (NextStep) ---------- */
@@ -301,7 +276,6 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-3) var(--space-4);
-  margin-top: 14px;
 }
 .tm-console-steps:not(:has(.tm-clock-group, .btn)) {
   display: none;
@@ -389,7 +363,6 @@
 }
 
 /* ---------- The round's box ---------- */
-/* Previous round, the picker, next round: one control, drawn as one. */
 .tm-console .tm-filter-bar .search {
   flex: 1 1 auto;
 }
@@ -400,6 +373,7 @@
 
 /* The tables in progress lead under their heading, the finished under theirs. */
 .tm-console .tm-group-row th {
+  font-weight: 600;
   height: 30px;
   padding: 0 14px;
   background: var(--surface-2);
@@ -420,7 +394,6 @@
   .tm-console .tm-matches .data {
     display: table;
     width: 100%;
-    table-layout: auto;
   }
   .tm-console .tm-matches .data thead {
     display: table-header-group;
@@ -445,12 +418,6 @@
   .tm-console .tm-matches .tm-result-acts {
     justify-content: flex-start;
     margin-left: calc(-1 * var(--space-2));
-  }
-}
-/* Where the rows restack, a group's heading spans the row. */
-@media (max-width: 1100px) {
-  .tm-console .tm-matches .data tr.tm-group-row th {
-    width: auto;
   }
 }
 @media (max-width: 900px) {
@@ -644,7 +611,6 @@
     text-align: left;
   }
 
-  /* The round and its clock stay pinned while the tables scroll. */
   /* The round and the clock share a line when they fit, and each takes one
      whole when they do not: no label is ever cut or wrapped inside a button. */
   .tm-console .tm-round-pin {
@@ -711,9 +677,6 @@
   }
 
   /* A row: "Table 2" and its result on one line, the two players under it at full width. */
-  .tm-console .tm-matches .data td.tm-extra-col {
-    padding-left: 0;
-  }
   /* The whole row is the press here, so a seat needs no padding of its own to be hit. */
   .tm-console .tm-matches .tm-seat-link {
     min-height: 0;
@@ -750,7 +713,6 @@
   .tm-console .tm-matches .tm-result {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: var(--space-1) var(--space-3);
   }
   .tm-console .tm-matches .tm-result-acts {
@@ -962,10 +924,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
-}
-.tm-console .tm-check-notes,
-.tm-console .tm-check-meta {
-  margin: 0;
 }
 .tm-console .tm-check-earlier {
   margin-top: var(--space-1);
@@ -1260,9 +1218,6 @@
     flex-wrap: wrap;
     margin-left: calc(-1 * var(--space-2));
   }
-  .tm-console .tm-list-columns {
-    padding-left: 0;
-  }
 }
 .tm-console :is(.tm-result-acts, .tm-result-slot).is-locked {
   display: none;
@@ -1270,12 +1225,6 @@
 .tm-console {
   color: var(--fg);
   line-height: 1.55;
-}
-.tm-console .tm-group-row th,
-.tm-console .data thead th {
-  text-transform: none !important;
-  letter-spacing: 0 !important;
-  font-weight: 600;
 }
 .tm-console .tm-count {
   margin-left: var(--space-2);
@@ -1339,9 +1288,6 @@
   color: var(--fg);
 }
 @media (hover: hover) {
-  .tm-console .tm-matches .data tbody tr:not(.tm-group-row, .is-confirming):hover {
-    background: var(--row-hover);
-  }
   .tm-console button.tm-seat-link:hover {
     background: color-mix(in srgb, var(--fg) 25%, var(--surface));
   }
@@ -1403,9 +1349,6 @@
   color: var(--muted);
   white-space: normal;
   line-height: 1.45;
-}
-.tm-console td .btn-ghost {
-  color: var(--muted);
 }
 
 .tm-console .tm-result.is-asking .tm-result-label {
@@ -1472,8 +1415,7 @@
 .tm-console .tm-box {
   border-color: var(--rule);
 }
-.tm-console .tm-input,
-.tm-console .tm-textarea {
+.tm-console .tm-input {
   background: var(--bg) !important;
   border-color: var(--border) !important;
 }
@@ -1482,12 +1424,10 @@
 .tm-console .select:not(.is-on) {
   background-color: var(--bg) !important;
 }
-.tm-console .tm-input:focus-visible,
-.tm-console .tm-textarea:focus-visible {
+.tm-console .tm-input:focus-visible {
   border-color: var(--focus-color) !important;
 }
-.tm-console .tm-input[aria-invalid='true'],
-.tm-console .tm-textarea[aria-invalid='true'] {
+.tm-console .tm-input[aria-invalid='true'] {
   border-color: var(--negative) !important;
 }
 .tm-console .tm-error,
@@ -1570,13 +1510,6 @@
     justify-content: flex-start;
     gap: 8px;
   }
-}
-@media (min-width: 901px) and (max-width: 1100px) {
-  .tm-console .tm-matches table.data {
-    table-layout: fixed;
-  }
-}
-@media (min-width: 901px) {
   .tm-console .tm-matches.has-extra th.tm-extra-col {
     width: max(240px, calc(var(--text-base) * 16));
   }
@@ -1643,9 +1576,6 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .tm-console .tm-result {
-    padding: 0;
-  }
 }
 @media (max-width: 640px) {
   .tm-console .tm-standings .tm-cut-line .muted {
@@ -1668,8 +1598,8 @@
       'table extra'
       'player player'
       'opponent opponent';
-    padding: 10px var(--space-3) var(--space-3);
-    padding-block: 14px;
+    padding: 14px var(--space-3);
+    column-gap: var(--space-2);
     row-gap: 4px;
   }
   .tm-console .tm-matches .data tr:not(.tm-group-row) > :is(.tm-table-col, .tm-extra-col) {
@@ -1830,9 +1760,6 @@
   margin: 0;
   font-size: var(--text-base);
   font-weight: 600;
-}
-.tm-sheet-section p {
-  margin: 0;
 }
 .tm-sheet-now {
   display: grid;

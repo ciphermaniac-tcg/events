@@ -14,8 +14,7 @@
 }
 /* The deck report: the shared Combo, standing for sprites rather than card art.
    Sprites are not thumbnails, so the list's frame and crop come off, and the
-   field leaves room for a pair of them. The picker's own box lives in
-   pages/live.css with the rest of the run. */
+   field leaves room for a pair of them. */
 .live-deck-picker .tl-picker .search {
   padding-left: 48px;
 }
@@ -30,20 +29,12 @@
 .live-deck-picker .tl-list li {
   grid-template-columns: 46px 1fr auto;
 }
-.live-deck-picker .type-archetype-icon {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-}
 
 .page {
   max-width: 1180px;
   margin: 0 auto;
   /* A phone held sideways puts its notch and rounded corners at the sides. */
   padding: 36px max(32px, env(safe-area-inset-right)) 64px max(32px, env(safe-area-inset-left));
-}
-.page > section + section {
-  margin-top: var(--section-gap);
 }
 @media (max-width: 640px) {
   .page {
@@ -62,9 +53,6 @@
   body .site-head-row,
   body .site-footer {
     padding-inline: var(--gl) var(--gr);
-  }
-  .page > section + section {
-    margin-top: var(--space-5);
   }
 }
 

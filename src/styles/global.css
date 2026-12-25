@@ -10,8 +10,6 @@ body[data-mode] {
   /* A phone's tab bar (TabBar), its top border included: the room the page leaves below for it. */
   --tabbar-h: 64px;
 }
-/* What a modal layer dims the page with, in either mode. A dialog's backdrop
-   doesn't inherit from the page in every browser, so it is named too. */
 /* A jump or a focus lands clear of the sticky head, and of a phone's tab bar. */
 html {
   scroll-padding-top: calc(var(--topnav-h) + var(--space-3));
@@ -25,6 +23,8 @@ html {
 :is(a, button, input, select, textarea, label, summary) {
   touch-action: manipulation;
 }
+/* What a modal layer dims the page with, in either mode. A dialog's backdrop
+   doesn't inherit from the page in every browser, so it is named too. */
 :root,
 ::backdrop {
   --scrim: color-mix(in srgb, #000 45%, transparent);

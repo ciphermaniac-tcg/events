@@ -75,7 +75,6 @@
    result out of the sheet on a phone. */
 .tm-history {
   table-layout: fixed;
-  width: 100%;
 }
 .tm-history th.tm-table-col {
   width: 64px;
@@ -137,9 +136,6 @@
     flex: 1;
     justify-content: center;
   }
-  .tm-history .tm-seat-link {
-    font-size: var(--text-base);
-  }
   /* A sheet's opponent is what it is read for: the name wraps, a word too long
      for the column too, rather than giving way to a record the sheet already sums up above. */
   .tm-history .tm-name {
@@ -148,10 +144,5 @@
   }
   .tm-history .tm-record {
     display: none;
-  }
-}
-@media (max-width: 640px), (pointer: coarse) {
-  .tm-sheet-foot .btn {
-    min-height: 44px;
   }
 }

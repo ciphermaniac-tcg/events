@@ -60,10 +60,6 @@ body.tm-stream-mode {
 .tm-page .tabs {
   margin-bottom: var(--space-3);
 }
-/* The current tab is underlined in ink: the edge grey is 1.5:1 in dark mode. */
-.tm-page .tabs button.active::after {
-  background: var(--fg);
-}
 .tm-subhead {
   font-size: var(--text-base);
   font-weight: 600;
@@ -100,9 +96,6 @@ body.tm-stream-mode {
   margin-bottom: var(--space-3);
   border-bottom: 1px solid var(--rule);
 }
-.tm-hero h1 {
-  margin: 0;
-}
 .tm-hero-text {
   min-width: 0;
 }
@@ -125,11 +118,6 @@ body.tm-stream-mode {
 /* The meta line is a flex row, which drops the spaces around a separator. */
 .tm-hero-dot {
   margin: 0 var(--space-2);
-}
-.tm-hero .hero-meta a {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-underline-offset: 3px;
 }
 .tm-next {
   display: grid;
@@ -374,13 +362,6 @@ body[data-mode='dark'] .tm-sso-google {
     background: color-mix(in srgb, #e3e3e3 8%, #131314);
   }
 }
-@media (prefers-color-scheme: dark) {
-  body:not([data-mode]) .tm-sso-google {
-    background: #131314;
-    color: #e3e3e3;
-    border-color: #8e918f;
-  }
-}
 .tm-sso-discord {
   background: #5865f2;
   color: #fff;
@@ -446,20 +427,10 @@ body[data-mode='dark'] .tm-sso-google {
   gap: var(--space-2);
   justify-items: center;
   padding-top: var(--space-2);
-  animation: tm-signin-reveal var(--ms-slow) var(--ease-spring);
+  animation: reveal-in var(--ms-slow) var(--ease-spring);
 }
 .tm-signin-reveal > .tm-signin-form {
   width: 100%;
-}
-@keyframes tm-signin-reveal {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tm-signin-reveal {
-    animation: none;
-  }
 }
 .tm-signin-form {
   display: grid;
@@ -626,14 +597,6 @@ body[data-mode='dark'] .tm-sso-google {
   border-color: var(--focus-color);
   box-shadow: var(--focus-ring);
 }
-body[data-mode='dark'] :is(.tm-input, .select) {
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  body:not([data-mode]) :is(.tm-input, .select) {
-    color-scheme: dark;
-  }
-}
 .tm-input[aria-invalid='true'] {
   border-color: var(--negative);
 }
@@ -672,7 +635,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
   align-items: center;
   gap: var(--space-2);
 }
-/* Once the bar wraps, the hint starts its own line rather than hanging at the right. */
 .tm-link {
   flex: 1 1 280px;
   width: auto;
@@ -890,7 +852,7 @@ body[data-mode='dark'] :is(.tm-input, .select) {
   flex: none;
 }
 /* The sprite slot is held open when anyone in the table has a deck, so names
-   line up down the column (live.css does the same). */
+   line up down the column. */
 :is(.tm-matches, .tm-standings).has-decks .tm-seat-link .tm-deck,
 :is(.tm-matches, .tm-standings).has-decks .tm-seat-link:not(:has(.tm-deck))::before {
   min-width: 38px;
@@ -913,7 +875,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
 .tm-deck-pick .tl-list li {
   white-space: normal;
 }
-/* Naming decks from the pairings: the name, then its picker, on the seat's line. */
 .tm-table-input {
   width: 64px;
   min-height: 32px;
@@ -1015,14 +976,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
   .tm-matches {
     overflow-x: hidden;
   }
-  .tm-matches .data td.tm-extra-col {
-    padding-left: 40px;
-  }
-  /* A result's word and its actions part with room between them, the actions
-     wrapping under the word when a narrow phone cannot hold both. */
-  /* Scoped to the table so these outrank the base result rules further down. */
-  /* An empty last slot takes no room here, so an open row stays on one line. */
-  /* The question Record answers is never cut short. */
   /* A name wraps rather than losing its end, a word too long for the column
      too: it is what a player looks for. Each seat keeps a little air so two
      wrapped names never read as one. */
@@ -1046,19 +999,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
   .tm-standings .tm-seat-link {
     max-width: calc(100% + var(--space-2));
   }
-  .tm-matches .tm-seat-link {
-    padding-block: var(--space-2);
-  }
-  .tm-matches .data tr {
-    grid-template-columns: 34px minmax(0, 1fr);
-    grid-template-areas:
-      'table player'
-      'table opponent'
-      'extra extra';
-    column-gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    row-gap: var(--space-1);
-  }
   /* Column heads a step up from the site's phone 9px: the smallest HIG allows. */
   .tm-page .table-wrap .data thead th {
     font-size: var(--text-xs);
@@ -1066,10 +1006,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
   .tm-matches .data td.tm-extra-col:empty,
   .tm-matches .data td.tm-extra-col:not(:has(button)) {
     display: none;
-  }
-  .tm-matches.has-decks .tm-seat-link .tm-deck,
-  .tm-matches.has-decks .tm-seat-link:not(:has(.tm-deck))::before {
-    min-width: 38px;
   }
   .tm-seat-link {
     flex: 1 1 auto;
@@ -1102,11 +1038,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
   .tm-standings.has-decks .tm-seat-link .tm-deck,
   .tm-standings.has-decks .tm-seat-link:not(:has(.tm-deck))::before {
     min-width: 34px;
-  }
-  /* A standing keeps to its two lines on a phone: the name a step down, so
-     most fit whole beside the record and points. */
-  .tm-standings .tm-who-name {
-    font-size: var(--text-base);
   }
   .tm-standings .tm-who-sub {
     font-size: var(--text-sm);
@@ -1198,11 +1129,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
 .tm-num {
   font-variant-numeric: tabular-nums;
 }
-/* A result cell, one line: what stands, then the controls in fixed slots. */
-/* A table still in progress is what staff are there for: full ink; marigold
-   only once a report waits on them, the problem ink when reports need settling. */
-/* The last slot is held open, so Tie and Double loss sit in line down the
-   column whether it holds Clear, Accept or nothing. */
 /* Accepting a lone report is the likely press on its row, so it is drawn
    with a marigold edge: one step up from the text actions, well under Record. */
 .tm-accept {
@@ -1216,9 +1142,6 @@ body[data-mode='dark'] :is(.tm-input, .select) {
     background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   }
 }
-/* A picked deck's name starts in one place, whether its deck has one sprite
-   or two: the sprites sit centred in a fixed slot (the second selector
-   outranks the picker's own two-sprite padding). */
 /* While a player sheet is open, the page behind it does not scroll along. */
 body:has(.tm-sheet) {
   overflow: hidden;
@@ -1285,19 +1208,13 @@ body:has(.tm-sheet) {
   }
 }
 @media (min-width: 641px) and (max-width: 1100px) {
-  .tm-matches table.data {
-    table-layout: auto;
-  }
   .tm-matches .data tr {
-    grid-template-columns: 32px minmax(0, 1fr) 300px;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
     grid-template-areas:
       'table player extra'
       'table opponent extra';
     column-gap: 14px;
     padding: var(--space-2) 14px;
-  }
-  .tm-matches:not(.has-extra) .data tr {
-    grid-template-columns: 32px minmax(0, 1fr) auto;
   }
   .tm-matches .data td.tm-status-col {
     grid-area: extra;
@@ -1323,7 +1240,6 @@ body:has(.tm-sheet) {
 }
 .data tr.is-dropped .tm-who-name {
   color: var(--muted);
-  font-weight: 500;
 }
 .tm-rounds-cell {
   width: 1%;
@@ -1353,9 +1269,6 @@ body:has(.tm-sheet) {
 .tm-standings .data td {
   height: 54px;
   padding-block: var(--space-2);
-  font-size: var(--text-base);
-}
-.tm-standings .data td.tm-wide-col {
   font-size: var(--text-base);
 }
 .tm-place {
@@ -1678,10 +1591,6 @@ tr.is-in .tm-place {
   margin: 0;
   font-size: var(--text-xl);
 }
-.tm-setup-name {
-  min-height: 46px;
-  font-size: var(--text-lg);
-}
 .tm-setup-file {
   margin: 0;
   font-size: var(--text-lg);
@@ -1708,9 +1617,6 @@ tr.is-in .tm-place {
 .tm-settings {
   display: grid;
   gap: var(--space-5);
-}
-.tm-settings-title {
-  margin: 0;
 }
 /* Organizer: an Application's standing above the box of ways the account runs events. */
 .tm-organizer {
@@ -2002,9 +1908,6 @@ tr.is-in .tm-place {
   font-size: var(--text-base);
   text-align: left;
 }
-.tm-write-ask p {
-  margin: 0;
-}
 .tm-write-acts {
   display: flex;
   justify-content: flex-end;
@@ -2101,7 +2004,6 @@ fieldset[aria-busy='true'] > button {
   cursor: not-allowed;
 }
 
-/* ---------- Account ---------- */
 /* ---------- The way back to the dashboard (Trail), above a page's title ---------- */
 .tm-page {
   --tm-trail-h: 20px;
@@ -2180,10 +2082,6 @@ fieldset[aria-busy='true'] > button {
 }
 .tm-modal-body {
   display: grid;
-  gap: var(--space-2);
-}
-
-.tm-modal .tm-modal-body {
   gap: var(--space-3);
 }
 .tm-modal .tm-box-bar + .tm-box-bar {
