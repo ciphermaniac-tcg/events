@@ -1,4 +1,3 @@
-import { composeRelease } from '../../shared/data/build/release.ts';
 import tournaments from '../fixtures/e2e/reports/tournaments.json' with { type: 'json' };
 
 const scopes = {
@@ -11,15 +10,17 @@ const scopes = {
   assets: 'assets'
 };
 
-export const fixtureRelease = composeRelease({
+export const fixtureRelease = {
+  contractVersion: 2,
   releaseId: 'browser-fixture',
   publishedAt: '2026-09-12T00:00:00Z',
   roots: Object.fromEntries(Object.keys(scopes).map(scope => [scope, `/releases/v1/${scope}/aaaaaaaaaaaa`])) as Record<
     keyof typeof scopes,
     string
   >,
-  events: Object.fromEntries(tournaments.map(folder => [folder, `/releases/v1/events/${folder}/aaaaaaaaaaaa`]))
-});
+  events: Object.fromEntries(tournaments.map(folder => [folder, `/releases/v1/events/${folder}/aaaaaaaaaaaa`])),
+  dependencies: {}
+};
 
 const paths = [
   ...Object.entries(scopes).map(([scope, legacy]) => [

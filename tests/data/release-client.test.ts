@@ -6,7 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadCurrentResolver, resolvePathWith } from '../../src/lib/releaseClient.ts';
+import { readRelease } from '../../shared/releaseManifest.ts';
+import { loadCurrentRelease, resolvePathWith } from '../../src/lib/releaseClient.ts';
 
 const ORIGIN = 'https://data.example';
 const MANIFEST = {
@@ -51,9 +52,8 @@ const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
 test('the current release comes from the uncached pointer and the manifest it names', async () => {
   const manifest = '/releases/v1/manifests/20260713T000000Z-abc.json';
   const { asked, fetchImpl } = origin({ '/current.json': { channel: 'production', manifest }, [manifest]: MANIFEST });
-  const resolver = await loadCurrentResolver(fetchImpl, ORIGIN);
-  assert.strictEqual(resolver.isReleaseAware, true);
-  assert.strictEqual(resolver.releaseId, '20260713T000000Z-abc');
+  const release = await loadCurrentRelease(fetchImpl, ORIGIN);
+  assert.strictEqual(release?.releaseId, '20260713T000000Z-abc');
   assert.deepStrictEqual(asked, [
     { url: `${ORIGIN}/current.json`, cache: 'no-store' },
     { url: `${ORIGIN}${manifest}`, cache: undefined }
@@ -68,50 +68,31 @@ test('an unreadable or invalid release leaves paths unchanged', async () => {
     { '/current.json': { manifest } },
     { '/current.json': { manifest }, [manifest]: { ...MANIFEST, roots: {} } }
   ]) {
-    const resolver = await quietly(() => loadCurrentResolver(origin(files).fetchImpl, ORIGIN));
-    assert.strictEqual(resolver.isReleaseAware, false, JSON.stringify(files));
+    const release = await quietly(() => loadCurrentRelease(origin(files).fetchImpl, ORIGIN));
+    assert.strictEqual(release, null, JSON.stringify(files));
     assert.strictEqual(
-      resolvePathWith(resolver, '/reports/Online - Last 14 Days/master.json'),
+      resolvePathWith(release, '/reports/Online - Last 14 Days/master.json'),
       '/reports/Online - Last 14 Days/master.json'
     );
   }
 });
 
 test('with a release, scope paths resolve to immutable release roots', async () => {
-  const { createReleaseResolver } = await import('../../shared/releaseManifest.ts');
-  const resolver = createReleaseResolver({
-    contractVersion: 2,
-    releaseId: '20260713T000000Z-abc',
-    publishedAt: '2026-07-13T00:00:00Z',
-    roots: {
-      online: '/releases/v1/online/aaa',
-      trends: '/releases/v1/trends/bbb',
-      players: '/releases/v1/players/ccc',
-      prices: '/releases/v1/prices/ddd',
-      catalogs: '/releases/v1/catalogs/eee',
-      snapshots: '/releases/v1/snapshots/fff',
-      assets: '/releases/v1/assets/ggg'
-    },
-    events: { '2026-01-16, Regional X': '/releases/v1/events/2026-01-16, Regional X/999' },
-    dependencies: {}
-  });
+  const release = readRelease(MANIFEST);
   // The two scopes the site reads rewrite to their immutable roots.
   assert.strictEqual(
-    resolvePathWith(resolver, '/reports/Online - Last 14 Days/archetypes/index.json'),
+    resolvePathWith(release, '/reports/Online - Last 14 Days/archetypes/index.json'),
     '/releases/v1/online/aaa/archetypes/index.json'
   );
   assert.strictEqual(
-    resolvePathWith(resolver, '/assets/archetype-icons.json'),
+    resolvePathWith(release, '/assets/archetype-icons.json'),
     '/releases/v1/assets/ggg/archetype-icons.json'
   );
   // Anything else is not in the release.
-  assert.throws(
-    () => resolvePathWith(resolver, '/reports/Trends - Last 30 Days/trends.json'),
-    /not present in release/
-  );
+  assert.throws(() => resolvePathWith(release, '/reports/Trends - Last 30 Days/trends.json'), /not present in release/);
   // The real data layer encodes folder names before passing them to the resolver.
   assert.strictEqual(
-    resolvePathWith(resolver, '/reports/Online%20-%20Last%2014%20Days/archetypes/Mega%20Gardevoir.json'),
+    resolvePathWith(release, '/reports/Online%20-%20Last%2014%20Days/archetypes/Mega%20Gardevoir.json'),
     '/releases/v1/online/aaa/archetypes/Mega%20Gardevoir.json'
   );
 });

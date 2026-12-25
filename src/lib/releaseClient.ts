@@ -8,8 +8,7 @@
  * pass through unchanged.
  */
 
-import { createReleaseResolver, type ReleaseResolver } from '../../shared/releaseManifest';
-import type { ReleaseScope } from '../../shared/data/build/release';
+import { readRelease, type Release, type ReleaseScope } from '../../shared/releaseManifest';
 import { R2_ORIGIN } from './constants';
 
 interface ReleasePointer {
@@ -26,15 +25,15 @@ async function fetchJsonOrThrow(fetchImpl: typeof globalThis.fetch, url: string,
 }
 
 /**
- * Read the main site's current release and build a resolver over it.
+ * Read the main site's current release.
  * @param fetchImpl - Transport
  * @param origin - The main site's data origin
- * @returns The resolver; a legacy one when the release can't be read
+ * @returns The release, or null when it can't be read
  */
-export async function loadCurrentResolver(
+export async function loadCurrentRelease(
   fetchImpl: typeof globalThis.fetch = (...args) => globalThis.fetch(...args),
   origin: string = R2_ORIGIN
-): Promise<ReleaseResolver> {
+): Promise<Release | null> {
   try {
     const pointer = (await fetchJsonOrThrow(fetchImpl, `${origin}/current.json`, {
       cache: 'no-store'
@@ -42,21 +41,25 @@ export async function loadCurrentResolver(
     if (typeof pointer.manifest !== 'string' || !pointer.manifest.startsWith('/releases/v1/')) {
       throw new Error('Invalid release pointer');
     }
-    return createReleaseResolver(await fetchJsonOrThrow(fetchImpl, `${origin}${pointer.manifest}`));
+    const release = readRelease(await fetchJsonOrThrow(fetchImpl, `${origin}${pointer.manifest}`));
+    if (!release) {
+      throw new Error('Invalid release manifest');
+    }
+    return release;
   } catch (error) {
     console.warn(error);
-    return createReleaseResolver(null);
+    return null;
   }
 }
 
-let current: Promise<ReleaseResolver> | null = null;
+let current: Promise<Release | null> | null = null;
 let releaseAware = false;
 
 // A release that couldn't be read is not remembered: the next data path asks again.
-function resolver(): Promise<ReleaseResolver> {
-  current ??= loadCurrentResolver().then(loaded => {
-    releaseAware = loaded.isReleaseAware;
-    if (!loaded.isReleaseAware) {
+function currentRelease(): Promise<Release | null> {
+  current ??= loadCurrentRelease().then(loaded => {
+    releaseAware = loaded !== null;
+    if (!loaded) {
       current = null;
     }
     return loaded;
@@ -86,18 +89,18 @@ function classify(path: string): { scope: ReleaseScope; rel: string } | null {
  * @returns The path to fetch (unchanged in legacy mode, or a `/releases/v1/…` path)
  */
 export async function resolveDataPath(path: string): Promise<string> {
-  return resolvePathWith(await resolver(), path);
+  return resolvePathWith(await currentRelease(), path);
 }
 
 /**
- * Pure core of {@link resolveDataPath}, parameterized on the resolver so the
+ * Pure core of {@link resolveDataPath}, parameterized on the release so the
  * release-aware rewriting is unit-testable with an injected manifest.
- * @param withResolver - The release resolver to use
+ * @param release - The release to read from, or null to leave paths as they are
  * @param path - The legacy report path
  * @returns The resolved path (unchanged in legacy mode)
  */
-export function resolvePathWith(withResolver: ReleaseResolver, path: string): string {
-  if (!withResolver.isReleaseAware) {
+export function resolvePathWith(release: Release | null, path: string): string {
+  if (!release) {
     return path;
   }
   const normalized = path.replace(
@@ -106,10 +109,9 @@ export function resolvePathWith(withResolver: ReleaseResolver, path: string): st
   );
   const classified = classify(normalized);
   if (classified) {
-    const resolved = withResolver.scopePath(classified.scope, classified.rel);
-    return resolved.startsWith('/') ? resolved : `/${resolved}`;
+    return `${release.roots[classified.scope]}/${classified.rel}`;
   }
-  throw new Error(`Data path is not present in release ${withResolver.releaseId}: ${path}`);
+  throw new Error(`Data path is not present in release ${release.releaseId}: ${path}`);
 }
 
 /**
