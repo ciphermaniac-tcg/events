@@ -90,7 +90,8 @@ function checkedCutDivisions(
   if (!command.division && present.length > 1) {
     throw new Error(msg('Pick the division to cut'));
   }
-  if (command.division && pod.divisionCuts?.[command.division]?.playerIds) {
+  // A deleted cut leaves its players behind; only a pod in its cut has one under way.
+  if (command.division && pod.stage === 1 && pod.divisionCuts?.[command.division]?.playerIds) {
     throw new Error(msg('The top cut has started'));
   }
   if (!command.division && pod.stage === 1) {
@@ -166,7 +167,8 @@ function preparedCut(
     ? [command.division]
     : DIVISIONS.filter(d => pod.playerIds.some(id => of(id) === d));
   const divisionCuts = {
-    ...pod.divisionCuts,
+    // Survivors before a cut are of one since deleted, whose divisions each wait to be cut again.
+    ...(pod.survivors ? {} : pod.divisionCuts),
     ...Object.fromEntries(
       divisions.map(d => [d, { size: command.size, playoff3rd4th: command.playoff3rd4th ?? false }])
     )

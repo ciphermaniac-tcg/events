@@ -660,6 +660,32 @@ test('a pod of one division starts its top cut once, and deleting the cut clears
   assert.ok(!writeTdf(undone).includes('<seed>'));
 });
 
+test('in a pod of several divisions a deleted top cut starts again, each division on its own', () => {
+  const years = [...Array(5).fill('2016'), ...Array(8).fill('1990')];
+  let t = run(
+    emptyTournament({ name: 'Cup', startDate: '10/10/2026' }),
+    ...years.map((year, i): Command => ({
+      type: 'addPlayer',
+      player: { firstName: 'Player', lastName: `${i}`, id: `${100 + i}`, birthDate: `02/27/${year}` }
+    }))
+  );
+  for (let i = 0; i < 3; i += 1) {
+    t = reportAll(run(t, { type: 'pairRound', pod: 'mixed' }));
+  }
+  t = cutReady(t);
+  const cut = (division: 'junior' | 'masters', size: number): Command => ({
+    type: 'startTopCut',
+    pod: 'mixed',
+    size,
+    division
+  });
+  const deleted = run(t, cut('masters', 4), cut('junior', 2), { type: 'deleteRound', pod: 'mixed' });
+  const again = run(deleted, cut('masters', 8));
+  assert.equal(round(again).matches.length, 4, 'the juniors wait for their own cut');
+  assert.match(attempt(again, cut('masters', 8)), /top cut has started/);
+  assert.equal(round(run(again, cut('junior', 4))).matches.length, 6);
+});
+
 test('a combined pod whose players are all one division also starts its top cut once', () => {
   let t = withPlayers(12);
   t = { ...t, pods: [{ ...pod(t), category: 'mixed' }] };
