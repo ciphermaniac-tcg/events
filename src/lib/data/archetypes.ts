@@ -52,6 +52,10 @@ export async function loadArchetypeIconMap(
   iconMapAsked = true;
   try {
     setArchetypeIconMap(parseIconMap(await fetchIcons()));
+  } catch (error) {
+    // The next deck drawn asks again.
+    iconMapAsked = false;
+    throw error;
   } finally {
     setIconMapSettled(true);
   }

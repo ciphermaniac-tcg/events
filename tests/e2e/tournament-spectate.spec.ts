@@ -105,6 +105,24 @@ test('a deck the icon map doesn’t know stands as the Substitute doll, not as n
   await expect(page.locator('.tm-matches .tm-deck')).toHaveCount(2);
 });
 
+test('an icon map that failed once is asked for again by the next deck drawn', async ({ page }) => {
+  await mockApi(page);
+  let up = false;
+  let asks = 0;
+  await page.route('**/archetype-icons.json', route => {
+    asks += 1;
+    return up ? route.fulfill({ json: { 'Gardevoir ex': ['gardevoir', 'kirlia'] } }) : route.abort('failed');
+  });
+  await page.goto(`/t/${CODE}`);
+  await expect(page.locator('.tm-matches .tm-deck[title="Gardevoir ex"]')).toBeVisible();
+  await expect.poll(() => asks).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  expect(asks, 'a failure is not asked again in a loop').toBeLessThan(4);
+  up = true;
+  await page.getByRole('tab', { name: 'Standings', exact: true }).click();
+  await expect(page.locator('.tm-standings .tm-deck[title="Gardevoir ex"] img')).toHaveCount(2);
+});
+
 test('the player sheet dims the page in dark mode too, and floats over it', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await mockApi(page);

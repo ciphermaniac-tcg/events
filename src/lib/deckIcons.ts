@@ -16,10 +16,13 @@ let loading: Promise<Species> | null = null;
 
 /** Every Pokémon a deck can be named for, loaded once a page. */
 export function loadSpecies(): Promise<Species> {
-  loading ??= import('../../shared/pokemon/species').then(module => {
-    setSpecies(() => module);
-    return module;
-  });
+  loading ??= import('../../shared/pokemon/species')
+    .then(module => {
+      setSpecies(() => module);
+      return module;
+    })
+    // After a failure, the next deck drawn asks again.
+    .finally(() => (loading = null));
   return loading;
 }
 
