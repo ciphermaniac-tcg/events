@@ -34,7 +34,7 @@ import { decklistOpenFor, lateListsOpen } from '../../../shared/tournament/lateL
 import { canRegister, decklistsLocked, decksEnabled, isSanctioned } from '../../../shared/tournament/view';
 import { call, type Decklist, fetchDecklists, type Manage, setDeck, unlockDecklist } from '../../lib/tournament/api';
 import { latestValue } from '../../lib/resource';
-import { intlLocale, t, tn } from '../../lib/i18n';
+import { intlLocale, t, tn, translateMessage } from '../../lib/i18n';
 import { shared } from '../../lib/tournament/share';
 import { ConfirmAction } from './ConfirmAction';
 import { hold } from './waiting';
@@ -149,7 +149,7 @@ function DecklistRow(props: RowProps) {
         <td class='tm-list-check'>
           <Show when={props.list.mode !== 'paper'} fallback={<span class='muted-cell'>{paper()}</span>}>
             <Show when={props.list.problems.length} fallback={<span class='muted-cell'>OK</span>}>
-              <span class='tm-problem'>{props.list.problems.join(t('; '))}</span>
+              <span class='tm-problem'>{props.list.problems.map(translateMessage).join(t('; '))}</span>
             </Show>
           </Show>
         </td>

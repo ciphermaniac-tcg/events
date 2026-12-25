@@ -79,7 +79,8 @@ function messagePatterns() {
 /**
  * A message that arrived as English, the API's errors among them, in the
  * language shown. One the API filled in (see `msgf`) is matched back to its
- * key, and its values, a division's name say, are translated in turn.
+ * key, and its values, a division's name say, are translated in turn: all but
+ * a {card}, since a card can share its name with a word (Judge).
  */
 export function translateMessage(english: string): string {
   if (Object.hasOwn(catalog, english)) {
@@ -88,7 +89,10 @@ export function translateMessage(english: string): string {
   for (const { key, names, pattern } of messagePatterns()) {
     const found = pattern.exec(english);
     if (found) {
-      return t(key, Object.fromEntries(names.map((name, index) => [name, t(found[index + 1])])));
+      return t(
+        key,
+        Object.fromEntries(names.map((name, index) => [name, name === 'card' ? found[index + 1] : t(found[index + 1])]))
+      );
     }
   }
   return english;

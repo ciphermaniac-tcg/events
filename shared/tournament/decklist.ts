@@ -11,6 +11,8 @@
  * the player sent.
  */
 
+import { msg, msgf } from '../i18n.js';
+
 export type DeckSection = 'pokemon' | 'trainer' | 'energy';
 
 export interface DeckCard {
@@ -96,7 +98,9 @@ function copyProblems(cards: readonly DeckCard[]): string[] {
   }
   return [...byName]
     .filter(([, count]) => count > MAX_COPIES)
-    .map(([name, count]) => `${count} copies of ${name} (the limit is ${MAX_COPIES})`);
+    .map(([name, count]) =>
+      msgf('{count} copies of {card} (the limit is {limit})', { count, card: name, limit: MAX_COPIES })
+    );
 }
 
 /** Reads a pasted decklist and lists what is wrong with it. */
@@ -123,9 +127,10 @@ export function parseDecklist(text: string): ParsedDeck {
   }
   const total = cards.reduce((sum, card) => sum + card.count, 0);
   const problems = [
-    ...(total === DECK_SIZE ? [] : [`${total} cards (a deck is ${DECK_SIZE})`]),
+    ...(total === DECK_SIZE ? [] : [msgf('{total} cards (a deck is {size})', { total, size: DECK_SIZE })]),
     ...copyProblems(cards),
-    ...(unread.length > 0 ? [`${unread.length} line${unread.length === 1 ? '' : 's'} not read as a card`] : [])
+    ...(unread.length === 1 ? [msg('1 line not read as a card')] : []),
+    ...(unread.length > 1 ? [msgf('{count} lines not read as a card', { count: unread.length })] : [])
   ];
   return { cards, total, unread, problems };
 }

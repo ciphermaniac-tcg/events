@@ -1628,5 +1628,9 @@
   "Round {round} if kept": "Runde {round} unverändert",
   "Round {round} is paired again from the corrected standings.": "Runde {round} wird nach der korrigierten Tabelle neu ausgelost.",
   "Apply only": "Nur übernehmen",
-  "Apply and re-pair round {round}": "Übernehmen und Runde {round} neu auslosen"
+  "Apply and re-pair round {round}": "Übernehmen und Runde {round} neu auslosen",
+  "{total} cards (a deck is {size})": "{total} Karten (ein Deck hat {size})",
+  "{count} copies of {card} (the limit is {limit})": "{count} Kopien von {card} (höchstens {limit})",
+  "1 line not read as a card": "1 Zeile nicht als Karte erkannt",
+  "{count} lines not read as a card": "{count} Zeilen nicht als Karte erkannt"
 }

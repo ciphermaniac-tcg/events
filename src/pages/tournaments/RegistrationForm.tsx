@@ -33,7 +33,7 @@ import {
   withdrawRegistration
 } from '../../lib/tournament/api';
 import { latestValue } from '../../lib/resource';
-import { intlLocale, msg, t, tn } from '../../lib/i18n';
+import { intlLocale, msg, t, tn, translateMessage } from '../../lib/i18n';
 import { ConfirmAction } from './ConfirmAction';
 import { ContactLink } from './ContactLink';
 import { ErrorLine, Field } from './Field';
@@ -774,7 +774,7 @@ function Paste(props: { form: Registration }) {
             fallback={<p class='muted tm-deck-ok'>{t('Card count and copy limits check out')}</p>}
           >
             <ul class='tm-problems'>
-              <For each={parsed().problems}>{problem => <li>{problem}</li>}</For>
+              <For each={parsed().problems}>{problem => <li>{translateMessage(problem)}</li>}</For>
             </ul>
           </Show>
         </div>

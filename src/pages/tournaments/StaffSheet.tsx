@@ -28,7 +28,7 @@ import {
 import { latestValue } from '../../lib/resource';
 import { type PlayerNow, playerNow } from '../../lib/tournament/playerNow';
 import { matchHistory, namesById, roundLabel, shownDecks } from '../../lib/tournament/present';
-import { intlLocale, t } from '../../lib/i18n';
+import { intlLocale, t, translateMessage } from '../../lib/i18n';
 import { CheckInMarks, showsCheckIn } from './CheckIn';
 import { DeckIcons } from './DeckIcons';
 import { RetryError } from './Field';
@@ -167,7 +167,7 @@ function ListLine(props: { list: Decklist }) {
         <Show when={props.list.mode === 'paper'}> · {t('In person')}</Show>
       </p>
       <Show when={props.list.problems.length}>
-        <p class='tm-problem'>{props.list.problems.join(t('; '))}</p>
+        <p class='tm-problem'>{props.list.problems.map(translateMessage).join(t('; '))}</p>
       </Show>
     </>
   );

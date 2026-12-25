@@ -7,6 +7,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { isBasicEnergy, parseDecklist } from '../../shared/tournament/decklist.ts';
+import { setTranslations, translateMessage } from '../../src/lib/i18n/translate.ts';
+import de from '../../src/locales/de.json' with { type: 'json' };
+import es from '../../src/locales/es.json' with { type: 'json' };
+import fr from '../../src/locales/fr.json' with { type: 'json' };
 
 const PTCGL = `Pokémon: 12
 4 Dreepy TWM 128
@@ -61,6 +65,21 @@ test('reports the wrong size, too many copies and unread lines', () => {
     '8 copies of Iono (the limit is 4)',
     '1 line not read as a card'
   ]);
+});
+
+test('each problem reads in every language the site is written in', () => {
+  const problems = ['5 Iono PAL 185\nsome note', '5 Iono PAL 185\nsome note\nanother'].flatMap(
+    text => parseDecklist(text).problems
+  );
+  for (const [language, catalog] of Object.entries({ de, es, fr })) {
+    setTranslations(language as 'de', catalog);
+    for (const problem of problems) {
+      assert.notEqual(translateMessage(problem), problem, `${language}: ${problem}`);
+    }
+    assert.match(translateMessage(problems[1]!), /5 .+ Iono .+4/);
+    assert.match(translateMessage(parseDecklist('5 Judge DRI 167').problems[1]!), / Judge /, 'a card keeps its name');
+  }
+  setTranslations('en', {});
 });
 
 test('basic energy is exempt from the copy limit', () => {

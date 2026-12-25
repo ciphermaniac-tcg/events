@@ -1628,5 +1628,9 @@
   "Round {round} if kept": "Ronde {round} si elle est conservée",
   "Round {round} is paired again from the corrected standings.": "La ronde {round} est appariée à nouveau d’après le classement corrigé.",
   "Apply only": "Appliquer seulement",
-  "Apply and re-pair round {round}": "Appliquer et réapparier la ronde {round}"
+  "Apply and re-pair round {round}": "Appliquer et réapparier la ronde {round}",
+  "{total} cards (a deck is {size})": "{total} cartes (un deck en compte {size})",
+  "{count} copies of {card} (the limit is {limit})": "{count} exemplaires de {card} (la limite est de {limit})",
+  "1 line not read as a card": "1 ligne non reconnue comme carte",
+  "{count} lines not read as a card": "{count} lignes non reconnues comme cartes"
 }

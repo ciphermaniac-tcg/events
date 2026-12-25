@@ -1628,5 +1628,9 @@
   "Round {round} if kept": "Ronda {round} si se mantiene",
   "Round {round} is paired again from the corrected standings.": "La ronda {round} se reempareja según la clasificación corregida.",
   "Apply only": "Solo aplicar",
-  "Apply and re-pair round {round}": "Aplicar y reemparejar la ronda {round}"
+  "Apply and re-pair round {round}": "Aplicar y reemparejar la ronda {round}",
+  "{total} cards (a deck is {size})": "{total} cartas (un mazo tiene {size})",
+  "{count} copies of {card} (the limit is {limit})": "{count} copias de {card} (el límite es {limit})",
+  "1 line not read as a card": "1 línea no reconocida como carta",
+  "{count} lines not read as a card": "{count} líneas no reconocidas como carta"
 }
