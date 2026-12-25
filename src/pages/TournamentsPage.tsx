@@ -113,10 +113,7 @@ export function TournamentsPage() {
   });
   onCleanup(() => document.body.classList.remove('tm-screen-mode', 'tm-stream-mode'));
   const organizer = () =>
-    dashboard() ||
-    settings() ||
-    location.pathname === '/apply' ||
-    /^\/stores\/[^/]+\/settings$/.test(location.pathname);
+    dashboard() || settings() || /^\/apply\/?$|^\/stores\/[^/]+\/settings\/?$/.test(location.pathname);
   return (
     <div classList={{ 'tm-organizer-surface': organizer() }}>
       <Switch fallback={<HostIndex />}>

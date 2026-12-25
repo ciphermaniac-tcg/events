@@ -59,9 +59,6 @@
 .tm-dash-live {
   margin: 0 0 var(--section-gap);
 }
-.tm-dash-live p {
-  margin: 0;
-}
 .tm-dash-live-event {
   font-size: var(--text-base);
 }

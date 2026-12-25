@@ -386,7 +386,7 @@ export function DeckCheckSide(props: SideProps) {
             </Show>
           }
         >
-          <ul class='tm-check-list'>
+          <ul class='tm-check-log'>
             <For each={props.checks.of(props.playerId)}>
               {check => (
                 <CheckLine check={check} onEdit={() => setDraft(editing(check))} onRemove={() => remove(check.id)} />

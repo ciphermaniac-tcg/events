@@ -60,7 +60,6 @@
 }
 .tm-organizer-activity .data td {
   height: 64px;
-  border-bottom: 1px solid var(--rule);
   font-size: var(--text-base);
 }
 .tm-profile-links-form {

@@ -149,8 +149,8 @@ test('an opened list records, edits and removes its player’s deck checks once 
   await expect(form.getByLabel('Penalty')).toBeFocused();
   await page.getByRole('tab', { name: 'Decklists' }).click();
   await row.getByRole('button', { name: 'View' }).click();
-  await expect(side.locator('.tm-check-list')).toContainText('R1 · Fail · checked by Organizer');
-  await expect(side.locator('.tm-check-list')).toContainText('Recorded by Organizer at');
+  await expect(side.locator('.tm-check-log')).toContainText('R1 · Fail · checked by Organizer');
+  await expect(side.locator('.tm-check-log')).toContainText('Recorded by Organizer at');
   await expect(row).toContainText('R1 Fail');
   expect(writes[0]?.body).toEqual({
     playerId,
@@ -166,7 +166,7 @@ test('an opened list records, edits and removes its player’s deck checks once 
   await side.getByLabel('Name').fill('Head Judge Sam');
   await side.getByRole('radio', { name: 'Pass' }).click();
   await side.getByRole('button', { name: 'Save edit' }).click();
-  await expect(side.locator('.tm-check-list')).toContainText('R1 · Pass · checked by Head Judge Sam');
+  await expect(side.locator('.tm-check-log')).toContainText('R1 · Pass · checked by Head Judge Sam');
   expect(writes[1]?.body).toMatchObject({ replaces: 'e1', checkerName: 'Head Judge Sam', result: 'pass' });
   await side.getByRole('button', { name: 'Show 1 earlier version' }).click();
   await expect(side.locator('.tm-check-earlier')).toContainText('R1 · Fail · Organizer');
@@ -192,7 +192,7 @@ test('a check saved while the next is typed keeps the next, as does removing a c
   await side.getByRole('radio', { name: 'Pass' }).click();
   await side.getByLabel('Notes').fill('Second look, all in order.');
   answer.resolve();
-  await expect(side.locator('.tm-check-list')).toContainText('R1 · Fail · checked by Organizer');
+  await expect(side.locator('.tm-check-log')).toContainText('R1 · Fail · checked by Organizer');
   await expect(side.getByLabel('Notes')).toHaveValue('Second look, all in order.');
   await expect(side.getByRole('radio', { name: 'Pass' })).toHaveAttribute('aria-checked', 'true');
 
