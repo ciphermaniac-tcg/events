@@ -38,11 +38,12 @@ export function PagedDisplay(props: {
       { defer: true }
     )
   );
-  const timed = () => props.options.pageSeconds > 0;
-  const capacity = () => displayCapacity(size(), props.font, props.options.layout === 'alphabetical');
-  const rows = createMemo(() =>
-    displayRows(props.view.tournament, props.pods, props.options.layout === 'alphabetical')
-  );
+  // Memos: each new copy of the event would otherwise go back to page one and start the wait for the next over.
+  const pageSeconds = createMemo(() => props.options.pageSeconds);
+  const alphabetical = createMemo(() => props.options.layout === 'alphabetical');
+  const timed = () => pageSeconds() > 0;
+  const capacity = () => displayCapacity(size(), props.font, alphabetical());
+  const rows = createMemo(() => displayRows(props.view.tournament, props.pods, alphabetical()));
   const pages = () => Math.max(1, Math.ceil(rows().length / capacity().total));
   const current = () => Math.min(Math.floor(first() / capacity().total), pages() - 1);
   const shown = () => rows().slice(current() * capacity().total, (current() + 1) * capacity().total);
@@ -50,7 +51,7 @@ export function PagedDisplay(props: {
   const now = createClockNow();
   const result = (row: DisplayRow) => {
     const { outcome } = shownOutcome(row.match, row.pod, row.round, props.view.pending);
-    if (props.options.layout === 'alphabetical') {
+    if (alphabetical()) {
       return markText(seatMark(outcome, row.player === row.match.p1 ? 1 : 2));
     }
     return [seatMark(outcome, 1), seatMark(outcome, 2)].filter(Boolean).map(markText).join('–');
@@ -59,7 +60,7 @@ export function PagedDisplay(props: {
   const roundKey = createMemo(() => props.pods.map(pod => `${pod.category}:${pod.rounds.at(-1)?.number}`).join(','));
   createEffect(() => {
     void roundKey();
-    void props.options.layout;
+    void alphabetical();
     setFirst(0);
   });
   createEffect(() => {
@@ -70,7 +71,7 @@ export function PagedDisplay(props: {
       if (!document.hidden) {
         move(1);
       }
-    }, props.options.pageSeconds * 1000);
+    }, pageSeconds() * 1000);
     onCleanup(() => clearInterval(timer));
   });
   onMount(() => {
@@ -106,7 +107,7 @@ export function PagedDisplay(props: {
     <div ref={root} class='tm-screen-paged'>
       <ol
         class='tm-screen-dense'
-        classList={{ 'is-alphabetical': props.options.layout === 'alphabetical' }}
+        classList={{ 'is-alphabetical': alphabetical() }}
         style={{
           'grid-template-columns': `repeat(${capacity().columns}, minmax(0, 1fr))`,
           'grid-template-rows': `repeat(${capacity().rows}, minmax(0, 1fr))`

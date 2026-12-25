@@ -2046,6 +2046,31 @@ test('a large big screen with no preset scrolls its tables rather than paging th
   await expect(page.locator('.tm-screen-pagination')).toHaveCount(0);
 });
 
+test('timed pages on the big screen turn on time while results keep coming in', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.clock.install();
+  let view = largeDisplayView();
+  const looks = { count: 0 };
+  await mockApi(page, view);
+  await publish(page, () => {
+    looks.count += 1;
+    return view;
+  });
+  await page.goto(`/t/${CODE}?screen=1`);
+  const pager = page.locator('.tm-screen-pagination');
+  await expect(pager).toContainText('Page 1 of');
+  // A result every look, four seconds apart, with a page due at 15.
+  for (let look = 0; look < 5; look += 1) {
+    view = structuredClone(view);
+    view.version += 1;
+    view.tournament.pods[0]!.rounds[0]!.matches[look]!.outcome = 'p1';
+    const before = looks.count;
+    await page.clock.runFor(4_000);
+    await expect.poll(() => looks.count).toBeGreaterThan(before);
+  }
+  await expect(pager).toContainText('Page 2 of');
+});
+
 test('a large big screen fits dense pages and keeps them stationary under reduced motion', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
