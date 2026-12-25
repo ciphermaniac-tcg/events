@@ -81,6 +81,19 @@ test('pairing round 1 locks every list, and its player still reads theirs back',
   assert.equal(all.json.decklists.length, 1, 'staff still read every list');
 });
 
+test('a late entrant’s list that cannot be read is told why, while a starter hears lists are locked', async () => {
+  const { owner, code, token } = await eventWithList();
+  assert.equal((await pair(code, owner)).status, 200);
+  const late = { popId: '5151', firstName: 'Ada', lastName: 'Byron', birthDate: '02/27/1990' };
+  const { popId: id, ...named } = late;
+  assert.equal((await send(code, owner, { type: 'addPlayer', player: { ...named, id } })).status, 200);
+  const deck = 'x'.repeat(10_001);
+  const long = await submit(code, { profile: late, deck });
+  assert.deepEqual([long.status, long.json.error], [400, 'Paste a decklist']);
+  const starter = await submit(code, { token, deck });
+  assert.deepEqual([starter.status, starter.json.error], [403, 'Decklists are locked once round 1 is paired']);
+});
+
 test('turning lists off before round 1 still lets its player read their list back', async () => {
   const { owner, code, token } = await eventWithList();
   await settle(code, owner, { decklists: 'off' });

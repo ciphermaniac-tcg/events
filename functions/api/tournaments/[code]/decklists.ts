@@ -554,17 +554,24 @@ function readDeck(value: Record<string, unknown>, lists: boolean): { mode: DeckM
   return mode && deck && deck.length <= MAX_DECKLIST_CHARS ? { mode, deck } : null;
 }
 
+/** Why a request body is no submission, and whose it is when it says. */
+interface Unreadable {
+  problem: string;
+  profile: PlayerProfile | null;
+}
+
 /** The submission in a request body, to an event that takes `lists` or not, or why it is not one. */
-async function readSubmission(request: Request, sanctioned: boolean, lists: boolean): Promise<Submission | string> {
+async function readSubmission(request: Request, sanctioned: boolean, lists: boolean): Promise<Submission | Unreadable> {
   const value = (await readJsonObject(request, MAX_DECKLIST_CHARS * 4 + 1024)) ?? {};
   const read = readProfile(value.profile, sanctioned);
   const profile = read && { ...read, birthDate: yearOnlyBirthDate(read.birthDate) };
   const list = readDeck(value, lists);
   if (!profile) {
-    return sanctioned ? msg('Fill in your Player ID, name and birth year') : msg('Fill in your name');
+    const problem = sanctioned ? msg('Fill in your Player ID, name and birth year') : msg('Fill in your name');
+    return { problem, profile };
   }
   if (!list) {
-    return msg('Paste a decklist');
+    return { problem: msg('Paste a decklist'), profile };
   }
   // A player names no archetype: their list's cards do (see onRequestPut).
   return {
@@ -862,7 +869,8 @@ async function beforeStore(access: Access, submission: Submission, window: ListW
   if (
     submitter(access.row, submission) === null &&
     (await isFull(access.db, access.row)) &&
-    (await isNewcomer(access, submission))
+    // A list kept here from before stays as it was, when registering its player again would be refused.
+    (addition(access.row, submission).registration === 'full' || (await isNewcomer(access, submission)))
   ) {
     return fullRefusal();
   }
@@ -886,6 +894,12 @@ function turnedAway(row: TournamentRow, sender: string | null, unwantedList: boo
     return notTaking(row, sender);
   }
   return unwantedList ? jsonError(NO_LISTS, 403) : null;
+}
+
+/** The answer to a body that is no submission: why, to a sender whose list the event still takes. */
+function unreadable(row: TournamentRow, { problem, profile }: Unreadable): Response {
+  const sender = profile && (rosterPlayer(row, profile)?.id ?? null);
+  return turnedAway(row, sender, false) ?? jsonError(problem, 400);
 }
 
 /** Stores a submission the guards let in, and registers its player: the answer, or the refusal. */
@@ -932,8 +946,8 @@ export async function onRequestPut(context: Context<'code'>): Promise<Response> 
   }
   const lists = access.row.settings.decklists !== 'off';
   const read = await readSubmission(context.request, isSanctioned(access.row), lists);
-  if (typeof read === 'string') {
-    return canRegister(access.row) ? jsonError(read, 400) : notTaking(access.row);
+  if ('problem' in read) {
+    return unreadable(access.row, read);
   }
   const sender = submitter(access.row, read);
   const away = turnedAway(access.row, sender, read.deck !== '' && !lists);
@@ -1056,8 +1070,9 @@ export async function onRequestPatch(context: Context<'code'>): Promise<Response
     return jsonError('Say whose list to unlock', 400);
   }
   const { db, row } = access;
-  if (!decklistOpenFor(row, rosterPlayer(row, details)?.id ?? null)) {
-    return notTaking(row);
+  const playerId = rosterPlayer(row, details)?.id ?? null;
+  if (!decklistOpenFor(row, playerId)) {
+    return notTaking(row, playerId);
   }
   return staffWrites(access, guard => [
     db

@@ -194,6 +194,26 @@ test('a newcomer whose event fills while their list is sent is refused, and thei
   );
 });
 
+test('a player refused at a full event keeps the list they sent before', async () => {
+  const { owner, code } = await casualEvent();
+  await settle(code, owner, { decklists: 'open', playerCap: 1 });
+  const grace = { firstName: 'Grace', lastName: 'Hopper' };
+  const { token } = (await register(code, grace)).json;
+  const [{ id }] = await rosterOf(code, owner);
+  assert.equal((await send(code, owner, { type: 'removePlayer', id })).status, 200);
+  assert.equal(
+    (await send(code, owner, { type: 'addPlayer', player: { firstName: 'Ada', lastName: 'Byron' } })).status,
+    200
+  );
+  const listsOf = async () =>
+    (await hit(decklists.onRequestGet as Handler, '/decklists', at(code), { cookie: owner })).json.decklists;
+  const before = await listsOf();
+  assert.equal(before.length, 1);
+  const refused = await register(code, grace, { token, deck: '60 Basic {G} Energy SVE 1' });
+  assert.deepEqual([refused.status, refused.json.error], [403, 'This event is full.']);
+  assert.deepEqual(await listsOf(), before);
+});
+
 function tomFile(ids: string[]): Tournament {
   const players = ids.map((id): Player => ({
     id,
