@@ -172,17 +172,11 @@ export function changeQuestion(from: Outcome, to: Outcome, match: Match, names: 
     : t('Change {from} to {to}?', { from: was, to: outcomeNoun(to, match, names) });
 }
 
-const REPORT_WORDS: Partial<Record<Outcome, string>> = {
-  tie: msg('Tie'),
-  'double-loss': msg('Double loss')
-};
-
 /** A report tag's tooltip, whole: a lower-cased word inside it would read wrong in a language that capitalizes nouns. */
 const REPORTED_TITLES: Record<string, string> = {
   Won: msg('Reported: won'),
   Lost: msg('Reported: lost'),
-  Tie: msg('Reported: tie'),
-  'Double loss': msg('Reported: double loss')
+  Tie: msg('Reported: tie')
 };
 
 /**
@@ -192,12 +186,8 @@ const REPORTED_TITLES: Record<string, string> = {
  */
 function reportTag(report: PlayerReport, match: Match, problem: boolean): SeatTag {
   const winner = winnerOf(report.outcome, match);
-  const word = winner
-    ? winner === report.by
-      ? msg('Won')
-      : msg('Lost')
-    : (REPORT_WORDS[report.outcome] ?? msg('Reported'));
-  return { text: t(word), word, title: t(REPORTED_TITLES[word] ?? 'Reported'), problem };
+  const word = winner ? (winner === report.by ? msg('Won') : msg('Lost')) : msg('Tie');
+  return { text: t(word), word, title: t(REPORTED_TITLES[word]), problem };
 }
 
 export interface StaffReport {

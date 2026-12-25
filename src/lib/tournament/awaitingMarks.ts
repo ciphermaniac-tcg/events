@@ -1,7 +1,7 @@
 import type { SeatTag } from './present';
 
-const ownMarks: Record<string, string> = { Won: 'W', Lost: 'L', Tie: 'T', 'Double loss': 'L' };
-const oppositeMarks: Record<string, string> = { Won: 'L', Lost: 'W', Tie: 'T', 'Double loss': 'L' };
+const ownMarks: Record<string, string> = { Won: 'W', Lost: 'L', Tie: 'T' };
+const oppositeMarks: Record<string, string> = { Won: 'L', Lost: 'W', Tie: 'T' };
 
 export type SeatState = {
   mark: string;

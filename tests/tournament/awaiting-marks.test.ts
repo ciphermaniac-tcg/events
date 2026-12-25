@@ -20,8 +20,7 @@ describe('pending seat marks', () => {
     for (const [text, own, opposite] of [
       ['Won', 'W', 'L'],
       ['Lost', 'L', 'W'],
-      ['Tie', 'T', 'T'],
-      ['Double loss', 'L', 'L']
+      ['Tie', 'T', 'T']
     ]) {
       assert.deepEqual(awaitingMark(state({ tag: tag(text ?? '') })), { mark: own, pending: true, problem: false });
       assert.deepEqual(awaitingMark(state({ opponentTag: tag(text ?? '') })), {
