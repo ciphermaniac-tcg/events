@@ -231,6 +231,31 @@ test('deck checks on their way read as loading, and ones that could not be read 
   await expect(row).toContainText('Not checked');
 });
 
+test('the Decklists tab reads the lists and checks once, however often the event changes', async ({ page }) => {
+  await page.clock.install();
+  const reads: string[] = [];
+  page.on('request', request => {
+    reads.push(new URL(request.url()).pathname.split('/').at(-1)!);
+  });
+  const count = (path: string) => reads.filter(read => read === path).length;
+  await mockConsole(page, pairedEvent());
+  let version = 3;
+  await page.route(`**/api/tournaments/${CODE}/manage?since=*`, route => {
+    version += 1;
+    const settings = { ...DEFAULT_SETTINGS, sanctioned: false, decklists: 'open' } as const;
+    return route.fulfill({ json: manageOf(CODE, pairedEvent(), { settings, version }) });
+  });
+  await page.getByRole('tab', { name: 'Decklists' }).click();
+  await expect(page.locator('.tm-lists tbody tr').first()).toContainText('Not checked');
+  const looks = count('manage');
+  await page.clock.runFor(31_000);
+  await expect.poll(() => count('manage')).toBeGreaterThan(looks);
+  // The next look goes out only once the copy before it is drawn.
+  await page.clock.runFor(31_000);
+  await expect.poll(() => count('manage')).toBeGreaterThan(looks + 1);
+  expect({ lists: count('decklists'), checks: count('deck-checks') }).toEqual({ lists: 1, checks: 1 });
+});
+
 test('an opened paper list nobody has ticked says it is not received, beside its checks', async ({ page }) => {
   await mockConsole(page, pairedEvent());
   // Routes added later answer first, so this one takes over the list the console's mock serves.

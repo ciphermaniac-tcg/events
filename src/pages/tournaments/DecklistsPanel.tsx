@@ -339,8 +339,9 @@ export function DecklistsPanel(props: {
     () => props.manage.code,
     code => fetchDecklists(code).then(result => result.decklists)
   );
-  const accepting = () => canRegister(props.manage);
-  const locked = () => decklistsLocked(props.manage);
+  // Memos, so a new copy of the event that changes neither reads nothing again.
+  const accepting = createMemo(() => canRegister(props.manage));
+  const locked = createMemo(() => decklistsLocked(props.manage));
   // Deck checks are read once round 1 is paired, before which there can be none.
   const checks = createMemo(() => (locked() ? createDeckChecks(() => props.manage.code, props.onPenalty) : null));
   /** Looks for new lists, keeping the rows of the lists that did not change. A failed look keeps the lists shown. */
