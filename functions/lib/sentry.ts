@@ -22,13 +22,11 @@ const dataCollection: ExhaustiveDataCollection = {
   frameContextLines: 5
 };
 
-/** A twentieth of production requests are traced, to stay inside the free plan's span quota. */
+/** Errors only: tracing would have Sentry wrap every request (see functions/api/_middleware.ts). */
 export function sentryOptions(env: SentryEnv) {
-  const production = env.ENVIRONMENT === 'production';
   return {
     dsn: env.SENTRY_DSN,
     environment: env.ENVIRONMENT ?? 'development',
-    tracesSampleRate: production ? 0.05 : 1,
     dataCollection,
     // No breadcrumbs: console lines and outgoing URLs can carry what a visitor typed or who they are.
     maxBreadcrumbs: 0,

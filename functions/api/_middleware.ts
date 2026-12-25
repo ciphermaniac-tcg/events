@@ -47,8 +47,18 @@ export async function securityHeaders(context: MiddlewareContext): Promise<Respo
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** Sentry first, so it sees every error the routes throw. */
-export const onRequest = [
-  sentryPagesPlugin((context: { env: SentryEnv }) => sentryOptions(context.env)),
-  securityHeaders
-];
+const report = sentryPagesPlugin((context: { env: SentryEnv }) => sentryOptions(context.env)) as (
+  context: MiddlewareContext
+) => Promise<Response>;
+
+/** Sentry runs only for a request that throws: around every one, it added about half again to the CPU time. */
+async function reportErrors(context: MiddlewareContext): Promise<Response> {
+  try {
+    return await context.next();
+  } catch (error) {
+    return report({ ...context, next: () => Promise.reject(error) });
+  }
+}
+
+/** Reporting first, so it sees every error the routes throw. */
+export const onRequest = [reportErrors, securityHeaders];

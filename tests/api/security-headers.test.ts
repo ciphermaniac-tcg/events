@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { offDomain, securityHeaders } from '../../functions/api/_middleware.ts';
+import { offDomain, onRequest, securityHeaders } from '../../functions/api/_middleware.ts';
 
 const request = new Request('https://events.ciphermaniac.com/api/me');
 const waitUntil = () => undefined;
@@ -116,4 +116,16 @@ test('a change that fails is told by its answer alone, not again by the work kep
   });
   await assert.rejects(asked, /D1 is away/);
   await Promise.all(kept);
+});
+
+test('Sentry starts only for a request that throws, which still fails with its own error', async () => {
+  const [reportErrors] = onRequest;
+  const env = { SENTRY_DSN: 'http://key@127.0.0.1:9/1' };
+  const context = { request, env, waitUntil, next: () => Promise.resolve(new Response('ok')) };
+  const started = () => '__SENTRY_CLOUDFLARE_CLIENT__' in globalThis;
+  assert.equal(await (await reportErrors(context)).text(), 'ok');
+  assert.equal(started(), false);
+  const thrown = new Error('D1 is down');
+  await assert.rejects(reportErrors({ ...context, next: () => Promise.reject(thrown) }), thrown);
+  assert.equal(started(), true);
 });

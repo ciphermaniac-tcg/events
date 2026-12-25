@@ -3,13 +3,9 @@ import { test } from 'node:test';
 
 import { sentryOptions } from '../../functions/lib/sentry.ts';
 
-test('Sentry stays off without a DSN and samples few production traces', () => {
+test('Sentry stays off without a DSN, and traces nothing', () => {
   assert.equal(sentryOptions({}).dsn, undefined);
-  assert.equal(
-    sentryOptions({ SENTRY_DSN: 'https://k@o1.ingest.sentry.io/1', ENVIRONMENT: 'production' }).tracesSampleRate,
-    0.05
-  );
-  assert.equal(sentryOptions({}).tracesSampleRate, 1);
+  assert.ok(!('tracesSampleRate' in sentryOptions({ ENVIRONMENT: 'production' })));
 });
 
 test('Sentry collects nothing about the visitor', () => {
