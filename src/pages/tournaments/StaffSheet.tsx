@@ -25,6 +25,7 @@ import {
   fetchPenaltyNotes,
   type Manage
 } from '../../lib/tournament/api';
+import { latestValue } from '../../lib/resource';
 import { type PlayerNow, playerNow } from '../../lib/tournament/playerNow';
 import { matchHistory, namesById, roundLabel, shownDecks } from '../../lib/tournament/present';
 import { intlLocale, t } from '../../lib/i18n';
@@ -185,7 +186,7 @@ function ListSection(props: { seen: Seen }) {
   return (
     <Section title={t('Decklist')}>
       <Loaded
-        value={lists.latest}
+        value={latestValue(lists)}
         failed={Boolean(lists.error)}
         error={t('The decklists could not be loaded.')}
         onRetry={() => void refetch()}
@@ -228,14 +229,14 @@ function PenaltySection(props: { seen: Seen }) {
   const id = () => props.seen.props.player.id;
   const [record, { refetch }] = createResource(() => props.seen.props.manage.code, fetchPenaltyNotes);
   const notes = createMemo(() =>
-    standingNotes(record.latest?.entries ?? [])
+    standingNotes(latestValue(record)?.entries ?? [])
       .filter(note => note.playerId === id())
       .sort((a, b) => b.round - a.round || b.recordedAt - a.recordedAt)
   );
   return (
     <Section title={t('Penalties')}>
       <Loaded
-        value={record.latest}
+        value={latestValue(record)}
         failed={Boolean(record.error)}
         error={t('Penalty notes could not be loaded.')}
         onRetry={() => void refetch()}
@@ -269,14 +270,14 @@ function CheckSection(props: { seen: Seen }) {
   const id = () => props.seen.props.player.id;
   const [record, { refetch }] = createResource(() => props.seen.props.manage.code, fetchDeckChecks);
   const checks = createMemo(() =>
-    standingChecks(record.latest?.entries ?? [])
+    standingChecks(latestValue(record)?.entries ?? [])
       .filter(check => check.playerId === id())
       .sort((a, b) => b.round - a.round || b.recordedAt - a.recordedAt)
   );
   return (
     <Section title={t('Deck checks')}>
       <Loaded
-        value={record.latest}
+        value={latestValue(record)}
         failed={Boolean(record.error)}
         error={t('Deck checks could not be loaded.')}
         onRetry={() => void refetch()}

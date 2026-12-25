@@ -848,7 +848,8 @@ function DeleteEvent(props: { manage: Manage }) {
     () => registrantsSource(props.manage),
     code => fetchDecklists(code)
   );
-  const scope = () => deletedScope(props.manage, siteRegistrants(props.manage, lists.latest?.decklists ?? []).length);
+  const scope = () =>
+    deletedScope(props.manage, siteRegistrants(props.manage, latestValue(lists)?.decklists ?? []).length);
   return (
     <section class='tm-box tm-danger-box'>
       <SettingRow label={t('Delete this event')}>
@@ -857,7 +858,7 @@ function DeleteEvent(props: { manage: Manage }) {
           label={t('Delete event')}
           question={t('Delete {name} for good?', { name: props.manage.tournament.info.name })}
           scope={scope()}
-          typed={scope() ? props.manage.code : undefined}
+          typed={scope() || lists.error ? props.manage.code : undefined}
           confirmLabel={t('Delete')}
           danger
           disabled={lists.loading}

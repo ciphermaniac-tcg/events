@@ -3760,6 +3760,42 @@ async function mockRecords(page: Page, id: string) {
   );
 }
 
+test('a player’s sheet opens over the console while its records load, and one that fails costs its section alone', async ({
+  page
+}) => {
+  await mockConsole(page, event(8, 0, true), settingsOf({}));
+  const answer = deferred<void>();
+  await page.route(`**/api/tournaments/${CODE}/penalty-notes`, async route => {
+    await answer.promise;
+    await route.fulfill({ status: 503, json: { error: 'Try again shortly' } });
+  });
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  await page.getByRole('button', { name: 'Test, Player1', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Player1 Test' });
+  await expect(sheet.locator('.skeleton').first()).toBeVisible();
+  await expect(page.locator('.tm-roster')).toBeVisible();
+  answer.resolve();
+  await expect(sheet).toContainText('Penalty notes could not be loaded.');
+  await expect(page.locator('.tm-roster')).toBeVisible();
+});
+
+test('a failed decklists read at a TOM event leaves its tabs up, and deleting it still takes the code', async ({
+  page
+}) => {
+  await mockConsole(page, emptyTournament({ name: 'Friday League' }), settingsOf({}));
+  const manage = manageOf(CODE, emptyTournament({ name: 'Friday League' }), { mode: 'tom', settings: settingsOf({}) });
+  await page.route(`**/api/tournaments/${CODE}/manage`, route => route.fulfill({ json: manage }));
+  await page.route(`**/api/tournaments/${CODE}/decklists`, route =>
+    route.fulfill({ status: 503, json: { error: 'Try again shortly' } })
+  );
+  await page.reload();
+  await page.getByRole('tab', { name: 'Players', exact: true }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search players' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete event' }).click();
+  await expect(page.getByLabel(`Type ${CODE} to confirm`)).toBeVisible();
+});
+
 test('a player’s sheet opens from standings and the roster, with their table, rounds, list, notes and checks', async ({
   page
 }) => {

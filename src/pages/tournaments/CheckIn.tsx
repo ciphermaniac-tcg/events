@@ -20,6 +20,7 @@ import { createResource, createSignal, For, Show } from 'solid-js';
 import { type CheckIn, type CheckMark, marksFor, notCheckedIn, openMarks } from '../../../shared/tournament/checkins';
 import { hasStarted } from '../../../shared/tournament/rounds';
 import { type Player, playerName } from '../../../shared/tournament/types';
+import { latestValue } from '../../lib/resource';
 import { fetchDecklists, type Manage, saveCheckIn } from '../../lib/tournament/api';
 import { msg, t, tn } from '../../lib/i18n';
 import { ConfirmAction } from './ConfirmAction';
@@ -374,5 +375,5 @@ export function createSiteRegistrants(manage: () => Manage) {
     () => registrantsSource(manage()),
     code => fetchDecklists(code)
   );
-  return (): Player[] => siteRegistrants(manage(), lists.latest?.decklists ?? []);
+  return (): Player[] => siteRegistrants(manage(), latestValue(lists)?.decklists ?? []);
 }
